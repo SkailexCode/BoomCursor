@@ -1,0 +1,162 @@
+/**
+ * BoomCursor — engine/input.js
+ * -------------------------------------------------------------
+ * Gestion du contrôle "curseur virtuel" :
+ *  - Priorité à la Pointer Lock API (movementX / movementY).
+ *  - Repli automatique sur le suivi du pointeur (iframes sandboxées,
+ *    navigateurs sans pointer lock, tactile/pen) : le curseur suit
+ *    alors la position du pointeur avec une dérive de vent.
+ *
+ * L'input ne connaît pas la physique : il expose un état brut
+ * (delta accumulé / position pointeur) que le jeu consomme.
+ */
+
+export class Input {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.mode = 'pointer'; // 'lock' | 'pointer'
+    this.locked = false;
+    this.enabled = false;
+
+    // Deltas accumulés depuis la dernière frame (mode lock).
+    this.dx = 0;
+    this.dy = 0;
+
+    // Position du pointeur en px CSS dans le canvas (mode pointer).
+    this.pointerX = 0;
+    this.pointerY = 0;
+    this.pointerSeen = false;
+
+    // Multiplicateurs appliqués côté jeu.
+    this.sensitivity = 1;
+
+    this.onLockChange = null;
+    this._bound = false;
+    this._lockPending = false;
+    // Quand la capture s'active, le navigateur envoie parfois un énorme
+    // delta parasite (recentrage du pointeur) : on ignore les 2 premiers.
+    this._skipMoves = 0;
+  }
+
+  attach() {
+    if (this._bound) return;
+    this._bound = true;
+
+    this._onMouseMove = (e) => {
+      if (!this.enabled) return;
+      if (this.locked) {
+        if (this._skipMoves > 0) {
+          this._skipMoves--;
+          return;
+        }
+        this.dx += e.movementX || 0;
+        this.dy += e.movementY || 0;
+      } else {
+        const rect = this.canvas.getBoundingClientRect();
+        this.pointerX = e.clientX - rect.left;
+        this.pointerY = e.clientY - rect.top;
+        this.pointerSeen = true;
+      }
+    };
+
+    this._onLockChange = () => {
+      this.locked = document.pointerLockElement === this.canvas;
+      this.mode = this.locked ? 'lock' : 'pointer';
+      if (this.locked) this._skipMoves = 2;
+      this._lockPending = false;
+      if (!this.locked) {
+        // Repasser en mode pointeur : on évite un saut brutal.
+        this.pointerSeen = false;
+      }
+      if (this.onLockChange) this.onLockChange(this.locked);
+    };
+
+    this._onLockError = () => {
+      this._lockPending = false;
+      this.mode = 'pointer';
+      this.locked = false;
+      if (this.onLockChange) this.onLockChange(false);
+    };
+
+    // Les listeners souris sont sur window : en pointer lock, les
+    // événements continuent d'arriver même si le curseur sort du canvas.
+    window.addEventListener('mousemove', this._onMouseMove);
+    document.addEventListener('pointerlockchange', this._onLockChange);
+    document.addEventListener('pointerlockerror', this._onLockError);
+  }
+
+  detach() {
+    if (!this._bound) return;
+    window.removeEventListener('mousemove', this._onMouseMove);
+    document.removeEventListener('pointerlockchange', this._onLockChange);
+    document.removeEventListener('pointerlockerror', this._onLockError);
+    this._bound = false;
+  }
+
+  /** Active/désactive la capture des mouvements. */
+  setEnabled(enabled) {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.dx = 0;
+      this.dy = 0;
+    }
+  }
+
+  setSensitivity(value) {
+    this.sensitivity = value;
+  }
+
+  /**
+   * Tente la capture du pointeur. Échoue silencieusement (repli pointeur).
+   * `unadjustedMovement` supprime l'accélération système quand c'est dispo.
+   */
+  async requestLock() {
+    if (this.locked || this._lockPending) return this.locked;
+    const el = this.canvas;
+    if (!el || !el.requestPointerLock) {
+      this.mode = 'pointer';
+      return false;
+    }
+    this._lockPending = true;
+    try {
+      const maybePromise = el.requestPointerLock({ unadjustedMovement: true });
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        await maybePromise;
+      }
+    } catch {
+      // Certains navigateurs refusent l'option : on retente sans.
+      try {
+        const p2 = el.requestPointerLock();
+        if (p2 && typeof p2.then === 'function') await p2;
+      } catch {
+        this._lockPending = false;
+        this.mode = 'pointer';
+        this.locked = false;
+        if (this.onLockChange) this.onLockChange(false);
+        return false;
+      }
+    }
+    this._lockPending = false;
+    return document.pointerLockElement === el;
+  }
+
+  releaseLock() {
+    if (document.pointerLockElement === this.canvas && document.exitPointerLock) {
+      document.exitPointerLock();
+    }
+    this.locked = false;
+    this.mode = 'pointer';
+  }
+
+  /** Récupère les deltas de la frame (remis à zéro). */
+  takeDelta() {
+    const d = { dx: this.dx, dy: this.dy };
+    this.dx = 0;
+    this.dy = 0;
+    return d;
+  }
+
+  get usingPointerFallback() {
+    return !this.locked;
+  }
+}

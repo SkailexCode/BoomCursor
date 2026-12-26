@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>BoomCursor — Battle royale de curseurs</title>
+    <meta
+      name="description"
+      content="BoomCursor : un battle royale nerveux où tu incarnes un curseur de souris dans une arène qui se referme. TNT, rafales de vent, une seule vie."
+    />
+    <meta name="theme-color" content="#f2ede3" />
+    <!-- Favicon inline (bombe) : aucun asset externe requis -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f2ede3'/%3E%3Ccircle cx='30' cy='38' r='16' fill='%231b1712'/%3E%3Crect x='25' y='19' width='10' height='7' rx='2' fill='%231b1712'/%3E%3Cpath d='M30 20c0-6 6-8 10-13' stroke='%231b1712' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='43' cy='5' r='4' fill='%23e8590c'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/ui.css" />
+    <link rel="stylesheet" href="./styles/game.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- ================= Décor de fond (cercles flottants) ================= -->
+      <div class="decor" id="decor" aria-hidden="true"></div>
+
+      <!-- ============================ ACCUEIL ============================ -->
+      <section id="screen-home" class="screen is-active" aria-label="Accueil">
+        <header class="home-top">
+          <button class="pill" data-modal="help" type="button">
+            <span class="pill-ico" data-icon="info"></span>
+            <span>Aide</span>
+          </button>
+          <button class="pill" data-modal="skins" type="button">
+            <span class="pill-ico" data-icon="palette"></span>
+            <span>Skins</span>
+          </button>
+        </header>
+
+        <div class="home-center">
+          <!-- Logo : bombe + curseur -->
+          <div class="logo" aria-label="BoomCursor">
+            <svg viewBox="0 0 200 184" role="img" aria-hidden="true">
+              <!-- cercle pointillé orange très doux derrière l'étincelle -->
+              <circle
+                cx="126"
+                cy="34"
+                r="26"
+                fill="none"
+                stroke="#e8590c"
+                stroke-opacity="0.32"
+                stroke-width="2.6"
+                stroke-dasharray="3 7.5"
+              />
+              <!-- ombre portée grise décalée -->
+              <circle cx="86" cy="122" r="45" fill="#cfc5b2" opacity="0.85" />
+              <!-- corps de la bombe -->
+              <circle cx="82" cy="116" r="45" fill="#1b1712" />
+              <!-- reflet discret -->
+              <path
+                d="M56 98a35 35 0 0 1 21-20"
+                stroke="#3a332a"
+                stroke-width="5"
+                stroke-linecap="round"
+                fill="none"
+                opacity="0.9"
+              />
+              <!-- col de la bombe -->
+              <rect x="73" y="66" width="17" height="14" rx="3" fill="#1b1712" />
+              <!-- mèche -->
+              <path
+                d="M82 70c0-17 14-21 24-32"
+                stroke="#1b1712"
+                stroke-width="7"
+                stroke-linecap="round"
+                fill="none"
+              />
+              <!-- étincelle -->
+              <path
+                d="M118 18l3.6 8.6 8.6 3.6-8.6 3.6-3.6 8.6-3.6-8.6-8.6-3.6 8.6-3.6z"
+                fill="#e8590c"
+              />
+              <!-- curseur flèche blanc/noir traversant la bombe, pointé vers la mèche -->
+              <g transform="translate(99,60) rotate(-36) scale(1.9)">
+                <path
+                  d="M0 0L0 16l4.5-4 2.9 6.5 2.7-1.1-2.9-6.5 5-0.5z"
+                  fill="#ffffff"
+                  stroke="#1b1712"
+                  stroke-width="2.6"
+                  stroke-linejoin="round"
+                />
+              </g>
+            </svg>
+          </div>
+
+          <!-- Pseudo -->
+          <label class="field-wrap">
+            <span class="sr-only">Ton pseudo</span>
+            <input
+              id="pseudo"
+              class="field"
+              type="text"
+              placeholder="Curseur"
+              maxlength="12"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              inputmode="text"
+            />
+          </label>
+
+          <!-- Carte arène -->
+          <button class="arena-card" type="button" data-modal="arena" aria-label="L'Arène, mode SOLO, 11 joueurs">
+            <span class="thumb" aria-hidden="true">
+              <svg viewBox="0 0 120 120">
+                <defs>
+                  <clipPath id="thumbClip">
+                    <rect width="120" height="120" rx="0" />
+                  </clipPath>
+                </defs>
+                <g clip-path="url(#thumbClip)">
+                  <!-- hachures extérieures -->
+                  <g stroke="#c9b99a" stroke-width="1.5" opacity="0.85">
+                    <line x1="-10" y1="30" x2="40" y2="-20" />
+                    <line x1="0" y1="60" x2="60" y2="0" />
+                    <line x1="10" y1="92" x2="92" y2="10" />
+                    <line x1="34" y1="118" x2="118" y2="34" />
+                    <line x1="70" y1="132" x2="132" y2="70" />
+                    <line x1="104" y1="140" x2="140" y2="104" />
+                  </g>
+                  <!-- arène -->
+                  <circle cx="60" cy="60" r="40" fill="#f2ede3" stroke="#1b1712" stroke-width="2.5" />
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="30"
+                    fill="none"
+                    stroke="#e8590c"
+                    stroke-width="1.6"
+                    stroke-dasharray="3 4"
+                    opacity="0.85"
+                  />
+                  <circle cx="60" cy="60" r="11" fill="none" stroke="#1b1712" stroke-width="1" stroke-dasharray="2 4" opacity="0.35" />
+                  <!-- curseurs -->
+                  <g stroke="#1b1712" stroke-width="1.2">
+                    <circle cx="46" cy="44" r="3.4" fill="#e8590c" />
+                    <circle cx="74" cy="50" r="3" fill="#1971c2" />
+                    <circle cx="66" cy="76" r="3" fill="#2f9e44" />
+                    <circle cx="42" cy="70" r="2.6" fill="#c2255c" />
+                    <circle cx="82" cy="66" r="2.6" fill="#7048e8" />
+                  </g>
+                </g>
+              </svg>
+            </span>
+
+            <span class="arena-info">
+              <span class="eyebrow">Champ de bataille</span>
+              <span class="arena-title">
+                <span class="arena-name">L'Arène</span>
+                <span class="tag">SOLO</span>
+              </span>
+              <span class="arena-players">
+                <span class="ico-users" data-icon="users"></span>
+                <b>11</b>
+                <span class="soft">joueurs</span>
+              </span>
+              <span class="arena-sub">10 bots · zone qui se referme</span>
+            </span>
+          </button>
+
+          <!-- Jouer -->
+          <button id="btn-play" class="btn-primary" type="button">
+            <span class="btn-ico" data-icon="play"></span>
+            <span class="btn-label">Jouer</span>
+            <span class="btn-badge">SOLO</span>
+          </button>
+
+          <!-- Partie privée -->
+          <button id="btn-private" class="btn-secondary" type="button" data-modal="private">
+            <span class="btn-ico" data-icon="users"></span>
+            <span class="btn-label">Partie privée</span>
+            <span class="btn-hint">avec tes amis</span>
+          </button>
+        </div>
+
+        <footer class="home-bottom">
+          <button class="pill" data-modal="settings" type="button">
+            <span class="pill-ico" data-icon="gear"></span>
+            <span>Paramètres</span>
+          </button>
+          <p class="footer-note">Une partie dure ~3 minutes · Sois prêt</p>
+          <div class="bottom-spacer" aria-hidden="true"></div>
+        </footer>
+      </section>
+
+      <!-- ============================ JEU ============================ -->
+      <section id="screen-game" class="screen" aria-label="Partie en cours">
+        <div class="game-stage">
+          <canvas id="game-canvas"></canvas>
+          <div class="danger-vignette" id="danger-vignette"></div>
+          <div class="flash" id="flash"></div>
+        </div>
+
+        <!-- HUD -->
+        <div class="hud" id="hud">
+          <div class="hud-left">
+            <div class="chip chip-strong">
+              <span class="chip-label">Joueurs</span>
+              <span class="chip-value" id="hud-players">11/11</span>
+            </div>
+            <div class="chip">
+              <span class="chip-label">Zone</span>
+              <span class="chip-value" id="hud-zone">—</span>
+            </div>
+          </div>
+
+          <div class="hud-center">
+            <div class="timer" id="hud-timer">00:00</div>
+          </div>
+
+          <div class="hud-right">
+            <div class="chip wind-chip" id="hud-wind">
+              <span class="wind-arrow" data-icon="wind"></span>
+              <span class="wind-bars"><i></i><i></i><i></i></span>
+            </div>
+            <button class="hud-btn" id="btn-mute" type="button" aria-label="Couper le son">
+              <span data-icon="sound"></span>
+            </button>
+            <button class="hud-btn" id="btn-pause" type="button" aria-label="Pause">
+              <span data-icon="pause"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bandeau d'annonce (vagues, morts…) -->
+        <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+        <!-- Pause -->
+        <div class="overlay" id="overlay-pause" hidden>
+          <div class="modal modal-sm">
+            <h2 class="modal-title">Pause</h2>
+            <p class="modal-sub">Le pointeur est libéré. Clique pour reprendre.</p>
+            <div class="modal-actions">
+              <button class="btn-primary btn-compact" id="btn-resume" type="button">
+                <span class="btn-ico" data-icon="play"></span>
+                <span class="btn-label">Reprendre</span>
+              </button>
+              <button class="btn-secondary btn-compact" id="btn-quit" type="button">
+                <span class="btn-ico" data-icon="home"></span>
+                <span class="btn-label">Menu</span>
+              </button>
+            </div>
+            <p class="modal-note">Échap pour reprendre · réglages dans le menu</p>
+          </div>
+        </div>
+
+        <!-- Écran de fin -->
+        <div class="overlay" id="overlay-end" hidden>
+          <div class="modal modal-end">
+            <div class="end-head">
+              <span class="end-badge" id="end-badge">Éliminé</span>
+              <h2 class="end-title" id="end-title">Éliminé !</h2>
+              <p class="end-sub" id="end-sub">TNT · vague 4</p>
+            </div>
+
+            <div class="end-stats">
+              <div class="stat">
+                <span class="stat-label">Survie</span>
+                <span class="stat-value" id="end-time">00:42</span>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Classement</span>
+                <span class="stat-value" id="end-rank">#7<span class="stat-of">/11</span></span>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Cause</span>
+                <span class="stat-value stat-sm" id="end-cause">TNT</span>
+              </div>
+            </div>
+
+            <ol class="rank-list" id="end-ranks"></ol>
+
+            <div class="modal-actions">
+              <button class="btn-primary btn-compact" id="btn-replay" type="button">
+                <span class="btn-ico" data-icon="replay"></span>
+                <span class="btn-label">Rejouer</span>
+              </button>
+              <button class="btn-secondary btn-compact" id="btn-menu" type="button">
+                <span class="btn-ico" data-icon="home"></span>
+                <span class="btn-label">Menu</span>
+              </button>
+            </div>
+            <p class="modal-note" id="end-note">Espace pour rejouer instantanément</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================ MODALES ============================ -->
+      <div class="modal-root" id="modal-root" hidden>
+        <div class="modal-backdrop" data-close-modal></div>
+
+        <!-- Aide -->
+        <div class="modal" data-modal-id="help" hidden>
+          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
+            <span data-icon="close"></span>
+          </button>
+          <span class="eyebrow">Comment ça marche</span>
+          <h2 class="modal-title">Survis, c'est tout.</h2>
+          <p class="modal-sub">
+            Une vie, zéro barre de vie. Tu es un curseur dans une arène circulaire qui se referme.
+          </p>
+
+          <ul class="rule-list">
+            <li>
+              <span class="rule-ico rule-zone" data-icon="zone"></span>
+              <div>
+                <b>La zone</b>
+                <p>Le cercle pointillé se referme de plus en plus vite. Une fois dehors : élimination immédiate.</p>
+              </div>
+            </li>
+            <li>
+              <span class="rule-ico rule-tnt" data-icon="bomb"></span>
+              <div>
+                <b>Les TNT</b>
+                <p>Une zone d'avertissement s'affiche avec un décompte <b>3 · 2 · 1</b>. À zéro, ça explose. Dedans = mort.</p>
+              </div>
+            </li>
+            <li>
+              <span class="rule-ico rule-wind" data-icon="wind"></span>
+              <div>
+                <b>Le vent</b>
+                <p>Des rafales poussent ton curseur. Compense à la souris — le vent forcit avec le temps.</p>
+              </div>
+            </li>
+            <li>
+              <span class="rule-ico rule-lock" data-icon="mouse"></span>
+              <div>
+                <b>Contrôle</b>
+                <p>Le pointeur est capturé : tu pilotes un curseur virtuel. <b>Échap</b> met en pause.</p>
+              </div>
+            </li>
+          </ul>
+          <p class="modal-note">Dernier curseur en vie = victoire · une partie dure ~3 min</p>
+        </div>
+
+        <!-- Skins -->
+        <div class="modal" data-modal-id="skins" hidden>
+          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
+            <span data-icon="close"></span>
+          </button>
+          <span class="eyebrow">Personnalisation</span>
+          <h2 class="modal-title">Ton curseur</h2>
+          <p class="modal-sub">Une couleur, une traînée. Le reste, c'est du talent.</p>
+
+          <div class="skin-preview">
+            <div class="skin-preview-stage" id="skin-preview-stage"></div>
+          </div>
+
+          <div class="field-label">Couleur</div>
+          <div class="swatch-grid" id="skin-swatches"></div>
+
+          <div class="field-label">Traînée</div>
+          <div class="trail-grid" id="trail-options"></div>
+
+          <p class="modal-note">Sauvegardé automatiquement sur cet appareil.</p>
+        </div>
+
+        <!-- Paramètres -->
+        <div class="modal" data-modal-id="settings" hidden>
+          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
+            <span data-icon="close"></span>
+          </button>
+          <span class="eyebrow">Réglages</span>
+          <h2 class="modal-title">Paramètres</h2>
+          <p class="modal-sub">Ajuste le contrôle et le son.</p>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="set-sens">Sensibilité souris</label>
+              <output id="out-sens">1.00×</output>
+            </div>
+            <input id="set-sens" class="range" type="range" min="0.35" max="2.5" step="0.05" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="set-speed">Vitesse max</label>
+              <output id="out-speed">3000</output>
+            </div>
+            <input id="set-speed" class="range" type="range" min="900" max="5200" step="100" />
+            <p class="slider-note">Plafond de déplacement du curseur virtuel (anti-téléportation).</p>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="set-smooth">Lissage</label>
+              <output id="out-smooth">45%</output>
+            </div>
+            <input id="set-smooth" class="range" type="range" min="0" max="1" step="0.05" />
+            <p class="slider-note">0% = très lissé · 100% = sec et direct.</p>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="set-vol">Volume</label>
+              <output id="out-vol">65%</output>
+            </div>
+            <input id="set-vol" class="range" type="range" min="0" max="1" step="0.05" />
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <b>Couper le son</b>
+              <p>Silencieux jusqu'à réactivation.</p>
+            </div>
+            <button class="toggle" id="set-mute" type="button" role="switch" aria-checked="false">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
+
+          <div class="modal-actions">
+            <button class="btn-secondary btn-compact" id="set-reset" type="button">
+              <span class="btn-ico" data-icon="replay"></span>
+              <span class="btn-label">Réinitialiser</span>
+            </button>
+            <button class="btn-primary btn-compact" data-close-modal type="button">
+              <span class="btn-label">Fermer</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Partie privée -->
+        <div class="modal" data-modal-id="private" hidden>
+          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
+            <span data-icon="close"></span>
+          </button>
+          <span class="eyebrow">Entre amis</span>
+          <h2 class="modal-title">Partie privée</h2>
+          <p class="modal-sub">Crée un salon, partage le code, et écrasez-vous dans la même arène.</p>
+
+          <div class="private-block">
+            <div class="private-row">
+              <label class="field-label" for="room-code">Code du salon</label>
+              <div class="code-row">
+                <input id="room-code" class="field code-field" type="text" maxlength="5" placeholder="XXXXX" autocomplete="off" spellcheck="false" />
+                <button class="btn-secondary btn-code" id="btn-join" type="button">Rejoindre</button>
+              </div>
+            </div>
+            <div class="private-divider"><span>ou</span></div>
+            <button class="btn-primary btn-compact btn-full" id="btn-create" type="button">
+              <span class="btn-ico" data-icon="plus"></span>
+              <span class="btn-label">Créer un salon</span>
+            </button>
+            <div class="room-result" id="room-result" hidden>
+              <p class="room-code-line">Code : <b id="room-code-out">—</b></p>
+              <button class="link-copy" id="btn-copy" type="button">
+                <span data-icon="link"></span>
+                <span id="copy-label">Copier le lien d'invitation</span>
+              </button>
+              <button class="btn-primary btn-compact btn-full" id="btn-start-room" type="button">
+                <span class="btn-ico" data-icon="play"></span>
+                <span class="btn-label">Lancer la partie</span>
+              </button>
+            </div>
+            <p class="modal-note" id="private-note">
+              Sans serveur configuré, le salon démarre en local avec des bots — tu peux déjà tester le code et le lien.
+            </p>
+          </div>
+        </div>
+
+        <!-- Détail arène -->
+        <div class="modal modal-sm" data-modal-id="arena" hidden>
+          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
+            <span data-icon="close"></span>
+          </button>
+          <span class="eyebrow">Champ de bataille</span>
+          <h2 class="modal-title">L'Arène</h2>
+          <p class="modal-sub">11 curseurs. Une seule zone. Aucune seconde chance.</p>
+          <ul class="bullet-list">
+            <li><b>SOLO</b> — toi + 10 bots qui esquivent, anticipent et paniquent un peu.</li>
+            <li><b>Zone</b> — 600 → 86 px, de plus en plus vite.</li>
+            <li><b>TNT</b> — 3,2 s de mèche au début… 2,0 s à la fin.</li>
+            <li><b>Vent</b> — 150 → 430 px/s de dérive à compenser.</li>
+          </ul>
+          <div class="modal-actions">
+            <button class="btn-primary btn-compact" data-close-modal type="button">
+              <span class="btn-label">Compris</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
