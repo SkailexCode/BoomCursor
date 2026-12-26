@@ -138,6 +138,21 @@ export class AudioEngine {
     o.stop(t + 0.12);
   }
 
+  /** Contact souple entre curseurs : petit thock feutré. */
+  bump() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(75, t + 0.07);
+    this.#env(g, t, 0.003, 0.08, 0.12);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.1);
+  }
+
   error() {
     if (!this.#ready()) return;
     const t = this.now;

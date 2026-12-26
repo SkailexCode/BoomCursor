@@ -65,7 +65,15 @@ export class EndScreen {
     el.title.classList.toggle('is-win', win || top3);
 
     const causeTxt =
-      result.cause === 'tnt' ? 'la TNT' : result.cause === 'zone' ? 'la zone' : win ? '' : 'le chaos';
+      result.cause === 'tnt'
+        ? 'la TNT'
+        : result.cause === 'laser'
+          ? 'le laser'
+          : result.cause === 'zone'
+            ? 'la zone'
+            : win
+              ? ''
+              : 'le chaos';
     el.sub.textContent = survie
       ? `Seul contre l'arène · ${Math.round(result.survived)} s`
       : win
@@ -112,6 +120,9 @@ export class EndScreen {
       } else if (r.cause === 'tnt') {
         tag.textContent = 'TNT';
         tag.classList.add('is-tnt');
+      } else if (r.cause === 'laser') {
+        tag.textContent = 'Laser';
+        tag.classList.add('is-laser');
       } else {
         tag.textContent = 'Zone';
         tag.classList.add('is-zone');

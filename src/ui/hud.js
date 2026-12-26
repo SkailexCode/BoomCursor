@@ -41,6 +41,8 @@ export class HUD {
       eventStrip: root.getElementById('hud-event'),
       killfeed: root.getElementById('killfeed'),
       spectator: root.getElementById('spectator-bar'),
+      ping: root.getElementById('hud-ping'),
+      pingValue: root.getElementById('hud-ping-value'),
     };
     this._last = {
       players: '',
@@ -202,6 +204,16 @@ export class HUD {
       tail.textContent = 'hors zone';
       row.appendChild(arrow);
       row.appendChild(tail);
+    } else if (d.cause === 'laser') {
+      const arrow = document.createElement('span');
+      arrow.className = 'kf-arrow';
+      arrow.textContent = '→';
+      const tail = document.createElement('span');
+      tail.className = 'kf-tail';
+      tail.textContent = 'laser';
+      row.appendChild(arrow);
+      row.appendChild(tail);
+      row.classList.add('is-laser');
     } else {
       const arrow = document.createElement('span');
       arrow.className = 'kf-arrow';
@@ -256,5 +268,19 @@ export class HUD {
     this.el.near?.classList.remove('is-hot', 'is-combo');
     this.el.eventStrip?.classList.remove('is-active', 'is-hot');
     this.setSpectator(false);
+    this.setPing(null);
+  }
+
+  /** Ping réseau (ms) : chip visible uniquement en multijoueur. */
+  setPing(ms) {
+    if (!this.el.ping) return;
+    const show = typeof ms === 'number' && Number.isFinite(ms);
+    this.el.ping.hidden = !show;
+    if (!show) return;
+    const txt = `${Math.round(ms)} ms`;
+    if (this.el.pingValue && this.el.pingValue.textContent !== txt) this.el.pingValue.textContent = txt;
+    const q = ms < 80 ? 'good' : ms < 180 ? 'mid' : 'bad';
+    this.el.ping.dataset.quality = q;
+    this.el.ping.title = `Ping : ${Math.round(ms)} ms (${q === 'good' ? 'bon' : q === 'mid' ? 'moyen' : 'élevé'})`;
   }
 }

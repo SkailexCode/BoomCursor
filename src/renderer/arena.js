@@ -10,12 +10,11 @@
 
 import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
-import { COLORS, FONTS } from './theme.js';
+import { COLORS, FONTS, isHighContrast } from './theme.js';
 import { roundRect } from './cursors.js';
 
-const RED = COLORS.redBright;
-const BORDEAUX = COLORS.bordeaux;
-const CHEVRON_RED = COLORS.chevron;
+// Palette lue en direct sur COLORS à chaque frame (bascule
+// contraste élevé immédiate, sans rechargement).
 
 /**
  * @param {CanvasRenderingContext2D} ctx transformé en espace monde
@@ -34,7 +33,7 @@ export function drawArena(ctx, { zone, time, scale }) {
   ctx.save();
 
   /* ---------------- remplissage intérieur ---------------- */
-  ctx.fillStyle = '#fff5f5';
+  ctx.fillStyle = COLORS.zoneFill;
   ctx.beginPath();
   ctx.arc(0, 0, safe, 0, TAU);
   ctx.fill();
@@ -48,7 +47,7 @@ export function drawArena(ctx, { zone, time, scale }) {
     ctx.clip();
     ctx.rotate((-40 * Math.PI) / 180);
     const hatchOuter = safe * 1.45;
-    ctx.strokeStyle = 'rgba(224,36,36,0.28)';
+    ctx.strokeStyle = COLORS.hatch;
     ctx.lineWidth = px(1.3);
     ctx.beginPath();
     for (let x = -hatchOuter; x <= hatchOuter; x += px(11)) {
@@ -63,7 +62,7 @@ export function drawArena(ctx, { zone, time, scale }) {
     ctx.setLineDash([px(10), px(8)]);
     ctx.lineDashOffset = -time * px(22); // fourmis en marche vers l'intérieur
     ctx.lineWidth = px(1.8);
-    ctx.strokeStyle = BORDEAUX;
+    ctx.strokeStyle = COLORS.bordeaux;
     ctx.beginPath();
     ctx.arc(0, 0, next, 0, TAU);
     ctx.stroke();
@@ -71,16 +70,16 @@ export function drawArena(ctx, { zone, time, scale }) {
   }
 
   /* ---------------- double bordure rouge ---------------- */
-  ctx.strokeStyle = RED;
+  ctx.strokeStyle = COLORS.redBright;
   // bordure qui pulse dans les 3 dernières secondes avant fermeture
-  ctx.lineWidth = px(4 + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.9 : 0));
+  ctx.lineWidth = px(4 + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.9 : 0) + (isHighContrast() ? 1.2 : 0));
   ctx.beginPath();
   ctx.arc(0, 0, safe, 0, TAU);
   ctx.stroke();
 
   ctx.save();
   ctx.globalAlpha = 0.6;
-  ctx.strokeStyle = RED;
+  ctx.strokeStyle = COLORS.redBright;
   ctx.lineWidth = px(1.4);
   ctx.beginPath();
   ctx.arc(0, 0, safe - px(10), 0, TAU);
@@ -97,7 +96,7 @@ export function drawArena(ctx, { zone, time, scale }) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = CHEVRON_RED;
+    ctx.strokeStyle = COLORS.chevron;
     for (let i = 0; i < 8; i++) {
       if (i === 6 && countdown > 0) continue; // haut masqué par le décompte
       const a = (i / 8) * TAU;
@@ -139,7 +138,7 @@ export function drawArena(ctx, { zone, time, scale }) {
       cy = Math.min(cy, -next - px(14));
       cy = Math.max(cy, -px(20));
       ctx.save();
-      ctx.fillStyle = CHEVRON_RED;
+      ctx.fillStyle = COLORS.chevron;
       const urgent = countdown <= 3;
       const pulse = urgent ? 1 + (0.5 - 0.5 * Math.cos(time * 9)) * 0.14 : 1;
       const pw = px(46);
@@ -159,7 +158,7 @@ export function drawArena(ctx, { zone, time, scale }) {
       ctx.lineWidth = px(2.4);
       ctx.strokeStyle = '#1b1712';
       ctx.stroke();
-      ctx.fillStyle = urgent ? RED : CHEVRON_RED;
+      ctx.fillStyle = urgent ? COLORS.redBright : COLORS.chevron;
       ctx.font = `800 ${px(19)}px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

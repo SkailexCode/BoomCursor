@@ -77,7 +77,7 @@ const ui = new UI({
     onResume: () => resumeGame(),
     onQuit: () => quitToMenu(),
     onSettings: (s) => {
-      input.setSensitivity(1);
+      input.setSensitivity(s.sensitivity);
       audio.setVolume(s.volume);
       audio.setMuted(s.muted);
     },
@@ -102,6 +102,7 @@ let lockEverAcquired = false;
 let lastBoomAt = 0;
 let lastFuseAt = 0;
 let lastDeniedAt = 0;
+let lastBumpAt = 0;
 
 const net = new Net({
   handlers: {
@@ -144,13 +145,20 @@ const net = new Net({
       }
     },
     onQueue: (q) => ui.setQueue({ ...q, online: serverOnline }),
-    onRoom: (room) => ui.showLobby?.(room),
+    onRoom: (room) => {
+      ui.hideReconnect?.();
+      ui.showLobby?.(room);
+    },
     onRoomPending: (action) => ui.setRoomPending?.(action),
     onRoomError: (message) => {
+      ui.hideReconnect?.();
       ui.setRoomError?.(message);
       ui.toast(message, 'warn');
     },
-    onMatchStart: (match) => startOnlineGame(match),
+    onMatchStart: (match) => {
+      ui.hideReconnect?.();
+      startOnlineGame(match);
+    },
     onSnapshot: (snap) => {
       if (game.online) game.netApply(snap);
     },
@@ -165,6 +173,19 @@ const net = new Net({
     },
     onPushed: (push) => {
       if (game.online) game.netApplyPush(push);
+    },
+    onBump: (bump) => {
+      if (game.online) game.netApplyBump(bump);
+    },
+    onPing: (ms) => {
+      hud.setPing?.(ms);
+      ui.setLobbyPing?.(ms);
+    },
+    onReconnecting: ({ graceMs } = {}) => {
+      ui.showReconnect?.(graceMs);
+    },
+    onReconnected: () => {
+      ui.hideReconnect?.();
     },
     onPickup: (pickup) => {
       if (game.online) game.netApplyPickup(pickup);
@@ -304,8 +325,20 @@ ui.actions.onQueueToggle = (payload) => {
   else startLocalGame();
 };
 
+/** Bouton Solo de l'accueil : partie locale immédiate, sans passer par la file. */
+ui.actions.onSolo = () => startLocalGame();
+
+/** Bouton « Réessayer » de l'overlay de reconnexion rapide. */
+ui.actions.onReconnectRetry = () => net.retry(net.profile);
+
 function replay() {
   endScreen.hide();
+  if (lastMode === 'solo') {
+    // Relance instantanée du solo (ni file, ni serveur requis)
+    quitToMenu();
+    startLocalGame();
+    return;
+  }
   const returnToRoom = lastMode === 'online' && lastRoom && net.roomState && serverOnline;
   quitToMenu();
   if (returnToRoom) {
@@ -343,6 +376,7 @@ function quitToMenu() {
   if (game.online) net.leaveMatch();
   game.toMenu();
   game.online = false;
+  ui.hideReconnect?.();
   ui.showHome();
   ui.refreshSettingsUI();
   ui.setQueue({ ...net.queue, online: serverOnline });
@@ -495,6 +529,20 @@ function consumeEvents() {
 
       case 'push':
         break;
+
+      case 'laser-warning':
+        audio.alert();
+        ui.toast('Laser rotatif !', 'event');
+        break;
+
+      case 'bump': {
+        const tb = performance.now();
+        if (tb - lastBumpAt > 90) {
+          lastBumpAt = tb;
+          audio.bump();
+        }
+        break;
+      }
 
       case 'boom': {
         const t = performance.now();

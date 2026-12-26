@@ -8,7 +8,7 @@
 
 import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
-import { FONTS } from './theme.js';
+import { FONTS, isHighContrast } from './theme.js';
 
 /** Silhouette de flèche dans une boîte de 12 × 18.5 (unité de base). */
 const ARROW = [
@@ -66,7 +66,7 @@ export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, s
   }
 
   ctx.lineJoin = form === 'chunky' ? 'round' : 'round';
-  ctx.lineWidth = outline * (form === 'chunky' ? 1.15 : 1);
+  ctx.lineWidth = outline * (form === 'chunky' ? 1.15 : 1) * (isHighContrast() ? 1.5 : 1);
   ctx.strokeStyle = '#1b1712';
 
   path();
@@ -227,7 +227,7 @@ export function drawNamePill(ctx, sx, sy, name, { isSelf = false } = {}) {
   ctx.fillStyle = isSelf ? '#fff8ee' : '#f7f3ea';
   roundRect(ctx, x, y, w, h, 8);
   ctx.fill();
-  ctx.lineWidth = 2;
+  ctx.lineWidth = isHighContrast() ? 3 : 2;
   ctx.strokeStyle = '#1b1712';
   ctx.stroke();
 

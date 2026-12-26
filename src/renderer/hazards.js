@@ -12,7 +12,7 @@
 import { CONFIG } from '../config.js';
 import { TAU, clamp, lerp } from '../utils/math.js';
 import { roundRect, hexAlpha } from './cursors.js';
-import { FONTS } from './theme.js';
+import { COLORS, FONTS, isHighContrast } from './theme.js';
 
 const INK = '#1b1712';
 const ORANGE = '#e8590c';
@@ -44,7 +44,7 @@ export function drawTnt(ctx, t, project, scale, time) {
   /* ---------- Zone d'avertissement (Style 03) ---------- */
   // fond léger + secteur qui se remplit progressivement avec la mèche
   ctx.globalAlpha = 0.12;
-  ctx.fillStyle = '#fdba74';
+  ctx.fillStyle = COLORS.aoeFill;
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, TAU);
   ctx.fill();
@@ -99,10 +99,11 @@ export function drawTnt(ctx, t, project, scale, time) {
   ctx.lineWidth = 4.5;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = INK;
+  const hc = isHighContrast();
   const sticks = [
-    { x: -38, y: -42, w: 24, h: 86, fill: '#b91c1c' },
-    { x: 14, y: -42, w: 24, h: 86, fill: '#b91c1c' },
-    { x: -13, y: -46, w: 26, h: 92, fill: '#ef4444' },
+    { x: -38, y: -42, w: 24, h: 86, fill: hc ? '#c2410c' : '#b91c1c' },
+    { x: 14, y: -42, w: 24, h: 86, fill: hc ? '#c2410c' : '#b91c1c' },
+    { x: -13, y: -46, w: 26, h: 92, fill: hc ? '#ea580c' : '#ef4444' },
   ];
   for (const s of sticks) {
     ctx.fillStyle = s.fill;
@@ -207,6 +208,80 @@ export function drawTnt(ctx, t, project, scale, time) {
 /* ============================================================== */
 /* Bonus                                                         */
 /* ============================================================== */
+
+/**
+ * Laser rotatif (espace monde, ctx déjà transformé).
+ * `warning` : fine ligne pointillée pulsante qui défile ;
+ * `active` : faisceau net centre → bord qui tourne.
+ * @param {{phase:string, angle:number, width:number, left:number}} laser
+ */
+export function drawLaser(ctx, laser, zoneRadius, time, scale) {
+  if (!laser || !zoneRadius) return;
+  const px = (v) => v / scale;
+  const ex = Math.cos(laser.angle) * zoneRadius;
+  const ey = Math.sin(laser.angle) * zoneRadius;
+  ctx.save();
+  ctx.lineCap = 'round';
+  if (laser.phase === 'warning') {
+    const pulse = 0.45 + 0.3 * Math.sin(time * 11);
+    ctx.save();
+    ctx.setLineDash([px(12), px(9)]);
+    ctx.lineDashOffset = -time * px(34);
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = COLORS.laserWarn;
+    ctx.lineWidth = px(1.8);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = 0.35 + pulse * 0.6;
+    ctx.fillStyle = COLORS.laserWarn;
+    ctx.beginPath();
+    ctx.arc(0, 0, px(5), 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (laser.phase === 'active') {
+    // halo chaud
+    ctx.globalAlpha = 0.32;
+    ctx.strokeStyle = COLORS.laserGlow;
+    ctx.lineWidth = px(11);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    // cœur du faisceau
+    ctx.globalAlpha = 0.95;
+    ctx.strokeStyle = COLORS.laserCore;
+    ctx.lineWidth = px(3.2);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    // liseré fin
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = COLORS.laserGlow;
+    ctx.lineWidth = px(1.1);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    // émetteur central
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(0, 0, px(7), 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = CREAM;
+    ctx.lineWidth = px(2);
+    ctx.stroke();
+    ctx.fillStyle = COLORS.laserCore;
+    ctx.beginPath();
+    ctx.arc(0, 0, px(2.6), 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 export function drawPickup(ctx, pk, project, scale, time) {
   const [sx, sy0] = project(pk.x, pk.y);

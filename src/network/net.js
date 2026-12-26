@@ -178,11 +178,15 @@ class NativeSocket {
 
   _startHeartbeat() {
     this._stopHeartbeat();
-    this._heartbeat = setInterval(() => {
-      if (this._ws && this._ws.readyState === WebSocket.OPEN) {
-        this._ws.send(JSON.stringify({ event: '__ping', payload: null }));
-      }
-    }, 20000);
+    this._sendPing();
+    this._heartbeat = setInterval(() => this._sendPing(), 5000);
+  }
+
+  _sendPing() {
+    if (this._ws && this._ws.readyState === WebSocket.OPEN) {
+      this._pingAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      this._ws.send(JSON.stringify({ event: '__ping', payload: null }));
+    }
   }
 
   _stopHeartbeat() {
@@ -237,7 +241,14 @@ class NativeSocket {
         this.id = msg.payload?.id || null;
         return;
       }
-      if (msg.event === '__pong') return;
+      if (msg.event === '__pong') {
+        if (this._pingAt) {
+          const dt = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - this._pingAt;
+          this._pingAt = 0;
+          if (dt > 0 && dt < 30000) this._fire('ping', Math.max(1, Math.round(dt)));
+        }
+        return;
+      }
       this._fire(msg.event, msg.payload);
     });
 
@@ -285,6 +296,8 @@ export class Net {
     this._posAcc = 0;
     this._lastSent = { x: 0, y: 0 };
     this._pending = [];
+    this.pingMs = null; // dernier RTT mesuré (ms) via __ping/__pong
+    this.inMatch = false; // vrai entre match:start et match:end (reconnexion)
 
     this.status = {
       status: this.urlInvalid ? 'offline' : this.url ? 'idle' : 'offline',
@@ -333,6 +346,42 @@ export class Net {
         this.handlers.onRoomError?.('Le serveur ne répond pas. Vérifie la connexion et réessaie.');
       }, ACTION_TIMEOUT_MS);
     }
+  }
+
+  /* ---------------- session de reconnexion (salon privé) ---------------- */
+
+  #getSession() {
+    try {
+      return JSON.parse(localStorage.getItem('boomcursor.session.v1') || '{}') || {};
+    } catch {
+      return {};
+    }
+  }
+
+  #saveSession(patch) {
+    try {
+      const next = { ...this.#getSession(), ...patch };
+      localStorage.setItem('boomcursor.session.v1', JSON.stringify(next));
+      return next;
+    } catch {
+      return {};
+    }
+  }
+
+  /** Token de session stable par navigateur (anti-doublon + reconnexion). */
+  sessionToken() {
+    let { token } = this.#getSession();
+    if (!token) {
+      token =
+        (typeof crypto !== 'undefined' && crypto.randomUUID && crypto.randomUUID()) ||
+        `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      this.#saveSession({ token });
+    }
+    return token;
+  }
+
+  #profileWithToken(profile) {
+    return { ...(profile || this.profile || {}), token: this.sessionToken() };
   }
 
   /** Vérifie qu'un vrai serveur BoomCursor répond sur `/health`. */
@@ -497,8 +546,14 @@ export class Net {
       const queued = this._pending.splice(0, this._pending.length);
       for (const fn of queued) fn();
       if (this.queue.you) socket.emit('queue:join', this.profile);
-      else if (this.room && !queued.length) {
-        socket.emit('room:join', { code: this.room, profile: this.profile });
+      else if (this.room) {
+        const sess = this.#getSession();
+        if (sess.token && sess.room === this.room) {
+          // Reconnexion rapide : retrouver sa place (lobby ou partie)
+          socket.emit('room:rejoin', { code: this.room, token: sess.token, profile: this.profile });
+        } else if (!queued.length) {
+          socket.emit('room:join', { code: this.room, profile: this.#profileWithToken(this.profile) });
+        }
       }
     });
 
@@ -507,6 +562,13 @@ export class Net {
       this.connected = false;
       this.queue.you = false;
       if (this.pendingAction) this.#setPending(null);
+      if (this.room || this.inMatch) {
+        this.handlers.onReconnecting?.({
+          graceMs: CONFIG.network.graceMs || 15000,
+          room: this.room,
+          inMatch: this.inMatch,
+        });
+      }
 
       if (reason === 'io client disconnect') {
         this.#setStatus({
@@ -568,6 +630,7 @@ export class Net {
 
     socket.on('room:state', (payload) => {
       this.room = payload?.code || this.room;
+      if (payload?.code) this.#saveSession({ room: payload.code });
       this.roomState = payload || null;
       if (this.pendingAction) this.#setPending(null);
       this.handlers.onRoom?.(payload);
@@ -582,10 +645,22 @@ export class Net {
 
     socket.on('match:start', (payload) => {
       if (this.pendingAction) this.#setPending(null);
+      this.inMatch = true;
       this.queue = { ...this.queue, you: false };
       this._lastSent = { x: NaN, y: NaN };
       this.handlers.onMatchStart?.(payload);
     });
+
+    socket.on('ping', (ms) => {
+      this.pingMs = ms;
+      this.handlers.onPing?.(ms);
+    });
+
+    socket.on('room:rejoined', (payload) => {
+      this.handlers.onReconnected?.(payload);
+    });
+
+    socket.on('match:bump', (payload) => this.handlers.onBump?.(payload));
 
     socket.on('match:snap', (payload) => this.handlers.onSnapshot?.(payload));
     socket.on('match:booms', (payload) => this.handlers.onBooms?.(payload));
@@ -598,7 +673,10 @@ export class Net {
     socket.on('match:event', (payload) => this.handlers.onArenaEvent?.(payload));
     socket.on('match:dead', (payload) => this.handlers.onDead?.(payload));
     socket.on('match:you-dead', (payload) => this.handlers.onYouDead?.(payload));
-    socket.on('match:end', (payload) => this.handlers.onMatchEnd?.(payload));
+    socket.on('match:end', (payload) => {
+      this.inMatch = false;
+      this.handlers.onMatchEnd?.(payload);
+    });
   }
 
   /* ---------------- lien d'invitation ---------------- */
@@ -659,7 +737,7 @@ export class Net {
     if (this.pendingAction) return;
     this.profile = profile || this.profile;
     this.#setPending('create');
-    this.ensure(() => this.socket.emit('room:create', this.profile));
+    this.ensure(() => this.socket.emit('room:create', this.#profileWithToken(this.profile)));
   }
 
   joinRoom(code, profile) {
@@ -672,12 +750,13 @@ export class Net {
     }
     this.room = clean;
     this.#setPending('join');
-    this.ensure(() => this.socket.emit('room:join', { code: clean, profile: this.profile }));
+    this.ensure(() => this.socket.emit('room:join', { code: clean, profile: this.#profileWithToken(this.profile) }));
   }
 
   leaveRoom() {
     if (this.pendingAction) this.#setPending(null);
     this.socket?.emit('room:leave');
+    this.#saveSession({ room: null });
     this.room = null;
     this.roomState = null;
     this.handlers.onRoom?.(null);
@@ -713,6 +792,7 @@ export class Net {
   }
 
   leaveMatch() {
+    this.inMatch = false;
     this.socket?.emit('leave-match');
   }
 

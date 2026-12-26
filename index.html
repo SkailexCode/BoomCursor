@@ -148,6 +148,11 @@
               <span class="btn-ico" data-icon="users"></span>
               <span>Partie privée avec tes amis</span>
             </button>
+
+            <button class="btn-secondary" id="btn-solo" type="button">
+              <span class="btn-ico" data-icon="play"></span>
+              <span>Solo — jouer tout de suite</span>
+            </button>
           </div>
         </main>
 
@@ -198,6 +203,10 @@
           </div>
 
           <div class="hud-right">
+            <div class="chip ping-chip" id="hud-ping" hidden>
+              <span class="chip-label">Ping</span>
+              <span class="chip-value" id="hud-ping-value">—</span>
+            </div>
             <div class="chip wind-chip" id="hud-wind">
               <span class="wind-arrow" data-icon="wind"></span>
               <span class="wind-bars"><i></i><i></i><i></i></span>
@@ -330,6 +339,20 @@
       </section>
 
       <!-- ============================ MODALES ============================ -->
+      <!-- Reconnexion rapide (salon privé) -->
+      <div class="reconnect-overlay" id="reconnect-overlay" hidden>
+        <div class="modal modal-sm">
+          <span class="eyebrow">Connexion interrompue</span>
+          <h2 class="modal-title">Reconnexion…</h2>
+          <p class="modal-sub" id="reconnect-count">Retour dans le salon en cours.</p>
+          <div class="modal-actions">
+            <button class="btn-primary btn-compact" id="btn-reconnect-retry" type="button">
+              <span class="btn-label">Réessayer</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div class="modal-root" id="modal-root" hidden>
         <div class="modal-backdrop" data-close-modal></div>
 
@@ -478,6 +501,26 @@
             </button>
           </div>
 
+          <div class="toggle-row">
+            <div>
+              <b>Plein écran</b>
+              <p>Arène en plein écran (Échap pour sortir).</p>
+            </div>
+            <button class="toggle" id="set-fullscreen" type="button" role="switch" aria-checked="false" aria-label="Plein écran">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <b>Contraste élevé</b>
+              <p>Palette bleu/orange et contours renforcés (daltoniens).</p>
+            </div>
+            <button class="toggle" id="set-contrast" type="button" role="switch" aria-checked="false" aria-label="Mode contraste élevé">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
+
           <div class="modal-actions">
             <button class="btn-secondary btn-compact" id="set-reset" type="button">
               <span class="btn-ico" data-icon="replay"></span>
@@ -539,6 +582,7 @@
 
             <div class="drawer-section">
               <span class="drawer-label">Joueurs <b id="lobby-count">0</b>/15</span>
+              <span class="lobby-ping" id="lobby-ping">Ping —</span>
               <ul class="lobby-list" id="lobby-list"></ul>
             </div>
 

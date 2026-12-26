@@ -27,6 +27,7 @@ import { Zone } from '../src/engine/zone.js';
 import { TntField, WindSystem } from '../src/engine/hazards.js';
 import { EventDirector } from '../src/engine/events.js';
 import { PickupField } from '../src/engine/pickups.js';
+import { LaserSystem, laserHit } from '../src/engine/laser.js';
 import { createBots } from '../src/bots/bots.js';
 import { makeRng, TAU } from '../src/utils/math.js';
 
@@ -45,6 +46,8 @@ const POS_TOLERANCE_PX = 80;
 const JUMP_ALLOWANCE_PX = CONFIG.dash.impulse + 220;
 const JUMP_WINDOW_MS = 900;
 const DASH_ORIGIN_TOLERANCE = 340;
+/** Délai de grâce de reconnexion en salon privé (ms). */
+const GRACE_MS = CONFIG.network.graceMs || 15000;
 
 export function createGameCore(options = {}) {
   const QUEUE_MAX_WAIT = Number(options.queueMaxWait ?? 18000) || 18000;
@@ -90,6 +93,7 @@ function makeCode(existing = rooms) {
 
 const clampName = (v) => String(v || 'Curseur').trim().slice(0, 12) || 'Curseur';
 const hex = (v, fallback) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : fallback);
+const sanitizeToken = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
 
 /** Portrait réseau d'un joueur (ce que les autres voient). */
 const publicPlayer = (p) => ({
@@ -140,6 +144,7 @@ class Match {
     this.wind = new WindSystem(this.rng, CONFIG);
     this.director = new EventDirector(this.rng, CONFIG);
     this.pickups = new PickupField(this.rng, CONFIG);
+    this.laser = new LaserSystem(this.rng, CONFIG);
     this.events = [];
     this.time = 0;
     this.over = false;
@@ -180,6 +185,7 @@ class Match {
       _pushedByAt: -Infinity,
       _lastPosWall: 0,
       _jumpUntil: 0,
+      _graceAt: 0,
       body: null,
     };
     this.players.set(id, p);
@@ -264,6 +270,8 @@ class Match {
     this.director.reset();
     this.pickups.rng = this.rng;
     this.pickups.reset();
+    this.laser.rng = this.rng;
+    this.laser.reset();
     this.events.length = 0;
     for (const p of this.players.values()) {
       p.shield = p.body?.shield || 0;
@@ -467,6 +475,65 @@ class Match {
     return 'dead';
   }
 
+  /**
+   * Collision douce entre deux curseurs (serveur fait foi) :
+   * séparation positionnelle anti-superposition + rebond amorti
+   * selon la vitesse relative. Les bots sont déplacés directement ;
+   * les humains reçoivent une impulsion `match:bump` appliquée par
+   * leur client (position serveur corrigée + marge de saut).
+   */
+  #resolveBumps(dt) {
+    const R = CONFIG.cursor.bodyRadius;
+    const REST = CONFIG.collision?.restitution ?? 0.45;
+    const list = [];
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      if (dt > 0 && Number.isFinite(p._sx)) {
+        p._vx = (p.x - p._sx) / dt;
+        p._vy = (p.y - p._sy) / dt;
+      }
+      p._sx = p.x;
+      p._sy = p.y;
+      list.push(p);
+    }
+    const applyDelta = (p, dx, dy) => {
+      p.x += dx;
+      p.y += dy;
+      if (p.body) {
+        p.body.base.x += dx;
+        p.body.base.y += dy;
+        p.body.pos.x = p.x;
+        p.body.pos.y = p.y;
+      }
+    };
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= R || d < 0.001) continue;
+        const nx = dx / d;
+        const ny = dy / d;
+        let sep = (R - d) * 0.5;
+        const vrel = ((b._vx || 0) - (a._vx || 0)) * nx + ((b._vy || 0) - (a._vy || 0)) * ny;
+        if (vrel < 0) sep += Math.min(12, -vrel * 0.03 * (1 + REST));
+        applyDelta(a, -nx * sep, -ny * sep);
+        applyDelta(b, nx * sep, ny * sep);
+        if (vrel >= -30) continue; // contact calme : séparation seule
+        const strength = Math.round(Math.min(240, 70 + -vrel * 0.22));
+        for (const [p, sgn] of [[a, -1], [b, 1]]) {
+          if (p.bot) continue;
+          if (this.time - (p._bumpAt ?? -9) < 0.35) continue;
+          p._bumpAt = this.time;
+          p._jumpUntil = Date.now() + JUMP_WINDOW_MS;
+          sendTo(p.id, 'match:bump', { dx: nx * sgn, dy: ny * sgn, strength });
+        }
+      }
+    }
+  }
+
   tick(dt) {
     if (this.over) return;
     this.time += dt;
@@ -505,6 +572,7 @@ class Match {
 
     const booms = this.tnt.update(dt, ctx);
     this.wind.update(dt, ctx);
+    this.laser.update(dt, ctx);
     // Directeur d'événements : pluie de TNT, bourrasque, zone
     // accélérée, méga-bombe — mêmes règles qu'en solo, côté serveur.
     this.director.update(dt, ctx);
@@ -529,6 +597,9 @@ class Match {
       p.x = p.body.pos.x;
       p.y = p.body.pos.y;
     }
+
+    /* --- collisions douces entre curseurs (serveur) --- */
+    this.#resolveBumps(dt);
 
     /* --- bonus autoritaires : ramassage décidé ici, effets sur les
            entrées serveur (bouclier/surcharge), pas sur les clients --- */
@@ -617,6 +688,14 @@ class Match {
         if (!p.alive) continue;
         if (this.zone.isOutside(p.x, p.y, CONFIG.arena.killTolerance)) this.kill(p, 'zone');
       }
+      if (this.laser.active) {
+        const len = this.zone.radius;
+        const hw = (CONFIG.laser.halfWidth || 5) + 3;
+        for (const p of this.players.values()) {
+          if (!p.alive) continue;
+          if (laserHit(p.x, p.y, this.laser.angle, len, hw)) this.kill(p, 'laser');
+        }
+      }
     }
 
     /* --- fin de partie --- */
@@ -689,6 +768,7 @@ class Match {
         nextIn: Math.round(this.director.nextIn * 100) / 100,
         interval: Math.round((this.director.interval || 1) * 100) / 100,
       },
+      laser: { ...this.laser.snapshot(), w: CONFIG.laser.halfWidth || 5 },
       // [id, x, y, vivant, bouclier, surcharge]
       p: [...this.players.values()].map((p) => [
         p.id,
@@ -768,6 +848,7 @@ class Match {
           name: m.name,
           color: m.color,
           host: id === room.hostId,
+          away: !!m._graceAt,
         }));
         for (const [id] of room.members) {
           sendTo(id, 'room:state', {
@@ -809,26 +890,29 @@ class Match {
     return true;
   }
 
-  function launchMatch(match, socketIds) {
-    match.start();
-    runningMatches.add(match);
-    matches.set(match.id, match);
-
-    const roster = [...match.players.values()].map(publicPlayer);
-    for (const id of socketIds) {
-      const sess = sessions.get(id);
-      if (!sess) continue;
-      sess.data.matchId = match.id;
-    }
-    sendToMatch(match.id, 'match:start', {
+  function matchStartPayload(match) {
+    return {
       matchId: match.id,
       seed: match.seed,
       mode: match.mode,
       code: match.code,
       total: match.players.size,
-      players: roster,
+      players: [...match.players.values()].map(publicPlayer),
       maxDuration: CONFIG.arena.maxDuration,
-    });
+    };
+  }
+
+  function launchMatch(match, socketIds) {
+    match.start();
+    runningMatches.add(match);
+    matches.set(match.id, match);
+
+    for (const id of socketIds) {
+      const sess = sessions.get(id);
+      if (!sess) continue;
+      sess.data.matchId = match.id;
+    }
+    sendToMatch(match.id, 'match:start', matchStartPayload(match));
     console.log(
       `[match ${match.id}] ${match.mode} · ${socketIds.length} joueur(s) réel(s) · ${match.players.size} curseurs`,
     );
@@ -853,6 +937,7 @@ class Match {
       name: m.name,
       color: m.color,
       host: id === room.hostId,
+      away: !!m._graceAt,
     }));
     for (const [id] of room.members) {
       sendTo(id, 'room:state', {
@@ -864,6 +949,22 @@ class Match {
       });
     }
   }
+
+/** Anti-doublon : un même token de session ne garde qu'une place. */
+function evictToken(room, token, exceptId) {
+  if (!token) return;
+  for (const [id, m] of [...room.members]) {
+    if (id === exceptId || m.token !== token) continue;
+    const old = sessions.get(id);
+    if (old) {
+      old.data.room = null;
+      old.data.matchId = null;
+      sessions.delete(id);
+    }
+    room.members.delete(id);
+    if (room.hostId === id) room.hostId = exceptId;
+  }
+}
 
 function leaveRoom(socket, silent = false) {
   const code = socket.data.room;
@@ -885,6 +986,7 @@ function leaveRoom(socket, silent = false) {
       name: m.name,
       color: m.color,
       host: id === room.hostId,
+      away: !!m._graceAt,
     }));
     for (const [id] of room.members) {
       sendTo(id, 'room:state', {
@@ -919,8 +1021,28 @@ function leaveRoom(socket, silent = false) {
   function disconnect(session) {
     if (!sessions.has(session.id)) return;
     leaveQueue(session.id);
-    leaveRoom(session, true);
+    const room = session.data.room ? rooms.get(session.data.room) : null;
     const match = matches.get(session.data.matchId);
+    const inPrivate = !!room || (match && match.mode === 'private');
+    if (inPrivate) {
+      // Délai de grâce (salons privés) : la place est conservée
+      // GRACE_MS le temps de retrouver sa session par token.
+      // L'expiration est traitée dans tick() (expireGrace).
+      const at = nowDate();
+      if (room) {
+        const m = room.members.get(session.id);
+        if (m) m._graceAt = at;
+      }
+      if (match) {
+        const p = match.players.get(session.id);
+        if (p) p._graceAt = at;
+      }
+      session.data.matchId = null;
+      sessions.delete(session.id);
+      if (room) sendRoom(room);
+      return;
+    }
+    leaveRoom(session, true);
     session.data.matchId = null;
     if (match) {
       const p = match.players.get(session.id);
@@ -928,6 +1050,28 @@ function leaveRoom(socket, silent = false) {
       if (match.aliveCount() <= 1 || match.connectedHumans() === 0) match.finish();
     }
     sessions.delete(session.id);
+  }
+
+  /** Expiration des délais de grâce des salons privés. */
+  function expireGrace(nowMs) {
+    for (const room of [...rooms.values()]) {
+      let changed = false;
+      for (const [id, m] of [...room.members]) {
+        if (!m._graceAt || nowMs - m._graceAt <= GRACE_MS) continue;
+        room.members.delete(id);
+        changed = true;
+        if (room.hostId === id) room.hostId = [...room.members.keys()][0] || null;
+        const match = room.match;
+        if (match) {
+          const p = match.players.get(id);
+          if (p && p.alive) match.kill(p, 'left');
+          if (match.aliveCount() <= 1) match.finish();
+        }
+      }
+      if (!changed) continue;
+      if (room.members.size === 0 && !room.match) rooms.delete(room.code);
+      else sendRoom(room);
+    }
   }
 
   function message(session, event, payload) {
@@ -988,6 +1132,7 @@ function leaveRoom(socket, silent = false) {
           trail: profile.trail,
           form: profile.form,
           blast: profile.blast,
+          token: sanitizeToken(profile.token),
         });
         sendRoom(room);
         console.log(`[room ${code}] créé par ${socket.id}`);
@@ -1022,6 +1167,7 @@ function leaveRoom(socket, silent = false) {
         leaveQueue(socket.id);
         if (socket.data.room && socket.data.room !== clean) leaveRoom(socket, true);
         socket.data.room = clean;
+        evictToken(room, sanitizeToken(profile?.token), socket.id);
         room.members.set(socket.id, {
           name: clampName(profile?.name),
           color: hex(profile?.color, '#1971c2'),
@@ -1029,9 +1175,71 @@ function leaveRoom(socket, silent = false) {
           trail: profile?.trail,
           form: profile?.form,
           blast: profile?.blast,
+          token: sanitizeToken(profile?.token),
         });
         sendRoom(room);
         console.log(`[room ${clean}] ${socket.id} a rejoint (${room.members.size})`);
+        return;
+      }
+
+      case 'room:rejoin': {
+        const { code, token, profile } = payload || {};
+        if (rateLimited(socket, 'rejoin', 10, 60000)) return;
+        if (socket.data.matchId) return;
+        const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        const tok = sanitizeToken(token);
+        const room = rooms.get(clean);
+        if (!room) {
+          socket.send('room:error', { message: `Salon ${clean} introuvable ou expiré.` });
+          return;
+        }
+        let oldId = null;
+        let member = null;
+        for (const [id, m] of room.members) {
+          if (tok && m.token === tok) {
+            oldId = id;
+            member = m;
+            break;
+          }
+        }
+        if (!member) {
+          socket.send('room:error', { message: 'Session expirée : impossible de retrouver ta place.' });
+          return;
+        }
+        if (oldId !== socket.id) {
+          const old = sessions.get(oldId);
+          if (old && old !== socket) {
+            old.data.room = null;
+            old.data.matchId = null;
+            sessions.delete(oldId);
+          }
+          room.members.delete(oldId);
+          if (room.hostId === oldId) room.hostId = socket.id;
+          if (room.match) {
+            const p = room.match.players.get(oldId);
+            if (p) {
+              room.match.players.delete(oldId);
+              p.id = socket.id;
+              room.match.players.set(socket.id, p);
+            }
+          }
+        }
+        member._graceAt = 0;
+        if (profile?.name) member.name = clampName(profile.name);
+        room.members.set(socket.id, member);
+        socket.data.room = clean;
+        leaveQueue(socket.id);
+        if (room.match) {
+          const p = room.match.players.get(socket.id);
+          if (p) {
+            p._graceAt = 0;
+            socket.data.matchId = room.match.id;
+            socket.send('match:start', matchStartPayload(room.match));
+          }
+        }
+        socket.send('room:rejoined', { code: clean, inMatch: !!socket.data.matchId });
+        sendRoom(room);
+        console.log(`[room ${clean}] session retrouvée ${socket.id}`);
         return;
       }
 
@@ -1107,11 +1315,13 @@ function leaveRoom(socket, silent = false) {
     clockMs = nowMs;
     if (lastTickMs === null) {
       lastTickMs = nowMs;
+      expireGrace(nowMs);
       return;
     }
     const dt = Math.min(0.2, Math.max(0, (nowMs - lastTickMs) / 1000));
     lastTickMs = nowMs;
     for (const match of [...runningMatches]) match.tick(dt);
+    expireGrace(nowMs);
 
     // File publique : pleine, ou attente dépassée → compléter par des bots.
     if (queue.length) {

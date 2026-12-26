@@ -12,6 +12,7 @@ import { CONFIG } from '../config.js';
 import { clamp } from '../utils/math.js';
 import { DEFAULT_SETTINGS, saveSettings, setUrlParam } from '../utils/storage.js';
 import { hydrateIcons, iconMarkup } from './icons.js';
+import { setHighContrast } from '../renderer/theme.js';
 
 export class UI {
   /**
@@ -49,6 +50,7 @@ export class UI {
     this.#bindPrivate();
     this.#bindPause();
     this.#bindKeyboard();
+    this.#bindReconnect();
     this.#paintRail(null);
   }
 
@@ -138,6 +140,12 @@ export class UI {
     /* --- l'arène cliquable met en file d'attente --- */
     document.getElementById('btn-queue')?.addEventListener('click', () => this.toggleQueue());
     document.getElementById('btn-play')?.addEventListener('click', () => this.toggleQueue());
+    /* --- accès direct Solo : partie locale immédiate, hors file --- */
+    document.getElementById('btn-solo')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.click();
+      this.actions.onSolo?.();
+    });
 
     /* --- raccourci son --- */
     const sound = document.getElementById('btn-sound');
@@ -396,6 +404,8 @@ export class UI {
       smooth: document.getElementById('set-smooth'),
       vol: document.getElementById('set-vol'),
       mute: document.getElementById('set-mute'),
+      fullscreen: document.getElementById('set-fullscreen'),
+      contrast: document.getElementById('set-contrast'),
       reset: document.getElementById('set-reset'),
       outSens: document.getElementById('out-sens'),
       outSpeed: document.getElementById('out-speed'),
@@ -414,9 +424,15 @@ export class UI {
       el.outVol.textContent = `${Math.round(s.volume * 100)}%`;
       el.mute.setAttribute('aria-checked', String(!!s.muted));
       el.mute.classList.toggle('is-on', !!s.muted);
+      const fsOn = !!document.fullscreenElement;
+      el.fullscreen?.setAttribute('aria-checked', String(fsOn));
+      el.fullscreen?.classList.toggle('is-on', fsOn);
+      el.contrast?.setAttribute('aria-checked', String(!!s.contrast));
+      el.contrast?.classList.toggle('is-on', !!s.contrast);
     };
     this.paintSettings = paint;
     paint();
+    this.applyContrast(!!s.contrast);
 
     el.sens.addEventListener('input', () => {
       s.sensitivity = clamp(parseFloat(el.sens.value), 0.35, 2.5);
@@ -447,12 +463,97 @@ export class UI {
       if (!s.muted) this.audio.click();
     });
 
-    el.reset.addEventListener('click', () => {
-      Object.assign(s, DEFAULT_SETTINGS);
+    el.fullscreen?.addEventListener('click', () => {
+      this.toggleFullscreen();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      const on = !!document.fullscreenElement;
+      el.fullscreen?.setAttribute('aria-checked', String(on));
+      el.fullscreen?.classList.toggle('is-on', on);
+    });
+
+    el.contrast?.addEventListener('click', () => {
+      s.contrast = !s.contrast;
+      this.applyContrast(!!s.contrast);
       paint();
       this.#commitSettings();
       this.audio.click();
     });
+
+    el.reset.addEventListener('click', () => {
+      Object.assign(s, DEFAULT_SETTINGS);
+      this.applyContrast(!!s.contrast);
+      paint();
+      this.#commitSettings();
+      this.audio.click();
+    });
+  }
+
+  /** Mode contraste élevé / daltonien : UI (CSS) + Canvas, persistant. */
+  applyContrast(on) {
+    document.documentElement.dataset.contrast = on ? 'high' : '';
+    setHighContrast(on);
+  }
+
+  /** Plein écran on/off (Fullscreen API), resynchronisé sur `fullscreenchange`. */
+  toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch?.(() => {});
+      } else {
+        const p = document.documentElement.requestFullscreen?.();
+        if (p && p.catch) {
+          p.catch(() => this.toast('Plein écran refusé par le navigateur', 'warn'));
+        }
+      }
+    } catch {
+      this.toast('Plein écran non disponible ici', 'warn');
+    }
+  }
+
+  /** Ping réseau dans le salon privé : valeur + qualité en toutes lettres. */
+  setLobbyPing(ms) {
+    const el = document.getElementById('lobby-ping');
+    if (!el) return;
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) {
+      el.textContent = 'Ping —';
+      el.dataset.quality = '';
+      return;
+    }
+    const q = ms < 80 ? 'BON' : ms < 180 ? 'MOYEN' : 'ÉLEVÉ';
+    el.textContent = `Ping ${Math.round(ms)} ms · ${q}`;
+    el.dataset.quality = ms < 80 ? 'good' : ms < 180 ? 'mid' : 'bad';
+  }
+
+  #bindReconnect() {
+    document.getElementById('btn-reconnect-retry')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.click();
+      this.actions.onReconnectRetry?.();
+    });
+  }
+
+  /** « Reconnexion… » + compte à rebours du délai de grâce restant. */
+  showReconnect(graceMs = 15000) {
+    const overlay = document.getElementById('reconnect-overlay');
+    const count = document.getElementById('reconnect-count');
+    if (!overlay) return;
+    overlay.hidden = false;
+    const deadline = Date.now() + Math.max(1000, graceMs || 15000);
+    clearInterval(this._reconnectTimer);
+    const paint = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      if (count) count.textContent = `Retour dans le salon en cours… (${left} s restantes)`;
+    };
+    paint();
+    this._reconnectTimer = setInterval(paint, 250);
+  }
+
+  hideReconnect() {
+    const overlay = document.getElementById('reconnect-overlay');
+    if (overlay) overlay.hidden = true;
+    clearInterval(this._reconnectTimer);
+    this._reconnectTimer = null;
   }
 
   #commitSettings() {
@@ -665,7 +766,7 @@ export class UI {
           dot.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 3.1 19.6 12l-6.9 1.5-2.4 5.9z" fill="${c}" stroke="#1b1712" stroke-width="2" stroke-linejoin="round"/></svg>`;
           const name = document.createElement('span');
           name.className = 'lobby-name';
-          name.textContent = p.name;
+          name.textContent = p.away ? `${p.name} · hors ligne` : p.name;
           li.append(dot, name);
           if (p.host) {
             const tag = document.createElement('span');
@@ -673,6 +774,7 @@ export class UI {
             tag.textContent = '👑 HÔTE';
             li.appendChild(tag);
           }
+          if (p.away) li.classList.add('is-away');
           if (p.id === room.you) li.classList.add('is-me');
           listEl.appendChild(li);
         }
