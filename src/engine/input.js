@@ -39,6 +39,20 @@ export class Input {
     // Clics / taps à consommer (dash).
     this.clicks = 0;
 
+    // Boutons souris + Espace (miroir du clic gauche pour le clavier) :
+    // états maintenus, horodatages et fronts montants/descendants que
+    // le jeu consomme une fois par frame (charge, mine, vortex).
+    this.leftHeld = false;
+    this.rightHeld = false;
+    this._leftDownAt = 0;
+    this._rightDownAt = 0;
+    this._leftDownEdge = false;
+    this._leftUpEdge = false;
+    this._rightDownEdge = false;
+    this._rightUpEdge = false;
+    this._spaceHeld = false;
+    this.lastRightHoldMs = 0; // durée du dernier maintien droit relâché
+
     // Flèches maintenues (code physique, indépendant du layout clavier).
     this.keys = new Set();
     // Vitesse clavier en px écran/s (même ressenti que la souris).
@@ -75,20 +89,76 @@ export class Input {
 
     this._onMouseDown = (e) => {
       if (!this.enabled) return;
-      if (e.button !== 0) return;
+      if (e.button !== 0 && e.button !== 2) return;
       // On ignore les clics sur l'interface (HUD, boutons, modales)
       const t = e.target;
       if (t && t.closest && t.closest('button, a, input, label, .modal-root, .overlay')) return;
-      this.clicks++;
+      if (e.button === 0) {
+        this.clicks++;
+        if (!this.leftHeld) {
+          this.leftHeld = true;
+          this._leftDownAt = performance.now();
+          this._leftDownEdge = true;
+        }
+      } else {
+        if (!this.rightHeld) {
+          this.rightHeld = true;
+          this._rightDownAt = performance.now();
+          this._rightDownEdge = true;
+        }
+      }
+    };
+
+    this._onMouseUp = (e) => {
+      if (!this.enabled) return;
+      if (e.button === 0 && this.leftHeld) {
+        this.leftHeld = false;
+        this._leftUpEdge = true;
+      } else if (e.button === 2 && this.rightHeld) {
+        this.rightHeld = false;
+        this.lastRightHoldMs = performance.now() - this._rightDownAt;
+        this._rightUpEdge = true;
+      }
+    };
+
+    // Le clic droit est un verbe de jeu (mine/vortex) : pas de menu.
+    this._onContextMenu = (e) => {
+      if (this.enabled) e.preventDefault();
     };
 
     this._onTouchStart = () => {
       if (!this.enabled) return;
       this.clicks++;
+      if (!this.leftHeld) {
+        this.leftHeld = true;
+        this._leftDownAt = performance.now();
+        this._leftDownEdge = true;
+      }
+    };
+
+    this._onTouchEnd = () => {
+      if (this.leftHeld) {
+        this.leftHeld = false;
+        this._leftUpEdge = true;
+      }
     };
 
     this._onKeyDown = (e) => {
       if (!this.enabled) return;
+      // Espace = miroir du clic gauche maintenu (charge d'impulsion
+      // pour les joueurs au clavier), hors champs texte et boutons.
+      if (e.code === 'Space') {
+        const t0 = e.target;
+        if (t0 && t0.closest && t0.closest('input, textarea, select, [contenteditable], button, a')) return;
+        e.preventDefault();
+        if (!e.repeat && !this._spaceHeld) {
+          this._spaceHeld = true;
+          this.leftHeld = true;
+          this._leftDownAt = performance.now();
+          this._leftDownEdge = true;
+        }
+        return;
+      }
       if (!ARROW_CODES.has(e.code)) return;
       // Ne pas voler les flèches des champs texte (pseudo, code de salon…)
       const t = e.target;
@@ -99,10 +169,20 @@ export class Input {
 
     this._onKeyUp = (e) => {
       this.keys.delete(e.code);
+      if (e.code === 'Space' && this._spaceHeld) {
+        this._spaceHeld = false;
+        if (this.leftHeld) {
+          this.leftHeld = false;
+          this._leftUpEdge = true;
+        }
+      }
     };
 
     this._onBlur = () => {
       this.keys.clear();
+      this.leftHeld = false;
+      this.rightHeld = false;
+      this._spaceHeld = false;
     };
 
     this._onLockChange = () => {
@@ -133,7 +213,10 @@ export class Input {
     // événements continuent d'arriver même si le curseur sort du canvas.
     window.addEventListener('mousemove', this._onMouseMove);
     window.addEventListener('mousedown', this._onMouseDown, true);
+    window.addEventListener('mouseup', this._onMouseUp, true);
+    window.addEventListener('contextmenu', this._onContextMenu, true);
     window.addEventListener('touchstart', this._onTouchStart, { passive: true });
+    window.addEventListener('touchend', this._onTouchEnd, { passive: true });
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('blur', this._onBlur);
@@ -145,7 +228,10 @@ export class Input {
     if (!this._bound) return;
     window.removeEventListener('mousemove', this._onMouseMove);
     window.removeEventListener('mousedown', this._onMouseDown, true);
+    window.removeEventListener('mouseup', this._onMouseUp, true);
+    window.removeEventListener('contextmenu', this._onContextMenu, true);
     window.removeEventListener('touchstart', this._onTouchStart);
+    window.removeEventListener('touchend', this._onTouchEnd);
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);
@@ -163,6 +249,13 @@ export class Input {
       this.dy = 0;
       this.clicks = 0;
       this.keys.clear();
+      this.leftHeld = false;
+      this.rightHeld = false;
+      this._spaceHeld = false;
+      this._leftDownEdge = false;
+      this._leftUpEdge = false;
+      this._rightDownEdge = false;
+      this._rightUpEdge = false;
     }
   }
 
@@ -263,6 +356,44 @@ export class Input {
     const c = this.clicks;
     this.clicks = 0;
     return c;
+  }
+
+  /** Front montant du clic gauche / Espace / tactile (une fois). */
+  takeLeftDown() {
+    const e = this._leftDownEdge;
+    this._leftDownEdge = false;
+    return e;
+  }
+
+  /** Front descendant du clic gauche (charge relâchée, une fois). */
+  takeLeftUp() {
+    const e = this._leftUpEdge;
+    this._leftUpEdge = false;
+    return e;
+  }
+
+  /** Front montant du clic droit (mine potentielle / début de canal). */
+  takeRightDown() {
+    const e = this._rightDownEdge;
+    this._rightDownEdge = false;
+    return e;
+  }
+
+  /** Front descendant du clic droit (tap = mine, maintien = vortex). */
+  takeRightUp() {
+    const e = this._rightUpEdge;
+    this._rightUpEdge = false;
+    return e;
+  }
+
+  /** Durée du maintien gauche courant (ms), 0 s'il est relâché. */
+  leftHoldMs() {
+    return this.leftHeld ? performance.now() - this._leftDownAt : 0;
+  }
+
+  /** Durée du maintien droit courant (ms), 0 s'il est relâché. */
+  rightHoldMs() {
+    return this.rightHeld ? performance.now() - this._rightDownAt : 0;
   }
 
   /** Récupère les deltas de la frame (remis à zéro). */

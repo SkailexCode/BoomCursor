@@ -65,6 +65,16 @@ export class Player {
     this.lastNearMiss = 0;
     this.nearMisses = 0;
 
+    /* --- mécaniques souris (src/engine/mechanics.js) --- */
+    this.charging = false; // impulsion chargée en cours (maintien clic)
+    this.chargeMs = 0; // durée de maintien courante (ms, pilotée par le jeu)
+    this.chargeRatio = 0; // 0 → 1, pour l'anneau de charge (rendu)
+    this.vortexing = false; // canalisation du vortex en cours
+    this.mineCd = 0; // cooldown de pose de mine restant (s)
+    this.vortexCd = 0; // cooldown de vortex restant (s)
+    this._vortexT = 0; // temps de canalisation courant (s)
+    this.grazes = 0; // frôlements francs réussis
+
     /* --- stats --- */
     this.kills = 0;
     this.dodges = 0;
@@ -109,6 +119,14 @@ export class Player {
     this.invuln = 0;
     this.pushedBy = null;
     this.pushCd = 0;
+    this.charging = false;
+    this.chargeMs = 0;
+    this.chargeRatio = 0;
+    this.vortexing = false;
+    this.mineCd = 0;
+    this.vortexCd = 0;
+    this._vortexT = 0;
+    this.grazes = 0;
   }
 
   /* ------------------------------------------------------------ */
@@ -204,7 +222,7 @@ export class Player {
    * Déclenche le dash dans une direction (normalisée).
    * @returns {boolean} true si le dash est parti
    */
-  dash(dirX, dirY) {
+  dash(dirX, dirY, impulseMult = 1) {
     if (!this.alive || this.dashCd > 0) return false;
     const l = Math.hypot(dirX, dirY);
     let nx;
@@ -224,7 +242,7 @@ export class Player {
     this.dashCd = this.cooldownMax;
     this.dashFlash = 0.28;
 
-    const imp = CONFIG.dash.impulse;
+    const imp = CONFIG.dash.impulse * (impulseMult > 0 ? impulseMult : 1);
     this.base.x += nx * imp;
     this.base.y += ny * imp;
     // On avance aussi la position affichée pour un ressenti instantané.
@@ -246,6 +264,8 @@ export class Player {
     if (this.dashFlash > 0) this.dashFlash = Math.max(0, this.dashFlash - dt * 3.4);
     if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
     if (this.pushCd > 0) this.pushCd = Math.max(0, this.pushCd - dt);
+    if (this.mineCd > 0) this.mineCd = Math.max(0, this.mineCd - dt);
+    if (this.vortexCd > 0) this.vortexCd = Math.max(0, this.vortexCd - dt);
 
     // aim = base + dérive (vent, poussées)
     this.aim.x = this.base.x + this.offset.x;

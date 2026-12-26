@@ -177,6 +177,15 @@ const net = new Net({
     onBump: (bump) => {
       if (game.online) game.netApplyBump(bump);
     },
+    onMine: (mine) => {
+      if (game.online) game.netApplyMine(mine);
+    },
+    onMineBoom: (mine) => {
+      if (game.online) game.netApplyMineBoom(mine);
+    },
+    onGraze: (graze) => {
+      if (game.online) game.netApplyGraze(graze);
+    },
     onPing: (ms) => {
       hud.setPing?.(ms);
       ui.setLobbyPing?.(ms);
@@ -493,7 +502,19 @@ function consumeEvents() {
         break;
 
       case 'net-dash':
-        if (game.online) net.sendDash(ev.x, ev.y, ev.dx, ev.dy);
+        if (game.online) net.sendDash(ev.x, ev.y, ev.dx, ev.dy, ev.chargeMs || 0);
+        break;
+
+      case 'net-charge-start':
+        if (game.online) net.sendChargeStart();
+        break;
+
+      case 'net-mine':
+        if (game.online) net.sendMine();
+        break;
+
+      case 'net-vortex':
+        if (game.online) net.sendVortex(ev.on);
         break;
 
       case 'dash-wall':
@@ -510,6 +531,35 @@ function consumeEvents() {
       case 'near-miss':
         audio.nearMiss(ev.combo);
         if (navigator.vibrate && ev.combo >= 3) navigator.vibrate(12);
+        break;
+
+      case 'charge-start':
+        if (ev.isHuman) audio.chargeOn();
+        break;
+
+      case 'charge-release':
+        if (ev.isHuman) audio.chargeRelease(ev.ratio || 0);
+        break;
+
+      case 'graze':
+        audio.graze(ev.combo);
+        if (navigator.vibrate && ev.combo >= 3) navigator.vibrate(10);
+        break;
+
+      case 'mine-place':
+        if (ev.isHuman) audio.minePlace();
+        break;
+
+      case 'mine-beep':
+        audio.mineBeep(ev.step || 0);
+        break;
+
+      case 'vortex-start':
+        if (ev.isHuman) audio.vortexOn();
+        break;
+
+      case 'vortex-stop':
+        if (ev.isHuman) audio.vortexOff();
         break;
 
       case 'pickup':
@@ -587,6 +637,13 @@ function consumeEvents() {
 /** Bourdon de tension : monte quand la zone se referme et près du bord. */
 function updateTensionAudio() {
   if (game.state !== STATE.PLAYING && game.state !== STATE.SPECTATE) return;
+  // Boucles des mécaniques souris : calées chaque frame sur l'état
+  // du curseur local (charge qui monte, nappe du vortex).
+  const hh = game.human;
+  if (hh?.charging) audio.setCharge(hh.chargeRatio || 0);
+  else audio.setCharge(null);
+  if (hh?.vortexing) audio.vortexOn();
+  else audio.vortexOff();
   const zone = clamp01(game.zone.progress);
   const edge = game.human && game.human.alive ? game.humanEdge : 999;
   const peril = game.human && game.human.alive ? clamp01(1 - edge / 150) : 0;

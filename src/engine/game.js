@@ -16,6 +16,7 @@ import { TntField, WindSystem } from './hazards.js';
 import { EventDirector } from './events.js';
 import { PickupField } from './pickups.js';
 import { LaserSystem, laserHit } from './laser.js';
+import { MineField, chargePower, chargeRatio, vortexAccel, inGrazeBand } from './mechanics.js';
 import { createBots } from '../bots/bots.js';
 
 export const STATE = {
@@ -38,6 +39,10 @@ export class Game {
     this.director = new EventDirector(this.rng, CONFIG);
     this.pickups = new PickupField(this.rng, CONFIG);
     this.laser = new LaserSystem(this.rng, CONFIG);
+    this.mines = new MineField();
+    this._netMines = new Map();
+    this._grazeCd = new Map();
+    this._mineBeepT = 0;
     this.laserNet = null;
     this._laserPrevPhase = 'idle';
 
@@ -234,6 +239,10 @@ export class Game {
     this.serverRank = null;
     this.laserNet = null;
     this._laserPrevPhase = 'idle';
+    this.mines.reset();
+    this._netMines.clear();
+    this._grazeCd.clear();
+    this._mineBeepT = 0;
   }
 
   pause() {
@@ -342,6 +351,29 @@ export class Game {
     /* ---------- 5. Explosions → morts → frôlements ---------- */
     for (const b of booms) this.#explode(b);
 
+    /* ---------- 5a. Mines (solo : autorité locale ; en ligne :
+       miroir visuel des mines serveur pour rendu et bips) ---------- */
+    if (!this.online) {
+      const targets = [];
+      for (const pl of this.players) {
+        if (pl.alive) targets.push({ id: pl.id, x: pl.pos.x, y: pl.pos.y, alive: true });
+      }
+      for (const m of this.mines.update(dt, { time: this.time, players: targets })) {
+        if (m.expired) this.emit({ type: 'mine-gone', x: m.x, y: m.y, isHuman: m.ownerId === this.human?.id });
+        else this.#explodeMine(m);
+      }
+    }
+    this.#mineBeepsUpdate(dt);
+
+    /* ---------- 5b. Vortex (forces locales en solo ; en ligne
+       elles sont autoritaires côté serveur) ---------- */
+    if (!this.online) this.#applyVortex(dt);
+    const hum = this.human;
+    if (hum?.vortexing) {
+      hum._vortexT = (hum._vortexT || 0) + dt;
+      if (hum._vortexT >= CONFIG.mousePlay.vortex.maxChannelMs / 1000) this.#stopVortex(hum);
+    }
+
     /* ---------- 5b. Laser rotatif (solo, autorité locale) ---------- */
     if (!this.online && this.time > 0.6 && this.laser.active) {
       const len = this.zone.radius;
@@ -414,6 +446,10 @@ export class Game {
       this.inputGrace -= dt;
       if (input.locked) input.takeDelta();
       input.takeClicks();
+      input.takeLeftDown();
+      input.takeLeftUp();
+      input.takeRightDown();
+      input.takeRightUp();
       return;
     }
 
@@ -446,6 +482,16 @@ export class Game {
         mx = (mx / len) * budget;
         my = (my / len) * budget;
       }
+      // Charge/vortex : le lanceur se déplace au ralenti (exposition).
+      const slow = h.charging
+        ? CONFIG.mousePlay.charge.slowFactor
+        : h.vortexing
+          ? CONFIG.mousePlay.vortex.casterSlow
+          : 1;
+      if (slow !== 1) {
+        mx *= slow;
+        my *= slow;
+      }
       h.addMouseDelta(mx, my, 1);
       if (len > 8) {
         // direction instantanée pour le dash
@@ -468,27 +514,231 @@ export class Game {
       h.setBasePosition(w.x, w.y);
     }
 
-    // Dash (clic gauche / tap)
-    const clicks = input.takeClicks();
-    if (clicks > 0) this.#tryDash(h);
+    /* --- Verbes souris : impulsion chargée (maintien clic
+       gauche), mine (tap clic droit), vortex (maintien clic droit) --- */
+    const MP = CONFIG.mousePlay;
+    if (input.takeLeftDown() && !h.charging && h.dashReady && !h.vortexing) {
+      h.charging = true;
+      h.chargeMs = 0;
+      h.chargeRatio = 0;
+      this.emit({ type: 'charge-start', isHuman: true });
+      if (this.online) this.emit({ type: 'net-charge-start' });
+    }
+    if (h.charging) {
+      h.chargeMs = Math.min(MP.charge.maxMs, h.chargeMs + dt * 1000);
+      h.chargeRatio = chargeRatio(h.chargeMs);
+      if (h.chargeMs >= MP.charge.maxMs) this.#releaseCharge(h);
+    }
+    if (input.takeLeftUp()) {
+      if (h.charging) this.#releaseCharge(h);
+      else this.#tryDash(h); // tap en cooldown → feedback « denied » historique
+    }
+    input.takeClicks(); // ancien compteur, vidé (les fronts prennent le relais)
+    // Clic droit : tap court = mine ; maintien ≥ holdMs = vortex.
+    input.takeRightDown();
+    if (
+      input.rightHeld &&
+      !h.vortexing &&
+      !h.charging &&
+      h.alive &&
+      h.vortexCd <= 0 &&
+      input.rightHoldMs() >= MP.vortex.holdMs
+    ) {
+      this.#startVortex(h);
+    }
+    if (input.takeRightUp()) {
+      if (h.vortexing) this.#stopVortex(h);
+      else if (input.lastRightHoldMs < MP.vortex.holdMs) this.#placeMine(h);
+    }
   }
 
-  #tryDash(p) {
+  #tryDash(p, charge = null) {
     if (!p.alive || p.dashCd > 0) {
       if (p.dashCd > 0) this.emit({ type: 'dash-cooldown', ratio: p.dashRatio });
       return;
     }
+    if (p.vortexing) this.#stopVortex(p);
     // L'onde de choc part de la position AVANT le dash : c'est le point
     // que le joueur voyait sous son curseur au moment du clic.
     const ox = p.pos.x;
     const oy = p.pos.y;
-    if (!p.dash(p.lastDir.x, p.lastDir.y)) return;
+    if (!p.dash(p.lastDir.x, p.lastDir.y, charge ? charge.impulseMult : 1)) return;
     this.#keepInZone(p);
-    this.#shockwave(p, ox, oy);
-    this.emit({ type: 'dash', x: p.pos.x, y: p.pos.y, color: p.color });
+    this.#shockwave(p, ox, oy, charge);
+    this.emit({ type: 'dash', x: p.pos.x, y: p.pos.y, color: p.color, power: charge ? charge.ratio : 0 });
     if (this.online && p === this.human) {
-      this.emit({ type: 'net-dash', x: ox, y: oy, dx: p.dashVector.x, dy: p.dashVector.y });
+      this.emit({ type: 'net-dash', x: ox, y: oy, dx: p.dashVector.x, dy: p.dashVector.y, chargeMs: charge ? charge.ms : 0 });
     }
+  }
+
+  /** Relâche l'impulsion chargée : la puissance suit la durée du maintien. */
+  #releaseCharge(p) {
+    if (!p.charging) return;
+    const pw = chargePower(p.chargeMs);
+    p.charging = false;
+    p.chargeMs = 0;
+    p.chargeRatio = 0;
+    this.emit({ type: 'charge-release', ratio: pw.ratio, isHuman: p === this.human });
+    this.#tryDash(p, pw);
+  }
+
+  /** Pose une mine magnétique (solo : locale ; en ligne : demande serveur). */
+  #placeMine(p) {
+    if (!p.alive || p.isRemote) return;
+    const cdMax = CONFIG.mousePlay.mine.cooldown / 1000;
+    if (p.mineCd > 0) {
+      if (p === this.human) {
+        this.emit({ type: 'dash-cooldown', ratio: clamp(1 - p.mineCd / cdMax, 0, 1) });
+      }
+      return;
+    }
+    if (this.online) {
+      // Autorité serveur : on demande, le serveur place et diffuse.
+      p.mineCd = cdMax;
+      this.emit({ type: 'net-mine' });
+      return;
+    }
+    const m = this.mines.place(p.id, p.pos.x, p.pos.y, p.color, this.time);
+    if (!m) {
+      if (p === this.human) this.emit({ type: 'dash-cooldown', ratio: 0 });
+      return;
+    }
+    p.mineCd = cdMax;
+    this.emit({ type: 'mine-place', x: m.x, y: m.y, color: m.color, isHuman: p === this.human });
+  }
+
+  /** Démarre la canalisation du vortex (annule toute charge en cours). */
+  #startVortex(p) {
+    if (!p.alive || p.vortexing || p.charging) return;
+    p.vortexing = true;
+    p._vortexT = 0;
+    this.emit({ type: 'vortex-start', x: p.pos.x, y: p.pos.y, isHuman: p === this.human });
+    if (this.online && p === this.human) this.emit({ type: 'net-vortex', on: true });
+  }
+
+  /** Arrête le vortex ; recharge seulement si le canal a duré (≥ 0,8 s). */
+  #stopVortex(p) {
+    if (!p.vortexing) return;
+    p.vortexing = false;
+    if ((p._vortexT || 0) >= 0.8) p.vortexCd = CONFIG.mousePlay.vortex.cooldownMs / 1000;
+    p._vortexT = 0;
+    this.emit({ type: 'vortex-stop', isHuman: p === this.human });
+    if (this.online && p === this.human) this.emit({ type: 'net-vortex', on: false });
+  }
+
+  /** Explosion d'une mine (solo) : mort au centre, poussée en anneau. */
+  #explodeMine(m) {
+    const cfg = CONFIG.mousePlay.mine;
+    const owner = this.players.find((pl) => pl.id === m.ownerId) || null;
+    this.shake = Math.min(CONFIG.feel.shakeMax, this.shake + 9);
+    this.hitStop = Math.max(this.hitStop, CONFIG.feel.hitStopBoom * 0.8);
+    this.emit({ type: 'boom', x: m.x, y: m.y, radius: cfg.killRadius, power: 0.95, mine: true });
+    this.emit({
+      type: 'shockwave',
+      x: m.x,
+      y: m.y,
+      radius: cfg.pushRadius,
+      color: m.color || '#c92a2a',
+      isHuman: owner === this.human,
+    });
+    for (const pl of this.players) {
+      if (!pl.alive || pl.isRemote) continue;
+      const d = Math.hypot(pl.pos.x - m.x, pl.pos.y - m.y);
+      if (d <= cfg.killRadius) {
+        if (owner && owner !== pl) pl.pushedBy = { id: owner.id, name: owner.name, t0: this.time };
+        this.#kill(pl, 'mine');
+        continue;
+      }
+      const gap = d - cfg.killRadius;
+      if (gap <= CONFIG.nearMiss.gap) {
+        pl.nearMisses++;
+        if (pl === this.human) this.#nearMiss(gap, pl.pos.x, pl.pos.y, 'mine');
+      }
+      if (d < cfg.pushRadius) {
+        const [nx, ny] = normalize(pl.pos.x - m.x, pl.pos.y - m.y);
+        const strength = cfg.push * (1 - gap / (cfg.pushRadius - cfg.killRadius));
+        pl.push(nx, ny, Math.max(0, strength));
+        pl.hurtFlash = 0.6;
+        if (owner && owner !== pl) pl.pushedBy = { id: owner.id, name: owner.name, t0: this.time };
+      }
+    }
+  }
+
+  /** Forces du vortex en solo : attraction des autres curseurs vers le lanceur. */
+  #applyVortex(dt) {
+    const cfg = CONFIG.mousePlay.vortex;
+    for (const c of this.players) {
+      if (!c.alive || !c.vortexing || c.isRemote) continue;
+      for (const o of this.players) {
+        if (o === c || !o.alive || o.isRemote) continue;
+        const dx = c.pos.x - o.pos.x;
+        const dy = c.pos.y - o.pos.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= cfg.radius || d < 1) continue;
+        const a = vortexAccel(d, cfg) * dt;
+        const ux = dx / d;
+        const uy = dy / d;
+        o.base.x += ux * a * 0.6;
+        o.base.y += uy * a * 0.6;
+        o.offset.x += ux * a * 0.45;
+        o.offset.y += uy * a * 0.45;
+      }
+    }
+  }
+
+  /** Bips d'approche d'une mine armée (rythme croissant avec la proximité). */
+  #mineBeepsUpdate(dt) {
+    const h = this.human;
+    if (!h || !h.alive || !this.mines.list.length) return;
+    const cfg = CONFIG.mousePlay.mine;
+    let best = Infinity;
+    let bx = 0;
+    let by = 0;
+    for (const m of this.mines.list) {
+      const armed = m.armed === true || (this.time - (m.placedAt ?? 0)) * 1000 >= cfg.armMs;
+      if (!armed) continue;
+      const d = Math.hypot(h.pos.x - m.x, h.pos.y - m.y);
+      if (d < best) {
+        best = d;
+        bx = m.x;
+        by = m.y;
+      }
+    }
+    if (!(best < cfg.beepRadius)) return;
+    this._mineBeepT -= dt;
+    if (this._mineBeepT > 0) return;
+    const t = clamp(1 - best / cfg.beepRadius, 0, 1);
+    this._mineBeepT = 0.45 - t * 0.3;
+    this.emit({ type: 'mine-beep', x: bx, y: by, step: t > 0.66 ? 2 : t > 0.33 ? 1 : 0 });
+  }
+
+  /** Frôlement franc récompensé : remboursement de dash + combo (humain). */
+  #grazeReward(dasher, x, y) {
+    dasher.dashCd = Math.max(0, dasher.dashCd - dasher.cooldownMax * CONFIG.mousePlay.graze.dashRefund);
+    dasher.grazes++;
+    if (dasher !== this.human) return;
+    this.combo = Math.min(CONFIG.nearMiss.comboMax, this.combo + 1);
+    this.comboTimer = CONFIG.nearMiss.comboWindow;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    const gained = CONFIG.mousePlay.graze.scorePer * this.combo;
+    this.score += gained;
+    this.emit({ type: 'graze', x, y, combo: this.combo, score: gained, total: this.score, isHuman: true });
+  }
+
+  /** Frôlement franc : un dasheur passe à ras d'un adversaire (couronne). */
+  #checkGraze(a, b) {
+    const cfg = CONFIG.mousePlay.graze;
+    for (const [dasher, other] of [[a, b], [b, a]]) {
+      const spd = Math.hypot(dasher.vel.x, dasher.vel.y);
+      if (!(dasher.dashFlash > 0 && spd > cfg.minSpeed * 0.45)) continue;
+      const key = `${dasher.id}|${other.id}`;
+      const last = this._grazeCd.get(key) ?? -9;
+      if (this.time - last < cfg.pairCooldown) continue;
+      this._grazeCd.set(key, this.time);
+      this.#grazeReward(dasher, (a.pos.x + b.pos.x) / 2, (a.pos.y + b.pos.y) / 2);
+      break;
+    }
+    if (this._grazeCd.size > 400) this._grazeCd.clear();
   }
 
   /**
@@ -512,9 +762,9 @@ export class Game {
   }
 
   /** Onde de choc : pousse les curseurs alentour (KO crédités). */
-  #shockwave(p, ox = p.pos.x, oy = p.pos.y) {
-    const R = CONFIG.dash.radius;
-    const P = CONFIG.dash.push * (p.isBot ? 0.6 : 1);
+  #shockwave(p, ox = p.pos.x, oy = p.pos.y, charge = null) {
+    const R = CONFIG.dash.radius * (charge ? charge.radiusMult : 1);
+    const P = CONFIG.dash.push * (charge ? charge.pushMult : 1) * (p.isBot ? 0.6 : 1);
     this.emit({ type: 'shockwave', x: ox, y: oy, radius: R, color: p.color, isHuman: p === this.human });
     this.shake = Math.min(CONFIG.feel.shakeMax, this.shake + (p === this.human ? 2.6 : 1.4));
 
@@ -554,7 +804,12 @@ export class Game {
         const dx = b.pos.x - a.pos.x;
         const dy = b.pos.y - a.pos.y;
         const d = Math.hypot(dx, dy);
-        if (d >= R || d < 0.0001) continue;
+        if (d < 0.0001) continue;
+        if (d >= R) {
+          // Frôlement franc : un dasheur passe à ras sans toucher.
+          if (inGrazeBand(d)) this.#checkGraze(a, b);
+          continue;
+        }
         const nx = dx / d;
         const ny = dy / d;
         // Séparation anti-superposition + rebond souple selon la
@@ -663,6 +918,12 @@ export class Game {
   /** Applique une élimination (ou un bouclier) + événements. */
   #kill(p, cause) {
     if (!p.alive) return 'dead';
+    if (p.charging) {
+      p.charging = false;
+      p.chargeMs = 0;
+      p.chargeRatio = 0;
+    }
+    if (p.vortexing) p.vortexing = false;
 
     const shielded = p.kill(cause, this.time);
     if (shielded === 'shielded') {
@@ -714,6 +975,8 @@ export class Game {
             ? 'Éliminé par la TNT'
             : cause === 'laser'
               ? 'Éliminé par le laser'
+              : cause === 'mine'
+                ? 'Éliminé par une mine'
               : 'Sorti de la zone',
         kind: 'dead',
       });
@@ -1004,6 +1267,9 @@ export class Game {
             p.overcharge = row[5] ? 1 : 0;
           }
         }
+        // [6] charge d'impulsion 0..100, [7] vortex actif (serveur)
+        if (row.length > 6) p.chargeRatio = clamp((row[6] || 0) / 100, 0, 1);
+        if (row.length > 7) p.vortexing = !!row[7];
         if (p !== this.human) {
           p.netTarget.x = x;
           p.netTarget.y = y;
@@ -1206,6 +1472,38 @@ export class Game {
     if (!this.online || !this.human || !this.human.alive) return;
     this.human.push(dx || 1, dy || 0, strength || CONFIG.collision?.bumpImpulse || 130);
     this.emit({ type: 'bump', x: this.human.pos.x, y: this.human.pos.y, isHuman: true });
+  }
+
+  /** Mine posée par un joueur (miroir serveur pour le rendu). */
+  netApplyMine({ id, x, y, color, ownerId } = {}) {
+    if (!this.online || !id) return;
+    this._netMines.set(id, {
+      id,
+      x: x || 0,
+      y: y || 0,
+      color: color || '#c92a2a',
+      ownerId,
+      placedAt: this.time,
+      armed: false,
+    });
+    this.mines.list = [...this._netMines.values()];
+  }
+
+  /** Détonation ou désamorçage d'une mine côté serveur. */
+  netApplyMineBoom({ id, x, y, color, expired } = {}) {
+    if (!this.online) return;
+    if (id) this._netMines.delete(id);
+    this.mines.list = [...this._netMines.values()];
+    if (expired) return;
+    const cfg = CONFIG.mousePlay.mine;
+    this.emit({ type: 'boom', x: x || 0, y: y || 0, radius: cfg.killRadius, power: 0.95, mine: true });
+    this.emit({ type: 'shockwave', x: x || 0, y: y || 0, radius: cfg.pushRadius, color: color || '#c92a2a', isHuman: false });
+  }
+
+  /** Frôlement franc validé serveur : remboursement + combo local. */
+  netApplyGraze({ id, x, y } = {}) {
+    if (!this.online || !this.human || id !== this.human.id) return;
+    this.#grazeReward(this.human, x || this.human.pos.x, y || this.human.pos.y);
   }
 
   /**

@@ -129,6 +129,46 @@ export const CONFIG = {
   },
 
   /* ---------------------------------------------------------- */
+  /* Mécaniques souris : impulsion chargée, mines, vortex,      */
+  /* frôlement franc (moteurs partagés src/engine/mechanics.js) */
+  /* ---------------------------------------------------------- */
+  mousePlay: {
+    charge: {
+      tapMs: 180, // maintien minimal : en dessous, dash classique inchangé
+      maxMs: 900, // charge pleine (relâchement auto au-delà)
+      slowFactor: 0.35, // vitesse souris × pendant la charge (exposition)
+      impulseBonus: 0.9, // +90 % d'impulsion à pleine charge
+      pushBonus: 0.8, // +80 % de poussée d'onde de choc
+      radiusBonus: 0.35, // +35 % de rayon d'onde de choc
+    },
+    mine: {
+      cooldown: 2200, // ms entre deux poses (par joueur)
+      armMs: 700, // délai d'armement : télégraphe clignotant avant danger
+      triggerRadius: 54, // distance de déclenchement (centre joueur → mine)
+      killRadius: 52, // mort au centre de l'explosion
+      pushRadius: 175, // anneau de poussée au-delà
+      push: 430, // poussée max de l'anneau
+      lifeMs: 20000, // désamorçage automatique
+      beepRadius: 200, // bips d'approche audibles dans ce rayon
+    },
+    vortex: {
+      radius: 235, // portée du champ d'attraction
+      strength: 2400, // accélération max px/s² (au centre)
+      holdMs: 220, // maintien clic droit avant canalisation (tap = mine)
+      maxChannelMs: 2600, // durée max de canalisation
+      cooldownMs: 3500, // recharge après une canalisation ≥ 0,8 s
+      casterSlow: 0.45, // vitesse souris × du lanceur pendant le canal
+    },
+    graze: {
+      band: 46, // couronne de frôlement au-delà du rayon de corps
+      minSpeed: 620, // vitesse minimale du dasheur (px/s)
+      dashRefund: 0.55, // fraction du cooldown de dash rendue
+      pairCooldown: 1.2, // s entre deux frôlements de la même paire
+      scorePer: 40, // score de base (× combo, comme les frôlements)
+    },
+  },
+
+  /* ---------------------------------------------------------- */
   /* TNT                                                        */
   /* ---------------------------------------------------------- */
   tnt: {
