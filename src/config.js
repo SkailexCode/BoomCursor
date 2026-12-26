@@ -55,6 +55,8 @@ export const CONFIG = {
     baseSensitivity: 0.85,
     // Vitesse maximale de déplacement imposée par la souris (px monde/s).
     maxSpeed: 3000,
+    // Vitesse des flèches du clavier, équivalent souris (px écran/s).
+    keyboardSpeed: 950,
     // Suivi du curseur virtuel (1/s) : plus haut = plus sec, plus bas = plus lissé.
     followSharpness: 30,
     // Taille de la flèche à l'écran (px CSS).
