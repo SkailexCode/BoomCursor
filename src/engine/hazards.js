@@ -7,6 +7,8 @@
  *
  * Les deux systèmes écrivent leurs événements dans `events` (tableau
  * fourni par le Game) : le rendu et l'audio les consomment ensuite.
+ * Le directeur d'événements (engine/events.js) peut forcer une vague,
+ * une méga-bombe ou une bourrasque.
  */
 
 import { CONFIG } from '../config.js';
@@ -31,9 +33,8 @@ export class TntField {
     this.timer = this.cfg.intervalFrom * 0.7;
   }
 
-  /** Difficulté normalisée sur la durée de la partie. */
-  #k(time) {
-    return clamp(time / (CONFIG.arena.maxDuration * 0.92), 0, 1);
+  #k(zoneTime) {
+    return clamp(zoneTime / (CONFIG.arena.maxDuration * 0.92), 0, 1);
   }
 
   #weightedPattern(k) {
@@ -48,7 +49,6 @@ export class TntField {
     return 'single';
   }
 
-  /** Choisit un point dans la zone sûre (marge intérieure). */
   #pointInZone(zoneR, margin = 1.28) {
     const r = Math.sqrt(this.rng()) * Math.max(60, zoneR - margin * 40);
     const a = this.rng() * TAU;
@@ -57,11 +57,11 @@ export class TntField {
 
   /**
    * Fait avancer les mèches et déclenche les explosions.
-   * @returns liste d'explosions {x, y, radius, wave, power}
+   * @returns liste d'explosions {x, y, radius, wave, power, mega}
    */
   update(dt, ctx) {
-    const { time, zone, players, human } = ctx;
-    const k = this.#k(time);
+    const { zone, players, human } = ctx;
+    const k = this.#k(zone.time);
     const booms = [];
 
     // --- 1. mèches ---
@@ -69,60 +69,73 @@ export class TntField {
       const t = this.list[i];
       t.fuse += dt;
 
-      // bips de décompte : 3, 2, 1
+      // bips de décompte : 3, 2, 1 (plus grave et plus fort pour la méga)
       const remain = t.duration - t.fuse;
       const step = Math.ceil(remain);
       if (step <= 3 && step >= 1 && step !== t.lastBeep) {
         t.lastBeep = step;
-        ctx.events.push({ type: 'beep', x: t.x, y: t.y, step, tntId: t.id });
+        ctx.events.push({ type: 'beep', x: t.x, y: t.y, step, mega: !!t.mega });
+      }
+      // crépitement de mèche
+      t.crackle = (t.crackle || 0) + dt;
+      if (t.crackle > 0.22) {
+        t.crackle = 0;
+        ctx.events.push({ type: 'fuse', x: t.x, y: t.y, mega: !!t.mega });
       }
 
       if (t.fuse >= t.duration) {
         this.list.splice(i, 1);
-        booms.push({ x: t.x, y: t.y, radius: t.radius, wave: t.wave, power: t.radius / this.cfg.radiusTo });
+        const power = t.mega ? 1.5 : t.radius / this.cfg.radiusTo;
+        booms.push({ x: t.x, y: t.y, radius: t.radius, wave: t.wave, power, mega: !!t.mega });
         ctx.events.push({
           type: 'boom',
           x: t.x,
           y: t.y,
           radius: t.radius,
           wave: t.wave,
-          power: t.radius / this.cfg.radiusTo,
+          power,
+          mega: !!t.mega,
         });
       }
     }
 
     // --- 2. prochaine vague ---
     this.timer -= dt;
-    // Plafond de caisses simultanées proportionnel à la place disponible.
     const maxLive = clamp(Math.round(zone.radius / 48), 3, 14);
-    if (this.timer <= 0 && this.list.length < maxLive && time > 1.2) {
+    if (this.timer <= 0 && this.list.length < maxLive && ctx.time > 1.2) {
       const interval = lerp(this.cfg.intervalFrom, this.cfg.intervalTo, k);
       this.timer = interval * this.rng.range(0.85, 1.15);
-      this.spawnWave({ k, time, zone, players, human, ctx });
+      this.spawnWave(ctx);
     }
 
     return booms;
   }
 
-  /** Crée une vague selon le motif tiré. */
-  spawnWave({ k, zone, players, human, ctx }) {
+  /** Vague normale (motif tiré au sort). */
+  spawnWave(ctx) {
+    return this.#spawn(ctx, this.#weightedPattern(this.#k(ctx.zone.time)));
+  }
+
+  /** Vague forcée d'un motif précis (événements). */
+  spawnPattern(ctx, pattern) {
+    return this.#spawn(ctx, pattern);
+  }
+
+  #spawn(ctx, pattern) {
+    const { zone, players, human } = ctx;
+    const k = this.#k(zone.time);
     this.wave++;
-    const pattern = this.#weightedPattern(k);
     const count = Math.round(lerp(this.cfg.countFrom, this.cfg.countTo, k));
     const baseDuration = lerp(this.cfg.fuseFrom, this.cfg.fuseTo, k);
     const baseRadius = lerp(this.cfg.radiusFrom, this.cfg.radiusTo, k);
     const zoneR = zone.radius;
 
     // --- Adaptation à l'espace disponible ---
-    // Quand l'arène est minuscule, des AoE de 100 px rendraient la fin de
-    // partie purement aléatoire : on réduit le rayon et le nombre de caisses
-    // pour que la tension vienne de la zone, pas d'un tapis de bombes.
     const spaceScale = Math.min(1, 0.42 + 0.58 * (zoneR / CONFIG.arena.startRadius));
     const effRadius = baseRadius * spaceScale;
 
     const humanBias = lerp(this.cfg.humanBiasFrom, this.cfg.humanBiasTo, k);
     const alive = players.filter((p) => p.alive);
-
     const aimAtHuman =
       human && human.alive && this.rng() < humanBias
         ? { x: human.pos.x, y: human.pos.y }
@@ -132,7 +145,6 @@ export class TntField {
 
     const push = (x, y, radiusScale = 1, durationScale = 1) => {
       const r = effRadius * radiusScale * this.rng.range(0.88, 1.12);
-      // On garde l'AoE globalement dans l'arène (sinon injouable).
       const d = Math.hypot(x, y);
       const maxD = Math.max(30, zoneR - r * 0.35);
       if (d > maxD) {
@@ -148,6 +160,8 @@ export class TntField {
         duration: baseDuration * durationScale,
         wave: this.wave,
         lastBeep: 99,
+        crackle: 0,
+        mega: false,
       });
     };
 
@@ -173,10 +187,21 @@ export class TntField {
         }
         break;
       }
+      case 'cross': {
+        // Croix qui laisse des quadrants sûrs : lisible et exigeant.
+        const step = effRadius * 1.35;
+        push(0, 0, 1, 1.05);
+        push(step, 0, 0.9, 1);
+        push(-step, 0, 0.9, 1);
+        push(0, step, 0.9, 1);
+        push(0, -step, 0.9, 1);
+        break;
+      }
       case 'ring': {
         const n = Math.min(zoneR < 220 ? 5 : 7, count + 3);
         const ringR = zoneR * this.rng.range(0.42, 0.66);
         const phase = this.rng() * TAU;
+        // mini zone sûre au centre : c'est le trou de l'anneau
         for (let i = 0; i < n; i++) {
           const a = phase + (i / n) * TAU;
           push(Math.cos(a) * ringR, Math.sin(a) * ringR, 0.95, 1);
@@ -186,7 +211,6 @@ export class TntField {
       case 'single':
       default: {
         for (let i = 0; i < count; i++) {
-          // 50 % sur un joueur vivant, sinon au hasard dans la zone
           const target = this.rng() < 0.5 ? aimAtHuman : this.#pointInZone(zoneR);
           push(target.x + this.rng.signed() * 60, target.y + this.rng.signed() * 60, 1, 1);
         }
@@ -195,9 +219,42 @@ export class TntField {
     }
 
     ctx.events.push({ type: 'wave', wave: this.wave, pattern, count: this.list.length });
+    return pattern;
   }
 
-  /** Y a-t-il une AoE dangereuse à cet endroit ? */
+  /** Méga-bombe : grosse, lente, annoncée. */
+  spawnMega(ctx) {
+    const { zone, players, human } = ctx;
+    this.wave++;
+    const m = this.cfg.mega;
+    const spaceScale = Math.min(1, 0.5 + 0.5 * (zone.radius / CONFIG.arena.startRadius));
+    const r = m.radius * spaceScale;
+    const alive = players.filter((p) => p.alive);
+    const target =
+      human && human.alive && this.rng() < 0.55
+        ? { x: human.pos.x, y: human.pos.y }
+        : alive.length
+          ? { x: this.rng.pick(alive).pos.x, y: this.rng.pick(alive).pos.y }
+          : { x: 0, y: 0 };
+    // On la pose un peu à côté pour laisser une chance de fuir.
+    const a = this.rng() * TAU;
+    const d = Math.min(zone.radius * 0.35, 120);
+    this.list.push({
+      id: `mega_${this.wave}`,
+      x: target.x + Math.cos(a) * d,
+      y: target.y + Math.sin(a) * d,
+      radius: r,
+      fuse: 0,
+      duration: m.duration,
+      wave: this.wave,
+      lastBeep: 99,
+      crackle: 0,
+      mega: true,
+    });
+    ctx.events.push({ type: 'wave', wave: this.wave, pattern: 'mega', count: this.list.length });
+    return 'mega';
+  }
+
   dangerAt(x, y, margin = 0) {
     for (const t of this.list) {
       const d = Math.hypot(x - t.x, y - t.y);
@@ -222,24 +279,24 @@ export class WindSystem {
     this.active = false;
     this.dirX = 1;
     this.dirY = 0;
-    this.strength = 0; // px monde / s
-    this.envelope = 0; // 0 → 1
+    this.strength = 0;
+    this.envelope = 0;
     this.elapsed = 0;
     this.duration = 0;
     this.timer = this.cfg.intervalFrom * 0.55;
     this.vx = 0;
     this.vy = 0;
+    this.squall = false;
   }
 
-  #k(time) {
-    return clamp(time / (CONFIG.arena.maxDuration * 0.92), 0, 1);
+  #k(zoneTime) {
+    return clamp(zoneTime / (CONFIG.arena.maxDuration * 0.92), 0, 1);
   }
 
   update(dt, ctx) {
-    const { time, zone, human } = ctx;
-    const k = this.#k(time);
+    const { zone, human } = ctx;
+    const k = this.#k(zone.time);
 
-    // --- rafale en cours ---
     if (this.active) {
       this.elapsed += dt;
       const ramp = this.cfg.ramp;
@@ -258,49 +315,53 @@ export class WindSystem {
         this.envelope = 0;
         this.vx = 0;
         this.vy = 0;
+        this.squall = false;
         ctx.events.push({ type: 'wind-end' });
       }
       return;
     }
 
-    // --- déclenchement ---
     this.timer -= dt;
-    if (this.timer <= 0 && time > 4) {
+    if (this.timer <= 0 && ctx.time > 4) {
       const interval = lerp(this.cfg.intervalFrom, this.cfg.intervalTo, k);
       this.timer = interval * this.rng.range(0.8, 1.2);
-      this.#startGust(k, human, zone);
+      this.#startGust(k, human, zone, 1);
       ctx.events.push({
         type: 'wind',
         dirX: this.dirX,
         dirY: this.dirY,
         strength: this.strength,
         duration: this.duration,
+        squall: false,
       });
     }
   }
 
-  #startGust(k, human, zone) {
+  /** Bourrasque forcée (événement) : plus forte, plus longue. */
+  forceGust(k, human, zone, mult = 1.6) {
+    this.#startGust(k, human, zone, mult);
+    this.squall = mult > 1.2;
+    return { dirX: this.dirX, dirY: this.dirY, strength: this.strength, duration: this.duration };
+  }
+
+  #startGust(k, human, zone, mult = 1) {
     const outwardBias = lerp(this.cfg.outwardBiasFrom, this.cfg.outwardBiasTo, k);
     let angle;
     if (human && human.alive && this.rng() < outwardBias) {
-      // Pousse le joueur vers l'extérieur (depuis le centre vers lui)
-      const a = Math.atan2(human.pos.y, human.pos.x);
-      angle = a + this.rng.signed() * 0.5;
+      angle = Math.atan2(human.pos.y, human.pos.x) + this.rng.signed() * 0.5;
     } else {
       angle = this.rng() * TAU;
     }
     this.dirX = Math.cos(angle);
     this.dirY = Math.sin(angle);
-    this.strength = lerp(this.cfg.strengthFrom, this.cfg.strengthTo, k) * this.rng.range(0.85, 1.15);
-    this.duration = lerp(this.cfg.durationFrom, this.cfg.durationTo, k) * this.rng.range(0.9, 1.1);
+    this.strength = lerp(this.cfg.strengthFrom, this.cfg.strengthTo, k) * this.rng.range(0.85, 1.15) * mult;
+    this.duration = lerp(this.cfg.durationFrom, this.cfg.durationTo, k) * this.rng.range(0.9, 1.1) * (mult > 1.2 ? 1.2 : 1);
     this.elapsed = 0;
     this.active = true;
     this.envelope = 0;
-    // Sert au rendu : les rafales partent souvent du bord vers l'intérieur
     this.origin = { x: 0, y: 0, zoneR: zone.radius };
   }
 
-  /** Intensité normalisée 0 → 1 pour le HUD. */
   get intensity() {
     return inv01(this.strength * this.envelope, 0, this.cfg.strengthTo);
   }

@@ -16,7 +16,7 @@ import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
 import { drawArena } from './arena.js';
 import { drawPlayer } from './cursors.js';
-import { drawTnt, WindVisuals } from './hazards.js';
+import { drawTnt, drawPickup, WindVisuals } from './hazards.js';
 import { Particles } from './particles.js';
 
 export class Renderer {
@@ -106,15 +106,81 @@ export class Renderer {
   handleEvent(ev, game) {
     switch (ev.type) {
       case 'boom': {
-        const p = clamp(ev.power ?? 1, 0.4, 1.4);
+        const p = clamp(ev.power ?? 1, 0.4, 1.6);
         this.particles.explosion(ev.x, ev.y, ev.radius, p);
-        this.shakeAmp = Math.min(CONFIG.feel.shakeMax * 1.7, this.shakeAmp + 8 * p);
-        this.flash(0.22 * p);
+        // Onde de choc nette : un anneau qui file au-delà du rayon.
+        this.particles.ring(ev.x, ev.y, ev.radius * 1.18, {
+          color: ev.mega ? '#c92a2a' : '#e8590c',
+          width: ev.mega ? 6 : 3.5,
+          max: ev.mega ? 0.62 : 0.4,
+        });
+        this.shakeAmp = Math.min(
+          CONFIG.feel.shakeMax * 1.8,
+          this.shakeAmp + (ev.mega ? 22 : 9 * p),
+        );
+        this.flash(ev.mega ? 0.42 : 0.22 * p);
+        break;
+      }
+      case 'shockwave': {
+        this.particles.ring(ev.x, ev.y, ev.radius, { color: ev.color || '#1b1712', width: 4, max: 0.34 });
+        this.particles.ring(ev.x, ev.y, ev.radius * 0.62, { color: '#f2ede3', width: 2, max: 0.26 });
+        this.particles.burst(ev.x, ev.y, ev.color || '#e8590c', ev.isHuman ? 10 : 5, 240);
+        this.shakeAmp = Math.min(CONFIG.feel.shakeMax, this.shakeAmp + (ev.isHuman ? 4 : 2));
+        break;
+      }
+      case 'near-miss': {
+        // mini-étincelle + pop « CHAUD ! »
+        this.particles.burst(ev.x, ev.y, '#e8590c', 9, 200);
+        this.particles.ring(ev.x, ev.y, 56, { color: '#e8590c', width: 2.4, max: 0.3 });
+        const label = ev.combo > 1 ? `CHAUD ! ×${ev.combo}` : 'CHAUD !';
+        this.particles.text(ev.x, ev.y - 36, label, {
+          color: ev.combo > 2 ? '#c92a2a' : '#e8590c',
+          size: 15 + Math.min(6, ev.combo),
+          life: 0.95,
+        });
+        if (ev.combo > 1) {
+          this.particles.text(ev.x, ev.y - 14, `+${ev.score}`, { color: '#1b1712', size: 12, life: 0.8 });
+        }
+        this.shakeAmp = Math.min(CONFIG.feel.shakeMax, this.shakeAmp + 1.2);
+        break;
+      }
+      case 'dash-wall': {
+        this.particles.ring(ev.x, ev.y, 44, { color: '#1b1712', width: 2.4, max: 0.26 });
+        this.shakeAmp = Math.min(CONFIG.feel.shakeMax, this.shakeAmp + 3);
+        break;
+      }
+      case 'push': {
+        this.particles.burst(ev.x, ev.y, '#1b1712', 4, 150);
+        break;
+      }
+      case 'shield-break': {
+        this.particles.ring(ev.x, ev.y, 70, { color: '#1971c2', width: 4, max: 0.42 });
+        this.particles.burst(ev.x, ev.y, '#1971c2', 12, 260);
+        if (ev.isHuman) {
+          this.particles.text(ev.x, ev.y - 28, 'BOUCLIER !', { color: '#1971c2', size: 13, life: 0.9 });
+        }
+        break;
+      }
+      case 'pickup': {
+        const color = ev.kind === 'shield' ? '#1971c2' : '#f08c00';
+        this.particles.ring(ev.x, ev.y, 54, { color, width: 2.6, max: 0.36 });
+        this.particles.burst(ev.x, ev.y, color, 10, 220);
+        if (ev.isHuman) {
+          this.particles.text(ev.x, ev.y - 30, ev.kind === 'shield' ? 'BOUCLIER' : 'SURCHARGE', {
+            color,
+            size: 14,
+            life: 1,
+          });
+        }
+        break;
+      }
+      case 'pickup-spawn': {
+        this.particles.burst(ev.x, ev.y, ev.kind === 'shield' ? '#1971c2' : '#f08c00', 5, 90);
         break;
       }
       case 'death': {
         const player = game?.players?.find((pl) => pl.id === ev.id);
-        this.particles.death(ev.x, ev.y, player?.color || '#e8590c');
+        this.particles.death(ev.x, ev.y, player?.color || '#e8590c', player?.blast || 'classic');
         if (ev.isHuman) {
           this.shakeAmp = Math.min(CONFIG.feel.shakeMax * 1.5, this.shakeAmp + 7);
           this.flash(0.18);
@@ -182,15 +248,29 @@ export class Renderer {
     /* ---------- 2. Traînées de vent ---------- */
     this.windFx.draw(ctx, project, this.scale);
 
+    /* ---------- 2b. Bonus ---------- */
+    for (const pk of game.pickups.list) {
+      drawPickup(ctx, pk, project, this.scale, this.time);
+    }
+
     /* ---------- 3. TNT ---------- */
     for (const t of game.tnt.list) {
       drawTnt(ctx, t, project, this.scale, this.time);
     }
 
     /* ---------- 4. Curseurs ---------- */
+    // Sur un écran étroit, afficher les 11 pseudos rend l'arène illisible :
+    // on garde le joueur et ses voisins immédiats.
+    const narrow = this.w < 560;
     for (const p of game.players) {
       if (!p.alive) continue;
-      drawPlayer(ctx, p, project, this.scale, { isSelf: p === game.human });
+      const isSelf = p === game.human;
+      drawPlayer(ctx, p, project, this.scale, {
+        isSelf,
+        time: this.time,
+        // Écran étroit : seul le pseudo du joueur reste affiché.
+        showName: !narrow || isSelf,
+      });
     }
 
     /* ---------- 5. Particules & explosions ---------- */

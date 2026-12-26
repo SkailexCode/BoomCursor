@@ -9,10 +9,9 @@
  */
 
 import { CONFIG } from '../config.js';
-import { makeRoomCode, clamp } from '../utils/math.js';
-import { DEFAULT_SETTINGS, saveProfile, saveSettings, setUrlParam } from '../utils/storage.js';
+import { makeRoomCode, clamp, formatTime } from '../utils/math.js';
+import { DEFAULT_SETTINGS, saveSettings, setUrlParam } from '../utils/storage.js';
 import { hydrateIcons, iconMarkup, setIcon } from './icons.js';
-import { drawCursorShape, hexAlpha } from '../renderer/cursors.js';
 
 export class UI {
   /**
@@ -37,7 +36,6 @@ export class UI {
 
     this.openModalId = null;
     this.roomCode = null;
-    this.previewRaf = null;
     this._toasts = [];
   }
 
@@ -45,9 +43,9 @@ export class UI {
     hydrateIcons(document);
     this.#buildDecor();
     this.#bindHome();
+    this.#bindHover();
     this.#bindModals();
     this.#bindSettings();
-    this.#bindSkins();
     this.#bindPrivate();
     this.#bindPause();
     this.#bindKeyboard();
@@ -118,7 +116,7 @@ export class UI {
     pseudo.value = this.profile.pseudo || '';
     pseudo.addEventListener('input', () => {
       this.profile.pseudo = pseudo.value.trim().slice(0, 12);
-      saveProfile(this.profile);
+      this.profile.save?.();
     });
     pseudo.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -145,6 +143,24 @@ export class UI {
   /* Modales                                                       */
   /* ============================================================== */
 
+  /** Petit tick au survol : le jeu « répond » avant même le clic. */
+  #bindHover() {
+    let last = 0;
+    document.addEventListener(
+      'pointerover',
+      (e) => {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (!t.closest('button, .btn-primary, .btn-secondary, .chip-btn')) return;
+        const now = performance.now();
+        if (now - last < 55) return;
+        last = now;
+        this.audio.hover();
+      },
+      true,
+    );
+  }
+
   #bindModals() {
     document.querySelectorAll('[data-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -170,21 +186,28 @@ export class UI {
   openModal(id) {
     const target = this.modals.find((m) => m.getAttribute('data-modal-id') === id);
     if (!target) return;
+    const wasOpen = !!this.openModalId;
     this.modals.forEach((m) => (m.hidden = m !== target));
     this.modalRoot.hidden = false;
     this.openModalId = id;
+    if (!wasOpen) this.audio?.uiOpen();
     // petite animation d'entrée rejouée
     target.style.animation = 'none';
     void target.offsetHeight;
     target.style.animation = '';
-    if (id === 'skins') this.#startPreview();
-    else this.#stopPreview();
+    if (id === 'skins' && this.shop) this.shop.mount();
+    else if (this.shop) this.shop.unmount();
+    if (id === 'daily' && this.challenges) this.challenges.mount();
+    this.refreshBadges();
   }
 
   closeModals() {
+    const wasOpen = !!this.openModalId;
     this.modalRoot.hidden = true;
     this.openModalId = null;
-    this.#stopPreview();
+    if (this.shop) this.shop.unmount();
+    if (wasOpen) this.audio?.uiClose();
+    this.refreshBadges();
   }
 
   get hasModalOpen() {
@@ -270,157 +293,14 @@ export class UI {
   }
 
   /* ============================================================== */
-  /* Skins                                                         */
-  /* ============================================================== */
-
-  #bindSkins() {
-    const swatchHost = document.getElementById('skin-swatches');
-    const trailHost = document.getElementById('trail-options');
-
-    const paintSelection = () => {
-      swatchHost.querySelectorAll('.swatch').forEach((b) => {
-        b.classList.toggle('is-selected', b.dataset.skin === this.profile.skin);
-      });
-      trailHost.querySelectorAll('.trail-opt').forEach((b) => {
-        b.classList.toggle('is-selected', b.dataset.trail === this.currentTrail());
-      });
-    };
-    this.paintSkins = paintSelection;
-
-    for (const skin of CONFIG.skins) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'swatch';
-      b.dataset.skin = skin.id;
-      b.style.background = skin.color;
-      b.setAttribute('aria-label', skin.name);
-      b.title = skin.name;
-      b.addEventListener('click', () => {
-        this.profile.skin = skin.id;
-        this.profile.trail = skin.trail;
-        saveProfile(this.profile);
-        this.audio.click();
-        paintSelection();
-        this.actions.onProfile?.(this.profile);
-      });
-      swatchHost.appendChild(b);
-    }
-
-    for (const t of CONFIG.trails) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'trail-opt';
-      b.dataset.trail = t.id;
-      b.textContent = t.name;
-      b.addEventListener('click', () => {
-        this.profile.trail = t.id;
-        saveProfile(this.profile);
-        this.audio.click();
-        paintSelection();
-        this.actions.onProfile?.(this.profile);
-      });
-      trailHost.appendChild(b);
-    }
-
-    paintSelection();
-  }
-
   currentTrail() {
-    if (this.profile.trail) return this.profile.trail;
+    if (this.profile?.trail) return this.profile.trail;
     const skin = CONFIG.skins.find((s) => s.id === this.profile.skin) || CONFIG.skins[0];
     return skin.trail;
   }
 
   currentSkin() {
     return CONFIG.skins.find((s) => s.id === this.profile.skin) || CONFIG.skins[0];
-  }
-
-  /** Aperçu animé : un curseur en mouvement avec sa traînée. */
-  #startPreview() {
-    const stage = document.getElementById('skin-preview-stage');
-    if (!stage) return;
-    this.#stopPreview();
-    stage.innerHTML = '';
-    const canvas = document.createElement('canvas');
-    stage.appendChild(canvas);
-    const ctx = canvas.getContext('2d');
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-
-    const resize = () => {
-      const r = stage.getBoundingClientRect();
-      canvas.width = Math.max(1, Math.round(r.width * dpr));
-      canvas.height = Math.max(1, Math.round(r.height * dpr));
-    };
-    resize();
-
-    const trail = [];
-    let last = performance.now();
-
-    const loop = (now) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      const w = canvas.width / dpr;
-      const h = canvas.height / dpr;
-      const skin = this.currentSkin();
-      const t = now / 1000;
-
-      // trajectoire de Lissajous dans la zone d'aperçu
-      const px = w / 2 + Math.sin(t * 1.15) * w * 0.3 + Math.sin(t * 0.47) * w * 0.06;
-      const py = h / 2 + Math.sin(t * 1.7 + 1.2) * h * 0.26;
-
-      trail.push({ x: px, y: py, age: 0 });
-      if (trail.length > 26) trail.shift();
-      for (const p of trail) p.age += dt;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-
-      // traînée
-      const style = this.currentTrail();
-      if (style === 'fade') {
-        for (let i = 1; i < trail.length; i++) {
-          const a = 1 - trail[i].age / 0.42;
-          if (a <= 0) continue;
-          ctx.globalAlpha = a * 0.5;
-          ctx.strokeStyle = skin.color;
-          ctx.lineWidth = 1 + (i / trail.length) * 5;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
-          ctx.lineTo(trail[i].x, trail[i].y);
-          ctx.stroke();
-        }
-      } else {
-        for (let i = 0; i < trail.length; i++) {
-          const a = 1 - trail[i].age / 0.42;
-          if (a <= 0) continue;
-          const rr = (style === 'spark' ? 2.2 : 3) * (i / trail.length);
-          ctx.globalAlpha = a * 0.55;
-          ctx.fillStyle = skin.color;
-          ctx.beginPath();
-          ctx.arc(trail[i].x, trail[i].y, Math.max(0.4, rr), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.globalAlpha = 1;
-
-      // halo + curseur
-      const g = ctx.createRadialGradient(px, py, 0, px, py, 40);
-      g.addColorStop(0, hexAlpha(skin.color, 0.2));
-      g.addColorStop(1, hexAlpha(skin.color, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(px - 40, py - 40, 80, 80);
-
-      drawCursorShape(ctx, px - 7, py - 11, 30, CONFIG.cursor.tilt, skin.color, { outline: 2.4 });
-
-      this.previewRaf = requestAnimationFrame(loop);
-    };
-    this.previewRaf = requestAnimationFrame(loop);
-  }
-
-  #stopPreview() {
-    if (this.previewRaf) cancelAnimationFrame(this.previewRaf);
-    this.previewRaf = null;
   }
 
   /* ============================================================== */
@@ -572,9 +452,16 @@ export class UI {
     const el = document.createElement('div');
     el.className = 'toast';
     el.innerHTML = `<i></i><span>${text}</span>`;
-    if (kind === 'dead') el.style.background = '#ffe9e9';
-    if (kind === 'zone') el.style.background = '#fff1e8';
-    if (kind === 'warn') el.style.background = '#fff1e8';
+    const kindClass = {
+      dead: 'is-dead',
+      zone: 'is-warm',
+      warn: 'is-warm',
+      bonus: 'is-bonus',
+      event: 'is-event',
+      kill: 'is-kill',
+      start: 'is-event',
+    }[kind];
+    if (kindClass) el.classList.add(kindClass);
     this.toastStack.appendChild(el);
 
     const entry = { text, at: performance.now(), el };
@@ -606,6 +493,36 @@ export class UI {
 
   refreshSettingsUI() {
     this.paintSettings?.();
-    this.paintSkins?.();
+    this.refreshBadges();
+  }
+
+  /** Attache les modules Collection / Défis (instanciés par main.js). */
+  attachExtras({ shop, challenges } = {}) {
+    this.shop = shop;
+    this.challenges = challenges;
+    this.refreshBadges();
+  }
+
+  /** Badges discrets + rappel de progression sur l'accueil. */
+  refreshBadges() {
+    const profile = this.profile;
+    if (!profile) return;
+    const daily = document.getElementById('badge-daily');
+    const skins = document.getElementById('badge-skins');
+    if (daily) daily.hidden = !profile.dailyBadge;
+    if (skins) skins.hidden = !profile.shopBadge;
+
+    const meta = document.getElementById('home-meta');
+    if (!meta) return;
+    const s = profile.stats;
+    if (!s.games) {
+      meta.hidden = true;
+      return;
+    }
+    const parts = [`Niv. <b>${s.level}</b>`];
+    if (s.bestTime > 0) parts.push(`record <b>${formatTime(s.bestTime)}</b>`);
+    if (s.streak > 1) parts.push(`série <b>${s.streak} j</b>`);
+    meta.innerHTML = parts.join('<span class="dot">·</span>');
+    meta.hidden = false;
   }
 }

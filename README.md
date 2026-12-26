@@ -19,10 +19,18 @@ DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés 
 | **Zone** | Cercle pointillé qui se referme (600 → 88 px). Dehors = éliminé. |
 | **TNT** | AoE d'avertissement + décompte `3 · 2 · 1`, puis explosion. Dedans = éliminé. |
 | **Vent** | Rafales vectorielles qui dévient ton curseur : compense à la souris. |
-| **Progression** | La zone accélère, le vent forcit, les TNT s'enchaînent par motifs (grappe, ligne, couronne). |
+| **Dash** | Clic gauche : ruée + onde de choc. Esquive, ou projette les autres dans une TNT / hors zone. Cooldown en arc autour du curseur. |
+| **Motifs de TNT** | Simple, grappe, ligne traversante, croix, anneau (mini-zone sûre au centre), pluie en chaîne, méga-bombe. |
+| **Événements** | Annoncés en haut d'écran : Pluie de TNT, Bourrasque, Zone accélérée, Méga-bombe. |
+| **Bonus** | **Bouclier** (encaisse un coup) et **Surcharge** (cooldown divisé) — posés près du danger. |
+| **Frôlement** | Esquive à quelques pixels → pop `CHAUD !`, combo et score. |
+| **Progression** | La zone accélère, le vent forcit, les TNT s'enchaînent par motifs. |
 
 **Contrôles** — le pointeur est capturé (Pointer Lock API) : tu pilotes un curseur virtuel.
-`Échap` = pause · `M` = mute · `Espace` = rejouer depuis l'écran de fin.
+`Clic gauche` = dash · `Échap` = pause · `M` = mute · `Espace` = rejouer depuis l'écran de fin.
+
+**Après ta mort** : appuie sur `Espace` pour relancer en moins d'une seconde, ou sur
+`Voir la fin` pour continuer en **mode spectateur** et connaître le vainqueur.
 
 ---
 
@@ -94,11 +102,13 @@ Le serveur sert aussi les fichiers statiques : un seul process suffit.
 │   ├── main.js                # bootstrap : colle DOM ↔ simulation ↔ rendu ↔ audio
 │   ├── config.js              # ⚙️ TOUT l'équilibrage (zone, TNT, vent, curseur, skins)
 │   ├── engine/
-│   │   ├── game.js            # état (menu/playing/paused/gameover), simulation, événements
-│   │   ├── player.js          # curseur : base + dérive de vent → aim → pos lissée
-│   │   ├── input.js           # Pointer Lock + repli pointeur (anti-delta parasite)
-│   │   ├── zone.js            # fermeture de l'arène (keyframes adoucies)
-│   │   └── hazards.js         # TntField (motifs, AoE) + WindSystem (rafales)
+│   │   ├── game.js            # états, simulation, dash, frôlements, KO, spectateur
+│   │   ├── player.js          # curseur : base + offset (vent/poussées) → aim → pos
+│   │   ├── input.js           # Pointer Lock + clics (dash) + repli pointeur
+│   │   ├── zone.js            # fermeture de l'arène (horloge propre, accélérable)
+│   │   ├── hazards.js         # TntField (motifs, méga) + WindSystem (rafales)
+│   │   ├── events.js          # directeur d'événements d'arène (pluie, bourrasque…)
+│   │   └── pickups.js         # bonus bouclier / surcharge (risque-récompense)
 │   ├── bots/bots.js           # IA par évaluation de directions (feelers)
 │   ├── renderer/
 │   │   ├── renderer.js        # boucle de rendu, caméra, screen shake, flash
@@ -106,10 +116,14 @@ Le serveur sert aussi les fichiers statiques : un seul process suffit.
 │   │   ├── cursors.js         # flèche, traînées, pilules de pseudo
 │   │   ├── hazards.js         # caisses TNT, décompte, traînées de vent
 │   │   └── particles.js       # fumée, débris, étincelles, ondes de choc
+│   ├── profile/profile.js     # XP, niveaux, pièces, série, défis, déblocages
 │   ├── ui/
-│   │   ├── ui.js              # accueil, modales, réglages, skins, salons
-│   │   ├── hud.js             # joueurs / chrono / vent / mute
-│   │   ├── endscreen.js       # victoire / élimination + classement
+│   │   ├── ui.js              # accueil, modales, réglages, salons
+│   │   ├── hud.js             # joueurs / zone / frôlements / événement / killfeed
+│   │   ├── endscreen.js       # TOP 1·3 / stats / XP / récompenses / rejeu
+│   │   ├── shop.js            # collection + aperçu animé
+│   │   ├── challenges.js      # défis du jour + stats de carrière
+│   │   ├── homelive.js        # miniature d'arène animée de l'accueil
 │   │   └── icons.js           # icônes SVG inline (aucun asset externe)
 │   ├── audio/audio.js         # synthèse Web Audio (clics, mèche, BOOM, vent…)
 │   ├── network/session.js     # couche abstraite WebSocket + session locale
@@ -132,6 +146,33 @@ Le serveur sert aussi les fichiers statiques : un seul process suffit.
   synchroniser les positions de curseurs, pas les dangers.
 - **Robustesse** : repli automatique si le Pointer Lock est refusé (iframe, mobile), et
   `localStorage` encapsulé (navigation privée).
+
+### Game feel
+
+Aucune image, aucun son importé : tout est calculé à la volée.
+
+| Système | Détail |
+| --- | --- |
+| **Anticipation TNT** | La caisse tremble, gonfle et rougit à mesure que la mèche descend ; décompte `3 · 2 · 1`, étincelles animées, bip qui accélère. |
+| **Onde de choc** | Anneau net qui dépasse le rayon de l'AoE + screen shake proportionnel + micro **hit-stop**. |
+| **Frôlement** | Détection de l'écart à l'AoE (≤ 48 px) et au bord de zone : mini-étincelle, pop `CHAUD !`, combo (fenêtre 4,5 s) et score. |
+| **Killfeed** | Compact, en bas à droite : `Aymeric → 💥` · `SQUIDUU poussé par Toi !`. |
+| **Audio** | Synthèse Web Audio : souffle de dash, bip de mèche, explosion (bruit filtré + sub), bourdon de tension quand la zone se referme, sons de niveau/défi/victoire. |
+| **Modèle de mouvement** | `base` (contrôle) + `offset` (vent, poussées) → `aim` → `pos` lissé : le vent se compense, une poussée déplace réellement. |
+
+### UI & rétention
+
+| Élément | Détail |
+| --- | --- |
+| **Accueil vivant** | Miniature d'arène animée (zone qui se referme, curseurs, TNT), badges discrets sur `Défis` / `Skins`, rappel `Niv. · Record · Série`, zoom vers l'arène au lancement. |
+| **HUD** | Joueurs, zone, frôlements + combo, chrono, bandeau « prochain événement » avec barre de tension, cooldown en arc autour du curseur, alerte rouge en périphérie près du bord, killfeed. |
+| **Écran de fin** | Badge `TOP 1` / `TOP 3` / `ÉLIMINÉ`, cartes Temps · Frôlements · KO, barre d'XP animée, récompenses (défis, déblocages, records), bouton `REJOUER` massif, `Copier mon score` (format Discord), accès `Collection`. |
+| **Profil** | XP = classement + temps + frôlements + KO ; niveaux à courbe douce ; pièces ; série de jours ; stats de carrière (victoires, meilleur temps, KO, frôlements, parties). |
+| **Défis quotidiens** | 3 objectifs tirés de façon déterministe chaque jour, barres de progression, récompense XP + pièces automatique. |
+| **Collection** | 12 curseurs, 5 traînées, 3 formes, 4 styles d'explosion. Déblocages par pièces **ou** par exploit (niveau, victoires, KO, frôlements, série), aperçu animé. |
+
+Persistance : `localStorage` via `src/profile/profile.js`, un seul objet versionné — remplacer
+`readJSON`/`writeJSON` par un GET/PUT suffit pour brancher un backend.
 
 ### Équilibrage
 

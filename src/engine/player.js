@@ -7,13 +7,16 @@
  * "lisible" et les bots crédibles) :
  *
  *   base    = position contrôlée (souris pour l'humain, IA pour les bots)
- *   offset  = dérive cumulée du vent (force extérieure, non contrôlée)
+ *   offset  = dérive cumulée du vent + poussées (force extérieure)
  *   aim     = base + offset          → point réellement visé
  *   pos     = aim lissé              → position jugée / affichée
  *
- * Le vent n'est donc jamais "avalé" par la souris : le joueur doit
+ * Le vent n'est jamais "avalé" par la souris : le joueur doit
  * physiquement ramener son curseur pour compenser, et les bots font
  * pareil avec une qualité variable.
+ *
+ * Le Dash (clic gauche) ajoute une impulsion nette sur `base` : il
+ * sert à s'extraire d'une AoE ou à bousculer les autres curseurs.
  */
 
 import { CONFIG } from '../config.js';
@@ -22,13 +25,15 @@ import { clamp, damp } from '../utils/math.js';
 let nextId = 1;
 
 export class Player {
-  constructor({ name, isBot = false, skin, color, trail = 'fade', x = 0, y = 0 }) {
+  constructor({ name, isBot = false, skin, color, trail = 'fade', form = 'arrow', blast = 'classic', x = 0, y = 0 }) {
     this.id = isBot ? `bot-${nextId++}` : 'you';
     this.name = name;
     this.isBot = isBot;
     this.skin = skin || 'orange';
     this.color = color || '#e8590c';
     this.trailStyle = trail;
+    this.form = form || 'arrow';
+    this.blast = blast || 'classic';
 
     this.base = { x, y };
     this.offset = { x: 0, y: 0 };
@@ -36,23 +41,36 @@ export class Player {
     this.aim = { x, y };
     this.vel = { x: 0, y: 0 };
     this.spawn = { x, y };
+    this.lastDir = { x: 1, y: 0 };
 
     this.alive = true;
     this.deathCause = null;
     this.deathTime = 0;
     this.rank = 0;
+    this.killer = null;
 
     this.trail = [];
     this.trailTimer = 0;
     this.hurtFlash = 0;
-    this.connected = true;
 
-    // Stats utiles pour l'écran de fin / le futur multijoueur.
+    /* --- mécaniques actives --- */
+    this.dashCd = 0; // cooldown restant
+    this.dashFlash = 0; // animation du dash
+    this.dashVector = { x: 1, y: 0 };
+    this.overcharge = 0; // s restantes de surcharge
+    this.shield = 0; // nb de coups absorbés
+    this.pushCd = 0; // anti ping-pong des poussées
+    this.invuln = 0; // s d'invulnérabilité post-bouclier
+    this.pushedBy = null; // { id, name, until } : crédit de KO au dash
+    this.lastNearMiss = 0;
+    this.nearMisses = 0;
+
+    /* --- stats --- */
     this.kills = 0;
     this.dodges = 0;
 
-    // Paramètres IA (remplis par bots.js)
     this.ai = null;
+    this.persona = null;
   }
 
   reset(x = this.spawn.x, y = this.spawn.y) {
@@ -68,24 +86,36 @@ export class Player {
     this.vel.y = 0;
     this.spawn.x = x;
     this.spawn.y = y;
+    // Par défaut, un dash part vers l'intérieur : impossible de se
+    // suicider sur le mur avant d'avoir bougé la souris.
+    const d = Math.hypot(x, y) || 1;
+    this.lastDir.x = -x / d;
+    this.lastDir.y = -y / d;
     this.alive = true;
     this.deathCause = null;
     this.deathTime = 0;
+    this.killer = null;
     this.trail.length = 0;
     this.rank = 0;
     this.hurtFlash = 0;
     this.kills = 0;
     this.dodges = 0;
+    this.nearMisses = 0;
+    this.lastNearMiss = 0;
+    this.dashCd = 0;
+    this.dashFlash = 0;
+    this.overcharge = 0;
+    this.shield = 0;
+    this.invuln = 0;
+    this.pushedBy = null;
+    this.pushCd = 0;
   }
 
   /* ------------------------------------------------------------ */
   /* Contrôle                                                     */
   /* ------------------------------------------------------------ */
 
-  /**
-   * Mode Pointer Lock : on empile les mouvements relatifs, déjà
-   * convertis en unités monde et plafonnés par le Game.
-   */
+  /** Mode Pointer Lock : on empile les mouvements relatifs. */
   addMouseDelta(dx, dy, sensitivity = 1) {
     this.base.x += dx * sensitivity;
     this.base.y += dy * sensitivity;
@@ -103,10 +133,30 @@ export class Player {
     this.offset.y += vy * dt;
   }
 
+  /** Poussée ponctuelle (onde de choc, explosion, bousculade). */
   /**
-   * Rappel de la dérive vers zéro : c'est le « recentrage » du curseur
-   * (le joueur qui ramène la souris, le bot qui anticipe).
-   * Plus le taux est élevé, plus la rafale est vite absorbée.
+   * Poussée (onde de choc, souffle de TNT).
+   * Une partie de l'impulsion déplace réellement le curseur (`base`) :
+   * c'est ce qui permet de projeter quelqu'un hors de la zone ou dans
+   * une TNT. Le reste est un élan visuel qui retombe (`offset`).
+   */
+  push(dx, dy, strength) {
+    const l = Math.hypot(dx, dy) || 1;
+    const nx = dx / l;
+    const ny = dy / l;
+    // Anti ping-pong : une deuxième poussée rapprochée est amortie.
+    const resist = this.pushCd > 0 ? 0.42 : 1;
+    this.pushCd = 0.55;
+    strength *= resist;
+    const grounded = strength * 0.55;
+    this.base.x += nx * grounded;
+    this.base.y += ny * grounded;
+    this.offset.x += nx * strength * 0.5;
+    this.offset.y += ny * strength * 0.5;
+  }
+
+  /**
+   * Rappel de la dérive vers zéro : c'est le « recentrage » du curseur.
    */
   decayOffset(rate, dt) {
     const k = damp(rate, dt);
@@ -131,21 +181,77 @@ export class Player {
   }
 
   /* ------------------------------------------------------------ */
+  /* Dash                                                         */
+  /* ------------------------------------------------------------ */
+
+  /** Cooldown courant (allégé par la surcharge). */
+  get cooldownMax() {
+    const f = this.overcharge > 0 ? CONFIG.dash.overchargeFactor : 1;
+    return CONFIG.dash.cooldown * f;
+  }
+
+  get dashReady() {
+    return this.alive && this.dashCd <= 0;
+  }
+
+  /** Remplissage 0 → 1 du cooldown, pour l'arc autour du curseur. */
+  get dashRatio() {
+    const max = this.cooldownMax;
+    return clamp(1 - this.dashCd / max, 0, 1);
+  }
+
+  /**
+   * Déclenche le dash dans une direction (normalisée).
+   * @returns {boolean} true si le dash est parti
+   */
+  dash(dirX, dirY) {
+    if (!this.alive || this.dashCd > 0) return false;
+    const l = Math.hypot(dirX, dirY);
+    let nx;
+    let ny;
+    if (l < CONFIG.dash.minDirectionSpeed) {
+      // Curseur immobile : on part dans la dernière direction connue.
+      nx = this.lastDir.x;
+      ny = this.lastDir.y;
+    } else {
+      nx = dirX / l;
+      ny = dirY / l;
+    }
+    this.lastDir.x = nx;
+    this.lastDir.y = ny;
+    this.dashVector.x = nx;
+    this.dashVector.y = ny;
+    this.dashCd = this.cooldownMax;
+    this.dashFlash = 0.28;
+
+    const imp = CONFIG.dash.impulse;
+    this.base.x += nx * imp;
+    this.base.y += ny * imp;
+    // On avance aussi la position affichée pour un ressenti instantané.
+    this.pos.x += nx * imp * 0.72;
+    this.pos.y += ny * imp * 0.72;
+    return true;
+  }
+
+  /* ------------------------------------------------------------ */
   /* Simulation                                                   */
   /* ------------------------------------------------------------ */
 
-  /**
-   * @param {number} dt
-   * @param {{sharpness:number, bounds:number}} opts
-   */
   step(dt, opts) {
     const bounds = opts.bounds ?? CONFIG.arena.worldRadius + CONFIG.cursor.boundsPadding;
 
-    // aim = base + dérive du vent
+    // timers
+    if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
+    if (this.overcharge > 0) this.overcharge = Math.max(0, this.overcharge - dt);
+    if (this.dashFlash > 0) this.dashFlash = Math.max(0, this.dashFlash - dt * 3.4);
+    if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
+    if (this.pushCd > 0) this.pushCd = Math.max(0, this.pushCd - dt);
+
+    // aim = base + dérive (vent, poussées)
     this.aim.x = this.base.x + this.offset.x;
     this.aim.y = this.base.y + this.offset.y;
 
-    // Lissage (indépendant du framerate)
+    // lissage indépendant du framerate
     const k = damp(opts.sharpness ?? CONFIG.cursor.followSharpness, dt);
     const px = this.pos.x;
     const py = this.pos.y;
@@ -153,8 +259,13 @@ export class Player {
     this.pos.y += (this.aim.y - this.pos.y) * k;
     this.vel.x = (this.pos.x - px) / (dt || 1e-6);
     this.vel.y = (this.pos.y - py) / (dt || 1e-6);
+    if (Math.hypot(this.vel.x, this.vel.y) > 40) {
+      const vl = Math.hypot(this.vel.x, this.vel.y);
+      this.lastDir.x = this.vel.x / vl;
+      this.lastDir.y = this.vel.y / vl;
+    }
 
-    // Garde-fou : on ne laisse pas le curseur s'échapper à l'infini
+    // garde-fou : pas d'échappée infinie
     const d = Math.hypot(this.pos.x, this.pos.y);
     if (d > bounds) {
       const r = bounds / d;
@@ -166,7 +277,7 @@ export class Player {
       this.offset.y *= r;
     }
 
-    // Traînée
+    // traînée
     this.trailTimer += dt;
     if (this.trailTimer > 0.012) {
       this.trailTimer = 0;
@@ -182,25 +293,34 @@ export class Player {
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3);
   }
 
-  /** Élimination. Renvoie true si la mort vient d'être appliquée. */
+  /**
+   * Élimination (ou absorption par un bouclier).
+   * @returns {'dead'|'shielded'}
+   */
   kill(cause, time) {
-    if (!this.alive) return false;
+    if (!this.alive) return 'dead';
+    if (this.invuln > 0) return 'shielded';
+    if (this.shield > 0) {
+      this.shield--;
+      this.invuln = CONFIG.pickups.shieldInvuln;
+      this.hurtFlash = 1;
+      return 'shielded';
+    }
     this.alive = false;
     this.deathCause = cause;
     this.deathTime = time;
     this.hurtFlash = 1;
-    return true;
+    return 'dead';
   }
 
-  /** Vitesse instantanée (px/s) — utilisée pour l'audio du vent, les fx. */
   get speed() {
     return Math.hypot(this.vel.x, this.vel.y);
   }
 }
 
 /** Fabrique un joueur humain à partir du profil local. */
-export function createHumanPlayer({ name, skin, color, trail }) {
-  const p = new Player({ name, isBot: false, skin, color, trail });
+export function createHumanPlayer({ name, skin, color, trail, form, blast }) {
+  const p = new Player({ name, isBot: false, skin, color, trail, form, blast });
   p.id = 'you';
   return p;
 }

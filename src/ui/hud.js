@@ -1,24 +1,60 @@
 /**
  * BoomCursor — ui/hud.js
- * HUD minimaliste : joueurs restants, chrono, indicateur de vent, mute.
+ * -------------------------------------------------------------
+ * HUD de partie. Règle d'or : lisible en un dixième de seconde.
+ *   gauche  → joueurs restants, zone, frôlements
+ *   centre  → chrono + bandeau « prochain événement » avec barre de tension
+ *   droite  → vent, son, pause
+ *   droite bas → killfeed compact
+ *
+ * Aucune écriture DOM inutile : on compare avant d'écrire (le HUD est
+ * appelé à chaque frame).
  */
 
 import { clamp, formatTime } from '../utils/math.js';
+import { iconMarkup } from './icons.js';
+
+const ICON_BY_EVENT = {
+  rain: 'bomb',
+  gust: 'wind',
+  rush: 'zone',
+  mega: 'bomb',
+};
 
 export class HUD {
   constructor(root = document) {
+    this.root = root;
     this.el = {
       players: root.getElementById('hud-players'),
       timer: root.getElementById('hud-timer'),
       zone: root.getElementById('hud-zone'),
+      near: root.getElementById('hud-near'),
+      nearValue: root.getElementById('hud-near-value'),
       wind: root.getElementById('hud-wind'),
       windArrow: root.querySelector('#hud-wind .wind-arrow'),
       mute: root.getElementById('btn-mute'),
       pause: root.getElementById('btn-pause'),
       vignette: root.getElementById('danger-vignette'),
+      eventLabel: root.getElementById('hud-event-label'),
+      eventFill: root.getElementById('hud-event-fill'),
+      eventIco: root.getElementById('hud-event-ico'),
+      eventStrip: root.getElementById('hud-event'),
+      killfeed: root.getElementById('killfeed'),
+      spectator: root.getElementById('spectator-bar'),
     };
-    this._last = { players: '', timer: '', zone: '', windy: null, danger: -1 };
+    this._last = {
+      players: '',
+      timer: '',
+      zone: '',
+      windy: null,
+      danger: -1,
+      near: '',
+      combo: -1,
+      event: '',
+      tension: -1,
+    };
     this.windAngle = 0;
+    this.feeds = [];
   }
 
   update(game, settings) {
@@ -47,29 +83,46 @@ export class HUD {
       this._last.zone = zTxt;
     }
 
+    /* frôlements + combo */
+    if (this.el.nearValue) {
+      const txt = String(game.nearMisses);
+      if (txt !== this._last.near) {
+        this.el.nearValue.textContent = txt;
+        this._last.near = txt;
+        this.el.near?.classList.toggle('is-hot', game.nearMisses > 0);
+      }
+      const combo = game.combo > 1 ? game.combo : 0;
+      if (combo !== this._last.combo) {
+        this._last.combo = combo;
+        this.el.near?.classList.toggle('is-combo', combo > 0);
+        this.el.nearValue.dataset.combo = combo > 1 ? `×${combo}` : '';
+      }
+    }
+
     /* vent */
     const windy = game.wind.active && game.wind.intensity > 0.05;
     if (windy !== this._last.windy) {
-      this.el.wind.classList.toggle('is-windy', windy);
+      this.el.wind?.classList.toggle('is-windy', windy);
       this._last.windy = windy;
     }
-    if (windy) {
+    if (windy && this.el.windArrow) {
       const angle = Math.atan2(game.wind.dirY, game.wind.dirX) * (180 / Math.PI);
-      // l'icône pointe vers la droite à 0° : on tourne
-      this.windAngle += ((angle - this.windAngle + 540) % 360 - 180) * 0.25;
+      this.windAngle += (((angle - this.windAngle + 540) % 360) - 180) * 0.25;
       this.el.windArrow.style.transform = `rotate(${this.windAngle}deg)`;
       const bars = this.el.wind.querySelectorAll('i');
       const intensity = game.wind.intensity;
       bars.forEach((b, i) => {
-        const on = intensity > (i + 0.35) / 3;
-        b.style.opacity = on ? '1' : '0.25';
+        b.style.opacity = intensity > (i + 0.35) / 3 ? '1' : '0.25';
       });
     }
 
-    /* vignette de danger */
+    /* bandeau d'événement : actif, sinon prochain annoncé */
+    this.#updateEventStrip(game);
+
+    /* vignette de danger périphérique */
     if (this.el.vignette) {
       const edge = game.zone.edgeDistance(game.human.pos.x, game.human.pos.y);
-      const danger = clamp(1 - edge / 130, 0, 1);
+      const danger = game.human.alive ? clamp(1 - edge / 130, 0, 1) : 0;
       if (Math.abs(danger - this._last.danger) > 0.02) {
         this.el.vignette.style.opacity = String(danger * 0.9);
         this._last.danger = danger;
@@ -84,7 +137,124 @@ export class HUD {
     }
   }
 
+  #updateEventStrip(game) {
+    const dir = game.director;
+    if (!this.el.eventLabel || !this.el.eventFill || !dir) return;
+
+    const active = dir.active;
+    const upcoming = dir.upcoming;
+    const label = active ? active.label : upcoming?.label || 'Événement';
+    const iconName = ICON_BY_EVENT[active ? active.id : upcoming?.id] || 'info';
+
+    if (label !== this._last.event) {
+      this.el.eventLabel.textContent = label;
+      if (this.el.eventIco) this.el.eventIco.innerHTML = iconMarkup(iconName);
+      this.el.eventStrip?.classList.toggle('is-active', !!active);
+      this._last.event = label;
+    }
+
+    // Barre : progression de l'événement actif, sinon charge avant le suivant.
+    const ratio = active
+      ? clamp(1 - active.remaining / Math.max(0.001, active.duration), 0, 1)
+      : clamp(1 - dir.nextIn / Math.max(0.001, dir.interval), 0, 1);
+
+    if (Math.abs(ratio - this._last.tension) > 0.01) {
+      this.el.eventFill.style.transform = `scaleX(${ratio.toFixed(3)})`;
+      this._last.tension = ratio;
+      this.el.eventStrip?.classList.toggle('is-hot', !active && ratio > 0.72);
+    }
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Killfeed                                                     */
+  /* ------------------------------------------------------------ */
+
+  /**
+   * Ajoute une ligne au killfeed.
+   * @param {{victim:string, cause:string, killerName?:string|null, killerIsHuman?:boolean, isHuman?:boolean}} d
+   */
+  pushKill(d) {
+    if (!this.el.killfeed) return;
+
+    const row = document.createElement('div');
+    row.className = 'kf-row';
+
+    const name = document.createElement('span');
+    name.className = 'kf-name';
+    name.textContent = d.isHuman ? 'Toi' : d.name || d.victim || '???';
+    if (d.isHuman) name.classList.add('is-self');
+
+    row.appendChild(name);
+
+    if (d.killed && d.killerName) {
+      const by = document.createElement('span');
+      by.className = 'kf-by';
+      by.textContent = `poussé par ${d.killerIsHuman ? 'Toi' : d.killerName}`;
+      if (d.killerIsHuman) by.classList.add('is-self');
+      row.appendChild(by);
+      row.classList.add('is-push');
+    } else if (d.cause === 'zone') {
+      const arrow = document.createElement('span');
+      arrow.className = 'kf-arrow';
+      arrow.textContent = '→';
+      const tail = document.createElement('span');
+      tail.className = 'kf-tail';
+      tail.textContent = 'hors zone';
+      row.appendChild(arrow);
+      row.appendChild(tail);
+    } else {
+      const arrow = document.createElement('span');
+      arrow.className = 'kf-arrow';
+      arrow.textContent = '→';
+      const ico = document.createElement('span');
+      ico.className = 'kf-ico';
+      ico.innerHTML = iconMarkup('bomb');
+      row.appendChild(arrow);
+      row.appendChild(ico);
+    }
+
+    this.el.killfeed.appendChild(row);
+    // On garde 5 lignes maximum à l'écran.
+    while (this.el.killfeed.children.length > 5) {
+      this.el.killfeed.removeChild(this.el.killfeed.firstChild);
+    }
+
+    const timer = setTimeout(() => {
+      row.classList.add('is-out');
+      setTimeout(() => row.remove(), 320);
+    }, 4200);
+    this.feeds.push(timer);
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Spectateur                                                   */
+  /* ------------------------------------------------------------ */
+
+  setSpectator(on) {
+    if (!this.el.spectator) return;
+    this.el.spectator.hidden = !on;
+    this.root.body?.classList.toggle('is-spectating', !!on);
+  }
+
   reset() {
-    this._last = { players: '', timer: '', zone: '', windy: null, danger: -1 };
+    this._last = {
+      players: '',
+      timer: '',
+      zone: '',
+      windy: null,
+      danger: -1,
+      near: '',
+      combo: -1,
+      event: '',
+      tension: -1,
+    };
+    if (this.el.killfeed) this.el.killfeed.textContent = '';
+    if (this.el.nearValue) {
+      this.el.nearValue.textContent = '0';
+      this.el.nearValue.dataset.combo = '';
+    }
+    this.el.near?.classList.remove('is-hot', 'is-combo');
+    this.el.eventStrip?.classList.remove('is-active', 'is-hot');
+    this.setSpectator(false);
   }
 }
