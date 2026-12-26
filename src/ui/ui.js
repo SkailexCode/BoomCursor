@@ -475,7 +475,7 @@ export class UI {
     const errorBox = document.getElementById('room-error');
     const errorText = document.getElementById('room-error-text');
 
-    let serverState = { status: 'connecting', detail: 'Vérification du serveur Socket.io…', url: '', latencyMs: null };
+    let serverState = { status: 'connecting', detail: 'Vérification du serveur WebSocket natif…', url: '', latencyMs: null };
     let pendingAction = null;
 
     const normalize = (v) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
@@ -542,7 +542,7 @@ export class UI {
             ? `Connecté à ${serverState.url}`
             : 'Liaison temps réel prête pour les salons privés.';
         } else if (st === 'connecting') {
-          statusDetail.textContent = serverState.detail || 'Vérification du serveur Socket.io…';
+          statusDetail.textContent = serverState.detail || 'Vérification du serveur WebSocket natif…';
         } else {
           let hostInfo = '';
           if (serverState.url) hostInfo = ` (${serverState.url})`;
@@ -550,7 +550,7 @@ export class UI {
             statusDetail.textContent =
               `${serverState.detail} Ouvre le jeu depuis l'adresse serveur hébergée ou ajoute ?server=https://… à l'URL.`;
           } else {
-            statusDetail.textContent = `${serverState.detail || 'Impossible de joindre le serveur Socket.io.'}${hostInfo}`;
+            statusDetail.textContent = `${serverState.detail || 'Impossible de joindre le serveur WebSocket natif.'}${hostInfo}`;
           }
         }
       }

@@ -1,10 +1,9 @@
 import { defineConfig } from 'vite';
 
 /**
- * BoomCursor utilise des modules ES natifs : aucun build n'est
- * indispensable (GitHub Pages peut servir la racine telle quelle).
- * Vite sert de serveur de dev confortable et permet un bundle
- * optimisé pour Vercel / Netlify / Render.
+ * BoomCursor utilise des modules ES natifs : Vite sert au build
+ * optimisé (GitHub Pages via Actions, Vercel / Netlify) et au dev
+ * avec hot reload quand le serveur de jeu tourne à côté (proxy).
  */
 const stripCrossOrigin = () => ({
   name: 'strip-crossorigin',
@@ -28,8 +27,8 @@ export default defineConfig({
     allowedHosts: true,
     // en dev, le serveur de jeu (Socket.io) tourne à côté : on proxifie
     proxy: {
-      '/health': process.env.GAME_SERVER_URL || 'http://127.0.0.1:8080',
-      '/socket.io': { target: process.env.GAME_SERVER_URL || 'http://127.0.0.1:8080', ws: true },
+      '/health': process.env.GAME_SERVER_URL || 'http://127.0.0.1:3000',
+      '/socket.io': { target: process.env.GAME_SERVER_URL || 'http://127.0.0.1:3000', ws: true },
     },
   },
   build: {

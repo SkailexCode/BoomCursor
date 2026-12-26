@@ -12,6 +12,16 @@
 import { CONFIG } from '../config.js';
 import { TAU, clamp, lerp } from '../utils/math.js';
 
+/**
+ * Position d'un joueur, quel que soit son format :
+ *  - simulation locale : objets `Player` avec `pos {x, y}` ;
+ *  - serveur autoritaire : entrées réseau avec `x` / `y` directs.
+ * Le ramassage écrit `shield` / `overcharge` sur l'objet passé, donc
+ * la même classe sert des deux côtés sans adaptation.
+ */
+const posX = (pl) => (pl.pos ? pl.pos.x : pl.x);
+const posY = (pl) => (pl.pos ? pl.pos.y : pl.y);
+
 export class PickupField {
   constructor(rng, cfg = CONFIG) {
     this.rng = rng;
@@ -81,7 +91,7 @@ export class PickupField {
       const p = this.list[i];
       for (const pl of players) {
         if (!pl.alive) continue;
-        const d = Math.hypot(pl.pos.x - p.x, pl.pos.y - p.y);
+        const d = Math.hypot(posX(pl) - p.x, posY(pl) - p.y);
         if (d < this.cfg.radius + 14) {
           this.list.splice(i, 1);
           pl.pickupsTaken = (pl.pickupsTaken || 0) + 1;
@@ -92,12 +102,13 @@ export class PickupField {
           }
           events.push({
             type: 'pickup',
+            id: p.id,
             kind: p.type,
             x: p.x,
             y: p.y,
             playerId: pl.id,
             name: pl.name,
-            isHuman: !pl.isBot && !pl.isRemote,
+            isHuman: !(pl.isBot ?? pl.bot) && !pl.isRemote,
             color: pl.color,
           });
           break;

@@ -191,8 +191,8 @@ export class Game {
       this.players.push(p);
     }
 
-    // les systèmes purement locaux (bonus) restent semés par le serveur
-    this.pickups.rng = this.rng;
+    // Les bonus sont autoritaires côté serveur : la liste locale est
+    // remplacée par les snapshots (`netApply`), aucun ramassage local.
     this.pickups.reset();
     this.tnt.list.length = 0;
     this._netTnt.clear();
@@ -324,7 +324,9 @@ export class Game {
     this.#resolveBumps();
 
     /* ---------- 4. Bonus ---------- */
-    this.pickups.update(dt, ctx);
+    // En ligne, les bonus viennent du serveur (snapshots) : pas de
+    // simulation locale, sinon chaque client divergerait.
+    if (!this.online) this.pickups.update(dt, ctx);
 
     /* ---------- 5. Explosions → morts → frôlements ---------- */
     for (const b of booms) this.#explode(b);
@@ -853,12 +855,44 @@ export class Game {
       }
     }
 
+    /* --- bonus (autorité serveur) --- */
+    if (Array.isArray(snap.pickups)) {
+      this.pickups.list = snap.pickups.map((pk) => ({
+        id: pk.id,
+        type: pk.type,
+        x: pk.x,
+        y: pk.y,
+        life: typeof pk.life === 'number' ? pk.life : 0,
+        max: typeof pk.max === 'number' ? pk.max : CONFIG.pickups.life,
+      }));
+    }
+
+    /* --- directeur d'événements (miroir pour le HUD) --- */
+    if (snap.event && this.director) {
+      const dir = this.director;
+      dir.active = snap.event.active || null;
+      if (snap.event.upcoming) dir.upcoming = snap.event.upcoming;
+      if (typeof snap.event.nextIn === 'number') dir.timer = snap.event.nextIn;
+      if (typeof snap.event.interval === 'number') dir.interval = snap.event.interval;
+    }
+
     /* --- positions --- */
     if (Array.isArray(snap.p)) {
       for (const row of snap.p) {
         const [id, x, y, alive] = row;
         const p = this.players.find((o) => o.id === id);
         if (!p) continue;
+        // Drapeaux bonus serveur [4]=bouclier, [5]=surcharge (anciens
+        // serveurs sans ces champs : on laisse l'état local intact).
+        if (row.length > 4) p.shield = row[4] ? 1 : 0;
+        if (row.length > 5) {
+          if (p === this.human) {
+            if (row[5] && p.overcharge <= 0) p.overcharge = CONFIG.pickups.overchargeDuration;
+            if (!row[5]) p.overcharge = 0;
+          } else {
+            p.overcharge = row[5] ? 1 : 0;
+          }
+        }
         if (p !== this.human) {
           p.netTarget.x = x;
           p.netTarget.y = y;
@@ -941,6 +975,95 @@ export class Game {
       duration: this.wind.duration,
       squall: !!payload.squall,
     });
+  }
+
+  /**
+   * Ramassage décidé par le serveur : on applique l'effet localement
+   * (le serveur reste la référence pour les morts et les cooldowns).
+   */
+  netApplyPickup(payload = {}) {
+    if (!this.online) return;
+    const p = this.players.find((o) => o.id === payload.playerId) || null;
+    if (payload.kind === 'shield' && p) p.shield = 1;
+    if (payload.kind === 'overcharge' && p) {
+      p.overcharge = p === this.human ? CONFIG.pickups.overchargeDuration : 1;
+    }
+    if (payload.id) this.pickups.list = this.pickups.list.filter((pk) => pk.id !== payload.id);
+    this.emit({
+      type: 'pickup',
+      kind: payload.kind,
+      x: payload.x || 0,
+      y: payload.y || 0,
+      playerId: payload.playerId,
+      name: payload.name || p?.name,
+      color: payload.color || p?.color,
+      isHuman: !!p && p === this.human,
+    });
+  }
+
+  /**
+   * Bouclier serveur qui encaisse un coup. Pour la zone, le serveur a
+   * déjà replacé le joueur à l'intérieur : on suit sa position.
+   */
+  netApplyShieldBreak(payload = {}) {
+    if (!this.online) return;
+    const p = this.players.find((o) => o.id === payload.id) || null;
+    if (p) {
+      p.shield = 0;
+      p.invuln = CONFIG.pickups.shieldInvuln;
+      p.hurtFlash = 1;
+    }
+    const isHuman = !!p && p === this.human;
+    if (isHuman && payload.cause === 'zone' && Number.isFinite(payload.x) && Number.isFinite(payload.y)) {
+      const h = this.human;
+      h.base.x = payload.x;
+      h.base.y = payload.y;
+      h.offset.x = 0;
+      h.offset.y = 0;
+      h.pos.x = payload.x;
+      h.pos.y = payload.y;
+      h.aim.x = payload.x;
+      h.aim.y = payload.y;
+    }
+    this.emit({
+      type: 'shield-break',
+      x: payload.x || 0,
+      y: payload.y || 0,
+      cause: payload.cause,
+      isHuman,
+    });
+  }
+
+  /** Événement d'arène annoncé par le serveur (pluie, bourrasque…). */
+  netApplyArenaEvent(payload = {}) {
+    if (!this.online || !payload) return;
+    if (payload.type === 'arena-event-end') {
+      if (this.director) this.director.active = null;
+      this.emit({ type: 'arena-event-end', id: payload.id });
+      return;
+    }
+    if (this.director) {
+      this.director.active = {
+        id: payload.id,
+        label: payload.label,
+        icon: payload.icon,
+        remaining: payload.duration || 2.4,
+        duration: payload.duration || 2.4,
+      };
+    }
+    this.emit({
+      type: 'arena-event',
+      id: payload.id,
+      label: payload.label,
+      icon: payload.icon,
+      duration: payload.duration,
+    });
+  }
+
+  /** Apparition d'un bonus côté serveur (effet visuel de spawn). */
+  netApplyPickupSpawn(payload = {}) {
+    if (!this.online) return;
+    this.emit({ type: 'pickup-spawn', kind: payload.kind, x: payload.x || 0, y: payload.y || 0 });
   }
 
   /** Reçoit le dash d'un autre joueur (onde de choc visuelle). */

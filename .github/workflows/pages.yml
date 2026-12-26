@@ -1,8 +1,11 @@
-# Déploiement GitHub Pages via GitHub Actions (optionnel).
+# Déploiement GitHub Pages via GitHub Actions — mode canonique du dépôt.
 #
-# ⚠️ Prérequis : Settings → Pages → Source = « GitHub Actions ».
-# Le mode le plus simple reste « Deploy from a branch » (main / root),
-# qui ne nécessite aucun workflow puisque le jeu n'a pas de build.
+# ⚠️ Prérequis : Settings → Pages → Source = « GitHub Actions »
+# (ne pas utiliser « Deploy from a branch » : les deux modes se
+# contredisent et les déploiements échouent).
+# Pages est un hébergement statique : le jeu y est jouable en solo
+# contre les bots. Le multijoueur exige le serveur Node (voir README,
+# section « Jouer avec des amis »).
 name: Deploy to GitHub Pages
 
 on:
@@ -28,7 +31,7 @@ jobs:
         with:
           node-version: 20
       - name: Install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Build
         run: npm run build
       - uses: actions/configure-pages@v5
