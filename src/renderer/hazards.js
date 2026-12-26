@@ -12,6 +12,7 @@
 import { CONFIG } from '../config.js';
 import { TAU, clamp, lerp } from '../utils/math.js';
 import { roundRect, hexAlpha } from './cursors.js';
+import { FONTS } from './theme.js';
 
 const INK = '#1b1712';
 const ORANGE = '#e8590c';
@@ -41,23 +42,42 @@ export function drawTnt(ctx, t, project, scale, time) {
   ctx.save();
 
   /* ---------- Zone d'avertissement (Style 03) ---------- */
-  ctx.globalAlpha = 0.28;
+  // fond léger + secteur qui se remplit progressivement avec la mèche
+  ctx.globalAlpha = 0.12;
   ctx.fillStyle = '#fdba74';
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, TAU);
   ctx.fill();
+  ctx.globalAlpha = 0.24;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.arc(sx, sy, r, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(tRatio, 0, 1));
+  ctx.closePath();
+  ctx.fill();
   ctx.globalAlpha = 1;
 
-  // contour pointillé orange
+  // contour pointillé orange (plus épais quand la détonation approche)
   ctx.save();
   ctx.setLineDash([7, 7]);
   ctx.lineDashOffset = -time * 26;
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2.5 + stress * 3;
   ctx.strokeStyle = ORANGE;
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, TAU);
   ctx.stroke();
   ctx.restore();
+
+  // anneau d'alerte dans la dernière seconde
+  if (imminent) {
+    ctx.save();
+    ctx.globalAlpha = 0.35 + pulse * 0.4;
+    ctx.strokeStyle = '#e02424';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + 7 + pulse * 3, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   /* ---------- Dynamite (Style 03 : fagot de 3 bâtons) ---------- */
   // Échelle adaptée à la taille réelle de la bombe (rayon écran de l'AoE).
@@ -65,7 +85,7 @@ export function drawTnt(ctx, t, project, scale, time) {
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(Math.sin(time * 63 + t.x) * 0.035 * stress); // tremblement avant explosion
-  ctx.scale(ds, ds);
+  ctx.scale(ds * (1 + stress * 0.05), ds * (1 - stress * 0.12)); // squash de dernière seconde
 
   // ombre au sol
   ctx.globalAlpha = 0.16;
@@ -98,23 +118,58 @@ export function drawTnt(ctx, t, project, scale, time) {
   roundRect(ctx, -5, -38, 4, 68, 2);
   ctx.fill();
 
-  // mèche courbe
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 5;
+  // rougissement progressif sous stress
+  if (stress > 0.02) {
+    ctx.globalAlpha = stress * 0.28;
+    ctx.fillStyle = '#e02424';
+    roundRect(ctx, -41, -46, 82, 92, 10);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // mèche qui se consume en temps réel : consumée pâle, restante encre,
+  // étincelle étoile posée sur le front de brûlure (flicker continu).
+  const fusePt = (u) => {
+    const v = 1 - u;
+    return [
+      3 * v * v * u * -2 + 3 * v * u * u * 6 + u * u * u * 16,
+      v * v * v * -42 + 3 * v * v * u * -60 + 3 * v * u * u * -72 + u * u * u * -74,
+    ];
+  };
+  const burned = clamp(tRatio, 0, 1);
   ctx.lineCap = 'round';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#c9b48a'; // partie déjà consumée
   ctx.beginPath();
-  ctx.moveTo(0, -42);
-  ctx.bezierCurveTo(-2, -60, 6, -72, 16, -74);
+  for (let i = 0; i <= 10; i++) {
+    const [fx, fy] = fusePt((burned * i) / 10);
+    if (i === 0) ctx.moveTo(fx, fy);
+    else ctx.lineTo(fx, fy);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = INK; // partie restante
+  ctx.beginPath();
+  for (let i = 0; i <= 12; i++) {
+    const [fx, fy] = fusePt(burned + ((1 - burned) * i) / 12);
+    if (i === 0) ctx.moveTo(fx, fy);
+    else ctx.lineTo(fx, fy);
+  }
   ctx.stroke();
 
-  // étincelle étoile au bout de la mèche
-  const spark = [
-    [31.9, -72.8], [22.7, -71.2], [25.7, -62.3], [18.8, -68.6], [13.7, -60.7],
-    [14.2, -70.0], [4.9, -69.0], [12.5, -74.5], [6.0, -81.2], [15.0, -78.6],
-    [16.1, -87.9], [19.7, -79.2], [27.6, -84.1], [23.1, -75.9],
+  // étincelle étoile sur le front de brûlure
+  const [tipX, tipY] = fusePt(burned);
+  const flick = 1 + Math.sin(time * 42 + t.x) * 0.16 + stress * 0.35;
+  const sparkLocal = [
+    [13.9, 0.2], [4.7, 1.8], [7.7, 10.7], [0.8, 4.4], [-4.3, 12.3],
+    [-3.8, 3.0], [-13.1, 4.0], [-5.5, -1.5], [-12.0, -8.2], [-3.0, -5.6],
+    [-1.9, -14.9], [1.7, -6.2], [9.6, -11.1], [5.1, -2.9],
   ];
+  ctx.save();
+  ctx.translate(tipX, tipY);
+  ctx.scale(flick, flick);
+  ctx.rotate(Math.sin(time * 31 + t.y) * 0.25);
   ctx.beginPath();
-  spark.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  sparkLocal.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.closePath();
   ctx.fillStyle = '#facc15';
   ctx.strokeStyle = ORANGE;
@@ -122,6 +177,7 @@ export function drawTnt(ctx, t, project, scale, time) {
   ctx.lineJoin = 'round';
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
 
   // 2 sangles noires
   ctx.fillStyle = INK;
@@ -136,7 +192,7 @@ export function drawTnt(ctx, t, project, scale, time) {
   ctx.strokeStyle = INK;
   ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.font = '900 17px Inter, "Segoe UI", system-ui, sans-serif';
+  ctx.font = `800 17px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('TNT', 0, 3.5);
@@ -280,6 +336,7 @@ export class WindVisuals {
           life: 0,
           max: lerp(0.35, 0.72, Math.random()),
           w: lerp(1.4, 3.2, Math.random()),
+          phase: Math.random() * TAU,
         });
       }
     } else {
@@ -309,17 +366,21 @@ export class WindVisuals {
       ctx.globalAlpha = fade * (this.squall ? 0.4 : 0.26);
       ctx.strokeStyle = INK;
       ctx.lineWidth = s.w;
+      // ligne de courant courbe (tangage perpendiculaire qui ondule)
+      const sway = Math.sin(s.life * 7 + (s.phase || 0)) * 12 * scale;
+      const dlen = Math.hypot(dx, dy) || 1;
+      const perpX = (-dy / dlen) * sway;
+      const perpY = (dx / dlen) * sway;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + dx, sy + dy);
+      ctx.quadraticCurveTo(sx + dx * 0.5 + perpX, sy + dy * 0.5 + perpY, sx + dx, sy + dy);
       ctx.stroke();
-      ctx.globalAlpha = fade * 0.5;
-      ctx.strokeStyle = ORANGE;
-      ctx.lineWidth = Math.max(1, s.w * 0.7);
+      // poussière emportée en tête de la bourrasque
+      ctx.globalAlpha = fade * 0.55;
+      ctx.fillStyle = ORANGE;
       ctx.beginPath();
-      ctx.moveTo(sx + dx * 0.86, sy + dy * 0.86);
-      ctx.lineTo(sx + dx, sy + dy);
-      ctx.stroke();
+      ctx.arc(sx + dx, sy + dy, Math.max(1, s.w * 0.9), 0, TAU);
+      ctx.fill();
     }
     ctx.restore();
     ctx.globalAlpha = 1;

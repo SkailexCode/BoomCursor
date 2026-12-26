@@ -121,6 +121,23 @@ export class AudioEngine {
     o.stop(t + 0.06);
   }
 
+  /** File d'attente : petit blip dont la hauteur monte avec le remplissage. */
+  queueTick(count = 0, need = 15) {
+    if (!this.#ready()) return;
+    const ratio = Math.max(0, Math.min(1, (count || 0) / Math.max(1, need || 15)));
+    const t = this.now;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    const f0 = 420 * Math.pow(2, ratio * 0.9);
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f0 * 1.18, t + 0.07);
+    this.#env(g, t, 0.003, 0.09, count >= need ? 0.2 : 0.1);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.12);
+  }
+
   error() {
     if (!this.#ready()) return;
     const t = this.now;

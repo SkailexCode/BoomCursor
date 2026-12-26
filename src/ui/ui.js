@@ -236,11 +236,27 @@ export class UI {
     if (card) {
       card.classList.toggle('is-queued', you);
       card.classList.toggle('is-offline', !online && !connecting);
+      card.classList.toggle('is-full', online && count >= need);
       card.setAttribute('aria-pressed', String(you));
       card.style.setProperty('--queue-ratio', String(Math.min(1, count / need)));
+      // Points autour du cercle : un point par joueur présent dans la file
+      const dots = card.querySelectorAll('.arena-card-dots i');
+      dots.forEach((d, i) => d.classList.toggle('is-on', i < count));
     }
+    // Compteur qui « pop » à chaque changement + son qui monte avec la file
+    const prevCount = this._lastQueueCount;
+    if (prevCount !== undefined && prevCount !== count) {
+      if (countEl) {
+        countEl.classList.remove('is-popping');
+        void countEl.offsetWidth;
+        countEl.classList.add('is-popping');
+      }
+      if (online && !connecting) this.audio.queueTick?.(count, need);
+    }
+    this._lastQueueCount = count;
     if (kicker) {
       if (connecting) kicker.textContent = 'CONNEXION AU SERVEUR…';
+      else if (online && count >= need) kicker.textContent = you ? 'FILE COMPLÈTE · À TOI DE JOUER' : 'FILE COMPLÈTE · DÉPART IMMINENT';
       else kicker.textContent = online ? (you ? 'TU ES DANS LA FILE' : 'ARÈNE PUBLIQUE') : 'SERVEUR HORS LIGNE';
     }
     if (cta) {
@@ -259,6 +275,24 @@ export class UI {
     }
     const rail = document.querySelector('.rail-play .rail-label');
     if (rail) rail.textContent = you ? 'Annuler' : 'Jouer';
+  }
+
+  /** Décompte cinématique 3 · 2 · 1 · GO ! au lancement d'une partie. */
+  showLaunchCount(step) {
+    const wrap = document.getElementById('launch-count');
+    if (!wrap) return;
+    const num = wrap.querySelector('.launch-num');
+    if (!num) return;
+    num.textContent = step > 0 ? String(step) : 'GO !';
+    num.classList.toggle('is-go', step <= 0);
+    num.style.animation = 'none';
+    void num.offsetWidth;
+    num.style.animation = '';
+    wrap.classList.add('is-show');
+    clearTimeout(this._launchTimer);
+    if (step <= 0) {
+      this._launchTimer = setTimeout(() => wrap.classList.remove('is-show'), 640);
+    }
   }
 
   /* ============================================================== */
@@ -613,6 +647,8 @@ export class UI {
       entry.hidden = true;
       lobby.hidden = false;
       codeOut.textContent = room.code;
+      codeOut.title = 'Cliquer pour copier le code';
+      codeOut.classList.remove('is-copied');
       setUrlParam('room', room.code);
       note.textContent = 'Partage le lien : tes amis arrivent directement dans ce salon.';
 
@@ -625,7 +661,8 @@ export class UI {
           li.className = 'lobby-row';
           const dot = document.createElement('span');
           dot.className = 'lobby-dot';
-          dot.style.background = p.color || '#e8590c';
+          const c = p.color || '#e8590c';
+          dot.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 3.1 19.6 12l-6.9 1.5-2.4 5.9z" fill="${c}" stroke="#1b1712" stroke-width="2" stroke-linejoin="round"/></svg>`;
           const name = document.createElement('span');
           name.className = 'lobby-name';
           name.textContent = p.name;
@@ -633,7 +670,7 @@ export class UI {
           if (p.host) {
             const tag = document.createElement('span');
             tag.className = 'lobby-tag';
-            tag.textContent = 'HÔTE';
+            tag.textContent = '👑 HÔTE';
             li.appendChild(tag);
           }
           if (p.id === room.you) li.classList.add('is-me');
@@ -714,13 +751,38 @@ export class UI {
         tmp.remove();
       }
       this.audio.click();
+      if (codeOut) codeOut.classList.add('is-copied');
       if (copyLabel) copyLabel.textContent = 'Lien copié !';
       const ico = copyBtn.querySelector('span[data-icon]');
       if (ico) ico.innerHTML = iconMarkup('check');
       setTimeout(() => {
         if (copyLabel) copyLabel.textContent = "Copier le lien d'invitation";
+        if (codeOut) codeOut.classList.remove('is-copied');
         if (ico) ico.innerHTML = iconMarkup('link');
       }, 1800);
+    });
+
+    // Code géant cliquable : copie le code lui-même (retour « Copié ! »)
+    codeOut?.addEventListener('click', async () => {
+      const code = this.roomCode || normalize(codeInput?.value);
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+      } catch {
+        const tmp = document.createElement('input');
+        tmp.value = code;
+        document.body.appendChild(tmp);
+        tmp.select();
+        try {
+          document.execCommand('copy');
+        } catch {
+          /* noop */
+        }
+        tmp.remove();
+      }
+      this.audio.click();
+      codeOut.classList.add('is-copied');
+      setTimeout(() => codeOut.classList.remove('is-copied'), 1600);
     });
 
     startBtn?.addEventListener('click', () => {

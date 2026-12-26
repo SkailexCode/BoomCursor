@@ -7,6 +7,7 @@
  */
 
 import { CONFIG } from '../config.js';
+import { FONTS } from './theme.js';
 import { TAU, clamp } from '../utils/math.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -61,7 +62,18 @@ function drawComicBoom(ctx, sx, sy, p, t, scale) {
   ctx.globalAlpha = alpha;
   ctx.translate(sx, sy);
   ctx.scale(s, s);
+  ctx.rotate((1 - popT) * -0.22); // élan tournant du pop
   ctx.lineJoin = 'round';
+
+  // phase 1 : flash blanc bref, calé sur l'AoE
+  if (t < 0.1) {
+    ctx.globalAlpha = alpha * (1 - t / 0.1) * 0.9;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 96, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = alpha;
+  }
 
   // éclats triangulaires projetés vers l'extérieur
   for (const sh of BOOM_SHARDS) {
@@ -107,7 +119,7 @@ function drawComicBoom(ctx, sx, sy, p, t, scale) {
   ctx.save();
   ctx.rotate((-6 * Math.PI) / 180);
   ctx.fillStyle = '#1b1712';
-  ctx.font = '900 15px Inter, "Segoe UI", system-ui, sans-serif';
+  ctx.font = `800 16px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('BOOM!', 0, 1);
@@ -145,6 +157,8 @@ export class Particles {
   /** Explosion BD (Style 02) : une étoile comic calée sur le rayon AoE réel. */
   explosion(x, y, radius, power = 1) {
     const p = clamp(power, 0.5, 1.5);
+    // marque de brûlure au sol (dessous, persiste quelques secondes)
+    this.#push({ kind: 'scorch', x, y, vx: 0, vy: 0, life: 0, max: 3.4, radius, size: radius * 0.62 });
     this.#push({
       kind: 'comicBoom',
       x,
@@ -156,6 +170,43 @@ export class Particles {
       radius,
       power: p,
     });
+    // fumée qui s'élève
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * TAU;
+      const sp = rnd(30, 150) * p;
+      this.#push({
+        kind: 'smoke',
+        x: x + Math.cos(a) * radius * 0.3,
+        y: y + Math.sin(a) * radius * 0.3,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 30,
+        life: 0,
+        max: rnd(0.7, 1.4),
+        size: rnd(10, 22) * (0.7 + p * 0.4),
+        grow: rnd(30, 70),
+        tone: 'warm',
+      });
+    }
+    // débris projetés
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * TAU;
+      const sp = rnd(180, 520) * p;
+      this.#push({
+        kind: 'debris',
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0,
+        max: rnd(0.5, 1.1),
+        size: rnd(3, 7),
+        rot: Math.random() * TAU,
+        vr: rnd(-18, 18),
+        color: '#1b1712',
+      });
+    }
+    // étincelles
+    this.burst(x, y, '#e8590c', 8, 420 * p);
   }
 
   /** Onde de choc publique (dash, bouclier, événements). */
@@ -193,6 +244,8 @@ export class Particles {
 
   /** Disparition d'un curseur (style d'explosion du joueur). */
   death(x, y, color, style = 'classic') {
+    // croix fantôme éphémère de l'élimination
+    this.#push({ kind: 'ghostX', x, y, vx: 0, vy: 0, life: 0, max: 0.7, size: 24, color });
     for (let i = 0; i < 14; i++) {
       const a = Math.random() * TAU;
       const sp = rnd(60, 260);
@@ -366,6 +419,33 @@ export class Particles {
 
       if (p.kind === 'comicBoom') {
         drawComicBoom(ctx, sx, sy, p, t, scale);
+      } else if (p.kind === 'scorch') {
+        const rr = Math.max(1, p.size * scale * (1 + t * 0.12));
+        ctx.save();
+        ctx.globalAlpha = (1 - t) * 0.3;
+        ctx.fillStyle = '#1b1712';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, rr, rr * 0.72, 0.4, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = (1 - t) * 0.16;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, rr * 1.25, rr * 0.9, 0.4, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'ghostX') {
+        const gs = Math.max(4, (p.size || 26) * scale * (0.6 + t * 0.7));
+        ctx.save();
+        ctx.globalAlpha = (1 - t) * 0.85;
+        ctx.strokeStyle = p.color || '#1b1712';
+        ctx.lineWidth = Math.max(1.5, 3 * scale);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx - gs, sy - gs);
+        ctx.lineTo(sx + gs, sy + gs);
+        ctx.moveTo(sx + gs, sy - gs);
+        ctx.lineTo(sx - gs, sy + gs);
+        ctx.stroke();
+        ctx.restore();
       } else if (p.kind === 'smoke') {
         const a = (1 - t) * (p.tone === 'warm' ? 0.2 : p.tone === 'ink' ? 0.5 : 0.16);
         ctx.globalAlpha = a;
@@ -400,7 +480,7 @@ export class Particles {
       ctx.globalAlpha = k < 0.15 ? k / 0.15 : 1 - Math.pow(k, 2.4);
       ctx.translate(sx, sy);
       ctx.scale(pop, pop);
-      ctx.font = `900 ${t.size}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.font = `800 ${t.size}px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 4;

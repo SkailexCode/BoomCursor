@@ -8,6 +8,7 @@
 
 import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
+import { FONTS } from './theme.js';
 
 /** Silhouette de flèche dans une boîte de 12 × 18.5 (unité de base). */
 const ARROW = [
@@ -31,27 +32,32 @@ const FORM_SCALE = {
 /**
  * Dessine la flèche de curseur.
  */
-export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, shadow = true, form = 'arrow' } = {}) {
+export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, shadow = true, form = 'arrow', stretch = 1 } = {}) {
   const s = size / ARROW_H;
   const [fx, fy] = FORM_SCALE[form] || FORM_SCALE.arrow;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt ?? CONFIG.cursor.tilt);
+  if (stretch && stretch !== 1) ctx.scale(1, stretch); // étirement selon la vitesse
 
   const path = () => {
+    // Coins arrondis (courbes douces) sauf la pointe (0,0) gardée exacte : hitbox intacte.
+    const P = ARROW.map(([px, py]) => [(px - (12 - 12 * fx) / 2) * s * fx, py * s * fy]);
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     ctx.beginPath();
-    ARROW.forEach(([px, py], i) => {
-      const X = (px - (12 - 12 * fx) / 2) * s * fx;
-      const Y = py * s * fy;
-      if (i === 0) ctx.moveTo(X, Y);
-      else ctx.lineTo(X, Y);
-    });
+    ctx.moveTo(P[0][0], P[0][1]);
+    const m01 = mid(P[0], P[1]);
+    ctx.lineTo(m01[0], m01[1]);
+    for (let i = 1; i < P.length; i++) {
+      const m = mid(P[i], P[(i + 1) % P.length]);
+      ctx.quadraticCurveTo(P[i][0], P[i][1], m[0], m[1]);
+    }
     ctx.closePath();
   };
 
   if (shadow) {
     ctx.save();
-    ctx.translate(1.6, 2.4);
+    ctx.translate(1.6 + (stretch - 1) * 9, 2.4 + (stretch - 1) * 11); // ombre dynamique
     ctx.globalAlpha = 0.16;
     ctx.fillStyle = '#1b1712';
     path();
@@ -92,6 +98,22 @@ export function drawTrail(ctx, player, project, scale) {
   const style = player.trailStyle || 'fade';
   const color = player.color;
 
+  // Ruban organique : courbe lissée par points médians (plus de polyline anguleuse)
+  const smoothStroke = (list) => {
+    if (!list || list.length < 2) return;
+    const sp = list.map((p) => project(p.x, p.y));
+    ctx.beginPath();
+    ctx.moveTo(sp[0][0], sp[0][1]);
+    for (let i = 1; i < sp.length - 1; i++) {
+      const mx = (sp[i][0] + sp[i + 1][0]) / 2;
+      const my = (sp[i][1] + sp[i + 1][1]) / 2;
+      ctx.quadraticCurveTo(sp[i][0], sp[i][1], mx, my);
+    }
+    const last = sp[sp.length - 1];
+    ctx.lineTo(last[0], last[1]);
+    ctx.stroke();
+  };
+
   if (style === 'dots' || style === 'spark') {
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
@@ -131,28 +153,13 @@ export function drawTrail(ctx, player, project, scale) {
       ctx.globalAlpha = 0.1 + t * 0.45;
       ctx.strokeStyle = color;
       ctx.lineWidth = Math.max(0.8, (2 + t * 8) * scale * 1.5);
-      ctx.beginPath();
-      const [sx0, sy0] = project(pts[from].x, pts[from].y);
-      ctx.moveTo(sx0, sy0);
-      for (let i = from + 1; i <= to; i++) {
-        const [sx, sy] = project(pts[i].x, pts[i].y);
-        ctx.lineTo(sx, sy);
-      }
-      ctx.stroke();
+      smoothStroke(pts.slice(from, to + 1));
     }
     // cœur clair sur la moitié avant
     ctx.globalAlpha = 0.4;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = Math.max(0.8, 2.4 * scale * 1.5);
-    ctx.beginPath();
-    const half = Math.floor(pts.length * 0.55);
-    const [hx, hy] = project(pts[half].x, pts[half].y);
-    ctx.moveTo(hx, hy);
-    for (let i = half + 1; i < pts.length; i++) {
-      const [sx, sy] = project(pts[i].x, pts[i].y);
-      ctx.lineTo(sx, sy);
-    }
-    ctx.stroke();
+    smoothStroke(pts.slice(Math.floor(pts.length * 0.55)));
     ctx.globalAlpha = 1;
     return;
   }
@@ -191,14 +198,7 @@ export function drawTrail(ctx, player, project, scale) {
     if (to <= from) break;
     ctx.globalAlpha = 0.18 + (b / bands) * 0.42;
     ctx.lineWidth = Math.max(0.6, (1.2 + (b / bands) * 6) * scale * 1.5);
-    ctx.beginPath();
-    const [sx0, sy0] = project(pts[from].x, pts[from].y);
-    ctx.moveTo(sx0, sy0);
-    for (let i = from + 1; i <= to; i++) {
-      const [sx, sy] = project(pts[i].x, pts[i].y);
-      ctx.lineTo(sx, sy);
-    }
-    ctx.stroke();
+    smoothStroke(pts.slice(from, to + 1));
   }
   ctx.globalAlpha = 1;
 }
@@ -210,7 +210,7 @@ export function drawTrail(ctx, player, project, scale) {
 export function drawNamePill(ctx, sx, sy, name, { isSelf = false } = {}) {
   const label = (name || '').slice(0, 12);
   ctx.save();
-  ctx.font = `800 ${isSelf ? 11.5 : 11}px Inter, "Segoe UI", system-ui, sans-serif`;
+  ctx.font = `800 ${isSelf ? 11.5 : 11}px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
   const textW = ctx.measureText(label).width;
   const padX = 6.5;
   const h = 17;
@@ -345,9 +345,25 @@ export function drawPlayer(ctx, player, project, scale, { isSelf = false, time =
 
   drawStatusRings(ctx, sx, sy, clampedSize * 1.05, player, isSelf, time);
 
-  drawCursorShape(ctx, sx - clampedSize * 0.18, sy - clampedSize * 0.32, clampedSize, CONFIG.cursor.tilt, player.color, {
+  // Étirement + inclinaison selon la vitesse (lue dans la traînée récente)
+  let speed = 0;
+  let lean = 0;
+  const tr = player.trail;
+  if (tr && tr.length > 1) {
+    const a = tr[tr.length - 1];
+    const b = tr[tr.length - 2];
+    const dtv = Math.max(0.004, Math.abs((a.age || 0) - (b.age || 0)));
+    speed = Math.hypot(a.x - b.x, a.y - b.y) / dtv;
+    const [ax, ay] = project(a.x, a.y);
+    const [bx2, by2] = project(b.x, b.y);
+    lean = clamp((ax - bx2) * 0.0022, -0.22, 0.22) + clamp((ay - by2) * 0.0012, -0.1, 0.1);
+  }
+  const stretch = 1 + clamp(speed / 2800, 0, 0.38);
+
+  drawCursorShape(ctx, sx - clampedSize * 0.18, sy - clampedSize * 0.32, clampedSize, CONFIG.cursor.tilt + lean, player.color, {
     outline: isSelf ? 2.4 : 2,
     form: player.form,
+    stretch,
   });
 
   if (showName) drawNamePill(ctx, sx, sy + clampedSize * 0.72, player.name, { isSelf });
