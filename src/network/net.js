@@ -70,7 +70,16 @@ function resolveServerConfig() {
   }
 
   if (typeof window !== 'undefined' && /^https?:/.test(window.location.protocol)) {
-    return { url: window.location.origin, invalid: false, explicit: false, source: 'origin' };
+    try {
+      const derivedOrigin = new URL(window.location.href).origin;
+      if (derivedOrigin && derivedOrigin !== 'null') {
+        return { url: derivedOrigin, invalid: false, explicit: false, source: 'origin' };
+      }
+    } catch {
+      if (window.location.origin && window.location.origin !== 'null') {
+        return { url: window.location.origin, invalid: false, explicit: false, source: 'origin' };
+      }
+    }
   }
 
   return { url: '', invalid: false, explicit: false, source: 'none' };
@@ -79,9 +88,10 @@ function resolveServerConfig() {
 function isCrossOriginUrl(targetUrl) {
   if (!targetUrl || typeof window === 'undefined') return false;
   try {
-    return new URL(targetUrl).origin !== window.location.origin;
+    if (!window.origin || window.origin === 'null') return true;
+    return new URL(targetUrl).origin !== window.origin;
   } catch {
-    return false;
+    return true;
   }
 }
 

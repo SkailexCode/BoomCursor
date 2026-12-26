@@ -87,12 +87,23 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  const staticCors = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+    'access-control-allow-headers': 'content-type',
+  };
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { ...staticCors, 'cache-control': 'no-store' }).end();
+    return;
+  }
+
   let filePath = decodeURIComponent(url.pathname);
   if (filePath === '/' || filePath === '') filePath = '/index.html';
 
   const abs = path.join(STATIC_DIR, path.normalize(filePath));
   if (!abs.startsWith(STATIC_DIR)) {
-    res.writeHead(403).end('Forbidden');
+    res.writeHead(403, staticCors).end('Forbidden');
     return;
   }
 
@@ -105,20 +116,39 @@ const server = http.createServer((req, res) => {
         filePath.startsWith('/src/') ||
         (ext && ext !== '.html');
       if (isAsset) {
-        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+        res.writeHead(404, {
+          ...staticCors,
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store',
+        });
         res.end('Not found');
         return;
       }
-      // Repli SPA (le jeu tient dans une seule page)
+      // Redirige les sous-chemins inconnus vers / (conserve ?room= et ?server=)
+      // pour que les chemins relatifs ./assets/... se résolvent toujours.
+      if (filePath !== '/index.html') {
+        res.writeHead(302, {
+          ...staticCors,
+          location: `/${url.search || ''}`,
+          'cache-control': 'no-store',
+        });
+        res.end();
+        return;
+      }
       try {
-        res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache, no-store, must-revalidate' });
+        res.writeHead(200, {
+          ...staticCors,
+          'content-type': MIME['.html'],
+          'cache-control': 'no-cache, no-store, must-revalidate',
+        });
         res.end(indexHtml());
       } catch {
-        res.writeHead(404).end('Not found');
+        res.writeHead(404, staticCors).end('Not found');
       }
       return;
     }
     res.writeHead(200, {
+      ...staticCors,
       'content-type': MIME[ext] || 'application/octet-stream',
       'cache-control': ext === '.html' ? 'no-cache, no-store, must-revalidate' : 'public, max-age=60',
     });
