@@ -15,6 +15,7 @@ import { Zone } from './zone.js';
 import { TntField, WindSystem } from './hazards.js';
 import { EventDirector } from './events.js';
 import { PickupField } from './pickups.js';
+import { LaserSystem, laserHit } from './laser.js';
 import { createBots } from '../bots/bots.js';
 
 export const STATE = {
@@ -36,6 +37,9 @@ export class Game {
     this.wind = new WindSystem(this.rng, CONFIG);
     this.director = new EventDirector(this.rng, CONFIG);
     this.pickups = new PickupField(this.rng, CONFIG);
+    this.laser = new LaserSystem(this.rng, CONFIG);
+    this.laserNet = null;
+    this._laserPrevPhase = 'idle';
 
     this.players = [];
     this.human = null;
@@ -135,6 +139,8 @@ export class Game {
     this.director.reset();
     this.pickups.rng = this.rng;
     this.pickups.reset();
+    this.laser.rng = this.rng;
+    this.laser.reset();
     this.zone.reset();
 
     this.lastAliveCount = this.players.length;
@@ -225,6 +231,8 @@ export class Game {
     this.lastZoneNearMiss = -99;
     this.spectating = false;
     this.serverRank = null;
+    this.laserNet = null;
+    this._laserPrevPhase = 'idle';
   }
 
   pause() {
@@ -291,6 +299,7 @@ export class Game {
     if (!this.online) {
       this.wind.update(dt, ctx);
       this.director.update(dt, ctx);
+      this.laser.update(dt, ctx);
     }
 
     /* ---------- 3. Physique des curseurs ---------- */
@@ -330,6 +339,16 @@ export class Game {
 
     /* ---------- 5. Explosions → morts → frôlements ---------- */
     for (const b of booms) this.#explode(b);
+
+    /* ---------- 5b. Laser rotatif (solo, autorité locale) ---------- */
+    if (!this.online && this.time > 0.6 && this.laser.active) {
+      const len = this.zone.radius;
+      const hw = (CONFIG.laser.halfWidth || 5) + 3;
+      for (const p of this.players) {
+        if (!p.alive || p.isRemote) continue;
+        if (laserHit(p.pos.x, p.pos.y, this.laser.angle, len, hw)) this.#kill(p, 'laser');
+      }
+    }
 
     /* ---------- 6. Sortie de zone ---------- */
     if (!this.online && this.time > 0.5) {
@@ -519,6 +538,8 @@ export class Game {
   #resolveBumps() {
     const list = this.players.filter((p) => p.alive && !p.isRemote);
     const R = CONFIG.cursor.bodyRadius;
+    const REST = CONFIG.collision?.restitution ?? 0.45;
+    this._bumpCd ??= new Map();
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];
@@ -529,15 +550,33 @@ export class Game {
         if (d >= R || d < 0.0001) continue;
         const nx = dx / d;
         const ny = dy / d;
-        const overlap = (R - d) * 0.5;
-        a.base.x -= nx * overlap;
-        a.base.y -= ny * overlap;
-        b.base.x += nx * overlap;
-        b.base.y += ny * overlap;
-        a.offset.x -= nx * overlap * 0.35;
-        a.offset.y -= ny * overlap * 0.35;
-        b.offset.x += nx * overlap * 0.35;
-        b.offset.y += ny * overlap * 0.35;
+        // Séparation anti-superposition + rebond souple selon la
+        // vitesse relative (les deux curseurs sont repoussés).
+        let sep = (R - d) * 0.5;
+        const vrel = (b.vel.x - a.vel.x) * nx + (b.vel.y - a.vel.y) * ny;
+        if (vrel < 0) sep += Math.min(12, -vrel * 0.03 * (1 + REST));
+        a.base.x -= nx * sep;
+        a.base.y -= ny * sep;
+        b.base.x += nx * sep;
+        b.base.y += ny * sep;
+        a.offset.x -= nx * sep * 0.35;
+        a.offset.y -= ny * sep * 0.35;
+        b.offset.x += nx * sep * 0.35;
+        b.offset.y += ny * sep * 0.35;
+        // Feedback discret au contact (throttlé par paire)
+        if (vrel < -40) {
+          const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+          const last = this._bumpCd.get(key) ?? -9;
+          if (this.time - last > 0.45) {
+            this._bumpCd.set(key, this.time);
+            this.emit({
+              type: 'bump',
+              x: (a.pos.x + b.pos.x) / 2,
+              y: (a.pos.y + b.pos.y) / 2,
+              isHuman: a === this.human || b === this.human,
+            });
+          }
+        }
       }
     }
   }
@@ -663,7 +702,12 @@ export class Game {
     if (p === this.human) {
       this.emit({
         type: 'announce',
-        text: cause === 'tnt' ? 'Éliminé par la TNT' : 'Sorti de la zone',
+        text:
+          cause === 'tnt'
+            ? 'Éliminé par la TNT'
+            : cause === 'laser'
+              ? 'Éliminé par le laser'
+              : 'Sorti de la zone',
         kind: 'dead',
       });
     } else if (killer === this.human) {
@@ -868,6 +912,22 @@ export class Game {
         const keep = [...this._explodedIds].slice(-80);
         this._explodedIds = new Set(keep);
       }
+    }
+
+    /* --- laser rotatif (miroir serveur, angle extrapolé au rendu) --- */
+    if (snap.laser) {
+      const L = snap.laser;
+      const prev = this._laserPrevPhase || 'idle';
+      this.laserNet = {
+        phase: L.phase || 'idle',
+        angle: L.angle || 0,
+        angVel: (L.dir || 1) * (L.speed || 0),
+        left: L.left || 0,
+        width: L.w || CONFIG.laser.halfWidth || 5,
+        at: performance.now(),
+      };
+      if (L.phase === 'warning' && prev !== 'warning') this.emit({ type: 'laser-warning' });
+      this._laserPrevPhase = L.phase || 'idle';
     }
 
     /* --- bonus (autorité serveur) --- */
@@ -1105,6 +1165,30 @@ export class Game {
     this.emit({ type: 'push', x: this.human.pos.x, y: this.human.pos.y, byId, isBot: false });
   }
 
+  /** Impulsion de collision reçue du serveur (rebond souple online). */
+  netApplyBump({ dx, dy, strength } = {}) {
+    if (!this.online || !this.human || !this.human.alive) return;
+    this.human.push(dx || 1, dy || 0, strength || CONFIG.collision?.bumpImpulse || 130);
+    this.emit({ type: 'bump', x: this.human.pos.x, y: this.human.pos.y, isHuman: true });
+  }
+
+  /**
+   * État du laser pour le rendu : système local en solo, snapshot
+   * serveur extrapolé en ligne (angle + vitesse angulaire).
+   */
+  getLaserState() {
+    if (this.online) {
+      const L = this.laserNet;
+      if (!L || L.phase === 'idle') return null;
+      let angle = L.angle;
+      if (L.phase === 'active') angle += L.angVel * Math.max(0, (performance.now() - L.at) / 1000);
+      return { phase: L.phase, angle, width: L.width, left: L.left };
+    }
+    const L = this.laser;
+    if (!L || L.phase === 'idle') return null;
+    return { phase: L.phase, angle: L.angle, width: CONFIG.laser.halfWidth || 5, left: L.phaseLeft };
+  }
+
   /** Mort d'un autre curseur, annoncée par le serveur. */
   netRemoteDead({ id, name, cause }) {
     const p = this.players.find((o) => o.id === id);
@@ -1157,7 +1241,14 @@ export class Game {
     });
     this.emit({
       type: 'announce',
-      text: cause === 'tnt' ? 'Éliminé par la TNT' : cause === 'left' ? 'Déconnecté' : 'Sorti de la zone',
+      text:
+        cause === 'tnt'
+          ? 'Éliminé par la TNT'
+          : cause === 'laser'
+            ? 'Éliminé par le laser'
+            : cause === 'left'
+              ? 'Déconnecté'
+              : 'Sorti de la zone',
       kind: 'dead',
     });
     if (this.state === STATE.PLAYING || this.state === STATE.PAUSED) this.#end('dead');

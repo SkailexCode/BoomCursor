@@ -16,7 +16,7 @@ import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
 import { drawArena } from './arena.js';
 import { drawPlayer } from './cursors.js';
-import { drawTnt, drawPickup, WindVisuals } from './hazards.js';
+import { drawTnt, drawPickup, WindVisuals, drawLaser } from './hazards.js';
 import { Particles } from './particles.js';
 
 export class Renderer {
@@ -154,6 +154,11 @@ export class Renderer {
         this.particles.burst(ev.x, ev.y, '#1b1712', 4, 150);
         break;
       }
+      case 'bump': {
+        // contact souple entre curseurs : micro-étincelle discrète
+        this.particles.burst(ev.x, ev.y, '#f2ede3', 5, 130);
+        break;
+      }
       case 'shield-break': {
         this.particles.ring(ev.x, ev.y, 70, { color: '#1971c2', width: 4, max: 0.42 });
         this.particles.burst(ev.x, ev.y, '#1971c2', 12, 260);
@@ -244,6 +249,8 @@ export class Renderer {
     ctx.translate(this.cx + this.shakeX, this.cy + this.shakeY);
     ctx.scale(this.scale, this.scale);
     drawArena(ctx, { zone: game.zone, time: this.time, scale: this.scale });
+    const laserState = game.getLaserState?.();
+    if (laserState) drawLaser(ctx, laserState, game.zone.radius, this.time, this.scale);
     ctx.restore();
 
     /* ---------- 2. Traînées de vent ---------- */

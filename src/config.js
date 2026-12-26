@@ -191,6 +191,28 @@ export const CONFIG = {
   },
 
   /* ---------------------------------------------------------- */
+  /* Laser rotatif (piège d'arène)                              */
+  /* ---------------------------------------------------------- */
+  laser: {
+    firstAt: 22, // premier télégraphe (s)
+    intervalFrom: 30, // puis cycle toutes les ~30 s…
+    intervalTo: 22, // …→ ~22 s en fin de partie
+    warnDuration: 1.8, // télégraphe pointillé avant activation
+    activeDuration: 6.5, // faisceau actif (s)
+    speedFrom: 0.5, // rad/s en début de partie
+    speedTo: 1.05, // rad/s en fin de partie (croissance douce)
+    halfWidth: 5, // demi-épaisseur du faisceau pour la collision (px monde)
+  },
+
+  /* ---------------------------------------------------------- */
+  /* Collisions douces entre curseurs                           */
+  /* ---------------------------------------------------------- */
+  collision: {
+    restitution: 0.45, // élasticité du rebond souple
+    bumpImpulse: 130, // impulsion renvoyée au client touché (online)
+  },
+
+  /* ---------------------------------------------------------- */
   /* Bots                                                       */
   /* ---------------------------------------------------------- */
   bots: {
@@ -272,6 +294,8 @@ export const CONFIG = {
     sendRate: 20,
     // places dans une partie
     maxPlayers: 15,
+    // Délai de grâce de reconnexion (salons privés) en ms.
+    graceMs: 15000,
   },
 
   /* ---------------------------------------------------------- */
