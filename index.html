@@ -14,9 +14,9 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20224%20224%22%3E%3Ctitle%3EBoomCursor%20%E2%80%94%20ic%C3%B4ne%3C/title%3E%3Cdefs%3E%3CclipPath%20id%3D%22bcAppClip%22%3E%3Crect%20x%3D%2226%22%20y%3D%2222%22%20width%3D%22180%22%20height%3D%22180%22%20rx%3D%2244%22/%3E%3C/clipPath%3E%3C/defs%3E%3Crect%20x%3D%2235%22%20y%3D%2231%22%20width%3D%22180%22%20height%3D%22180%22%20rx%3D%2244%22%20fill%3D%22%231b1712%22/%3E%3Crect%20x%3D%2226%22%20y%3D%2222%22%20width%3D%22180%22%20height%3D%22180%22%20rx%3D%2244%22%20fill%3D%22%23e8590c%22%20stroke%3D%22%231b1712%22%20stroke-width%3D%226%22/%3E%3Cg%20clip-path%3D%22url%28%23bcAppClip%29%22%3E%3Ccircle%20cx%3D%22116%22%20cy%3D%22112%22%20r%3D%2278%22%20fill%3D%22none%22%20stroke%3D%22%23f2ede3%22%20stroke-width%3D%222.5%22%20stroke-dasharray%3D%227%206%22%20opacity%3D%220.38%22/%3E%3Ccircle%20cx%3D%22152%22%20cy%3D%2270%22%20r%3D%2246%22%20fill%3D%22none%22%20stroke%3D%22%231b1712%22%20stroke-width%3D%222%22%20stroke-dasharray%3D%225%205%22%20opacity%3D%220.18%22/%3E%3C/g%3E%3Cpath%20d%3D%22M132%2079c6-15%2020-21%2030-17%22%20fill%3D%22none%22%20stroke%3D%22%231b1712%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22/%3E%3Cg%20transform%3D%22translate%28128%2086%29%20rotate%2832%29%22%3E%3Crect%20x%3D%22-17%22%20y%3D%22-11%22%20width%3D%2234%22%20height%3D%2220%22%20rx%3D%226%22%20fill%3D%22%231b1712%22/%3E%3C/g%3E%3Ccircle%20cx%3D%22109%22%20cy%3D%22133%22%20r%3D%2250%22%20fill%3D%22%231b1712%22/%3E%3Ccircle%20cx%3D%22104%22%20cy%3D%22127%22%20r%3D%2249%22%20fill%3D%22%23f2ede3%22%20stroke%3D%22%231b1712%22%20stroke-width%3D%226%22/%3E%3Cpath%20d%3D%22M70%20116a36%2036%200%200%201%2025-23%22%20fill%3D%22none%22%20stroke%3D%22%23e8590c%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.28%22/%3E%3Cpolygon%20points%3D%22181.7%2C58.7%20171.8%2C63.4%20178.4%2C72.2%20168.5%2C67.4%20165.8%2C78.0%20163.3%2C67.4%20153.3%2C71.8%20160.1%2C63.2%20150.5%2C58.2%20161.4%2C58.2%20159.3%2C47.5%20166.1%2C56.0%20173.2%2C47.7%20170.7%2C58.3%22%20fill%3D%22%23f2ede3%22%20stroke%3D%22%231b1712%22%20stroke-width%3D%223.2%22%20stroke-linejoin%3D%22round%22/%3E%3Ccircle%20cx%3D%22166%22%20cy%3D%2262%22%20r%3D%223%22%20fill%3D%22%23e8590c%22/%3E%3Cg%20transform%3D%22translate%2894%20113%29%20rotate%28-6%29%20scale%280.95%29%22%3E%3Cpath%20d%3D%22M0%200v72l19-18%2012%2025%2013-6-12-25h22Z%22%20fill%3D%22%231b1712%22%20stroke%3D%22%23f2ede3%22%20stroke-width%3D%226%22%20stroke-linejoin%3D%22round%22/%3E%3C/g%3E%3C/svg%3E"
     />
-    <link rel="stylesheet" href="./styles/tokens.css?v=0.3" />
-    <link rel="stylesheet" href="./styles/ui.css?v=0.3" />
-    <link rel="stylesheet" href="./styles/game.css?v=0.3" />
+    <link rel="stylesheet" href="./styles/tokens.css?v=0.4" />
+    <link rel="stylesheet" href="./styles/ui.css?v=0.4" />
+    <link rel="stylesheet" href="./styles/game.css?v=0.4" />
   </head>
   <body>
     <div id="app">
@@ -25,205 +25,171 @@
 
       <!-- ============================ ACCUEIL ============================ -->
       <section id="screen-home" class="screen is-active" aria-label="Accueil">
-        <div class="hub">
-          <!-- ---------------- Barre haute : identité + navigation ---------------- -->
-          <header class="hub-bar">
-            <div class="brand">
-              <span class="brand-mark" aria-hidden="true">
-                <svg viewBox="0 0 224 224">
-                  <defs>
-                    <clipPath id="bcAppClip"><rect x="26" y="22" width="180" height="180" rx="44" /></clipPath>
-                  </defs>
-                  <rect x="35" y="31" width="180" height="180" rx="44" fill="#1b1712" />
-                  <rect x="26" y="22" width="180" height="180" rx="44" fill="#e8590c" stroke="#1b1712" stroke-width="6" />
-                  <g clip-path="url(#bcAppClip)">
-                    <circle cx="116" cy="112" r="78" fill="none" stroke="#f2ede3" stroke-width="2.5" stroke-dasharray="7 6" opacity="0.38" />
-                    <circle cx="152" cy="70" r="46" fill="none" stroke="#1b1712" stroke-width="2" stroke-dasharray="5 5" opacity="0.18" />
-                  </g>
-                  <path d="M132 79c6-15 20-21 30-17" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round" />
-                  <g transform="translate(128 86) rotate(32)">
-                    <rect x="-17" y="-11" width="34" height="20" rx="6" fill="#1b1712" />
-                  </g>
-                  <circle cx="109" cy="133" r="50" fill="#1b1712" />
-                  <circle cx="104" cy="127" r="49" fill="#f2ede3" stroke="#1b1712" stroke-width="6" />
-                  <path d="M70 116a36 36 0 0 1 25-23" fill="none" stroke="#e8590c" stroke-width="6" stroke-linecap="round" opacity="0.28" />
-                  <polygon points="181.7,58.7 171.8,63.4 178.4,72.2 168.5,67.4 165.8,78.0 163.3,67.4 153.3,71.8 160.1,63.2 150.5,58.2 161.4,58.2 159.3,47.5 166.1,56.0 173.2,47.7 170.7,58.3" fill="#f2ede3" stroke="#1b1712" stroke-width="3.2" stroke-linejoin="round" />
-                  <circle cx="166" cy="62" r="3" fill="#e8590c" />
-                  <g transform="translate(94 113) rotate(-6) scale(0.95)">
-                    <path d="M0 0v72l19-18 12 25 13-6-12-25h22Z" fill="#1b1712" stroke="#f2ede3" stroke-width="6" stroke-linejoin="round" />
-                  </g>
-                </svg>
-              </span>
-              <span class="brand-text">
-                <b>BoomCursor</b>
-                <i>battle royale de curseurs</i>
-              </span>
-            </div>
+        <canvas id="home-live" class="home-arena" aria-hidden="true"></canvas>
+        <div class="home-tint" aria-hidden="true"></div>
 
-            <div class="hub-id">
-              <label class="id-name">
-                <span class="sr-only">Ton pseudo</span>
-                <input
-                  id="pseudo"
-                  class="field field-inline"
-                  type="text"
-                  placeholder="Curseur"
-                  maxlength="12"
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                  aria-label="Ton pseudo"
-                />
-              </label>
+        <!-- ---------------- Rail de navigation ---------------- -->
+        <nav class="rail" aria-label="Navigation principale">
+          <span class="rail-logo" aria-hidden="true">
+            <svg viewBox="0 0 224 224">
+              <defs>
+                <clipPath id="railClip"><rect x="26" y="22" width="180" height="180" rx="44" /></clipPath>
+              </defs>
+              <rect x="35" y="31" width="180" height="180" rx="44" fill="#1b1712" />
+              <rect x="26" y="22" width="180" height="180" rx="44" fill="#e8590c" stroke="#1b1712" stroke-width="6" />
+              <g clip-path="url(#railClip)">
+                <circle cx="116" cy="112" r="78" fill="none" stroke="#f2ede3" stroke-width="2.5" stroke-dasharray="7 6" opacity="0.38" />
+              </g>
+              <path d="M132 79c6-15 20-21 30-17" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round" />
+              <g transform="translate(128 86) rotate(32)">
+                <rect x="-17" y="-11" width="34" height="20" rx="6" fill="#1b1712" />
+              </g>
+              <circle cx="109" cy="133" r="50" fill="#1b1712" />
+              <circle cx="104" cy="127" r="49" fill="#f2ede3" stroke="#1b1712" stroke-width="6" />
+              <polygon points="181.7,58.7 171.8,63.4 178.4,72.2 168.5,67.4 165.8,78.0 163.3,67.4 153.3,71.8 160.1,63.2 150.5,58.2 161.4,58.2 159.3,47.5 166.1,56.0 173.2,47.7 170.7,58.3" fill="#f2ede3" stroke="#1b1712" stroke-width="3.2" stroke-linejoin="round" />
+              <circle cx="166" cy="62" r="3" fill="#e8590c" />
+              <g transform="translate(94 113) rotate(-6) scale(0.95)">
+                <path d="M0 0v72l19-18 12 25 13-6-12-25h22Z" fill="#1b1712" stroke="#f2ede3" stroke-width="6" stroke-linejoin="round" />
+              </g>
+            </svg>
+          </span>
 
-              <span class="id-level" id="hub-level" title="Niveau et progression">
-                <b id="hub-level-value">Niv. 1</b>
-                <span class="lvl-bar"><i id="hub-xp-fill"></i></span>
-              </span>
+          <span class="rail-sep" aria-hidden="true"></span>
 
-              <span class="id-coins" id="hub-coins" title="Pièces">
-                <span class="coin-ico" data-icon="coin"></span>
-                <b id="hub-coins-value">0</b>
-              </span>
-            </div>
+          <button class="rail-btn rail-play" id="btn-play" type="button">
+            <span class="rail-ico" data-icon="play"></span>
+            <span class="rail-label">Jouer</span>
+          </button>
+          <button class="rail-btn" data-modal="daily" type="button">
+            <span class="rail-ico" data-icon="target"></span>
+            <span class="rail-label">Défis</span>
+            <i class="rail-badge" id="badge-daily" hidden aria-label="Récompense à récupérer"></i>
+          </button>
+          <button class="rail-btn" data-modal="skins" type="button">
+            <span class="rail-ico" data-icon="palette"></span>
+            <span class="rail-label">Skins</span>
+            <i class="rail-dot" id="badge-skins" hidden aria-label="Nouveauté"></i>
+          </button>
+          <button class="rail-btn" data-modal="stats" type="button">
+            <span class="rail-ico" data-icon="trophy"></span>
+            <span class="rail-label">Stats</span>
+          </button>
+          <button class="rail-btn" data-modal="help" type="button">
+            <span class="rail-ico" data-icon="info"></span>
+            <span class="rail-label">Règles</span>
+          </button>
 
-            <div class="hub-nav">
-              <button class="icon-btn" data-modal="help" type="button" aria-label="Aide" title="Aide">
-                <span data-icon="info"></span>
-              </button>
-              <button class="icon-btn" data-modal="settings" type="button" aria-label="Paramètres" title="Paramètres">
-                <span data-icon="gear"></span>
-              </button>
-            </div>
-          </header>
+          <span class="rail-grow" aria-hidden="true"></span>
+          <span class="rail-sep rail-sep-low" aria-hidden="true"></span>
 
-          <!-- ---------------- Grille : héros + colonne + actions ---------------- -->
-          <div class="hub-grid">
-            <!-- Héros : la partie solo, cliquable de partout -->
-            <button id="btn-play" class="hub-hero" type="button" aria-label="Jouer une partie solo">
-              <canvas id="home-live" class="hero-canvas" aria-hidden="true"></canvas>
-              <span class="hero-veil" aria-hidden="true"></span>
+          <button class="rail-btn" data-modal="settings" type="button">
+            <span class="rail-ico" data-icon="gear"></span>
+            <span class="rail-label">Réglages</span>
+          </button>
+        </nav>
 
-              <span class="hero-top">
-                <span class="hero-tag">Arène &middot; SOLO</span>
-                <span class="hero-live"><i></i>11 curseurs</span>
-              </span>
-
-              <span class="hero-bottom">
-                <span class="hero-title">Entre dans l'arène</span>
-                <span class="hero-sub">10 bots · zone qui se referme · une seule vie</span>
-                <span class="hero-cta">
-                  <span class="cta-main">
-                    <span class="btn-ico" data-icon="play"></span>
-                    <span>JOUER</span>
-                  </span>
-                  <span class="cta-hint">Clic</span>
-                </span>
-              </span>
-            </button>
-
-            <!-- Colonne de droite : défi du jour + record -->
-            <div class="hub-side">
-              <button class="side-card" id="card-daily" data-modal="daily" type="button">
-                <span class="side-head">
-                  <span class="side-ico" data-icon="flame"></span>
-                  <span>Défi du jour</span>
-                  <i class="pill-badge" id="badge-daily" hidden aria-hidden="true"></i>
-                </span>
-                <b class="side-title" id="hub-daily-label">Chargement…</b>
-                <span class="side-bar"><i id="hub-daily-fill"></i></span>
-                <span class="side-list" id="hub-daily-list"></span>
-                <span class="side-foot">
-                  <span id="hub-daily-progress">0 / 1</span>
-                  <span class="side-reward" id="hub-daily-reward">+0 xp</span>
-                </span>
-              </button>
-
-              <div class="side-card side-card-static" id="card-record">
-                <span class="side-head">
-                  <span class="side-ico" data-icon="trophy"></span>
-                  <span>Ton meilleur</span>
-                </span>
-                <span class="rec-main">
-                  <b id="hub-best-time">—</b>
-                  <span>de survie</span>
-                </span>
-                <span class="rec-mini" id="hub-record-mini"></span>
-                <span class="side-foot">
-                  <span id="hub-record-extra">Joue ta première partie</span>
-                </span>
-              </div>
-
-              <button class="side-card side-card-arena" data-modal="arena" type="button">
-                <span class="side-head">
-                  <span class="side-ico" data-icon="target"></span>
-                  <span>L'arène</span>
-                </span>
-                <span class="side-list side-list-static">
-                  <span class="side-row"><i></i><b>Zone qui se referme</b><em>600 → 86</em></span>
-                  <span class="side-row"><i></i><b>TNT à retardement</b><em>3,2 → 2,0 s</em></span>
-                  <span class="side-row"><i></i><b>Vent qui pousse</b><em>150 → 430</em></span>
-                </span>
-
-                <span class="side-figure" aria-hidden="true">
-                  <svg viewBox="0 0 300 108" fill="none">
-                    <circle cx="150" cy="54" r="50" stroke="#e8590c" stroke-width="7" stroke-opacity="0.12" />
-                    <circle cx="150" cy="54" r="50" stroke="#c92a2a" stroke-width="2" />
-                    <circle cx="150" cy="54" r="35" stroke="#1b1712" stroke-width="1.6" stroke-dasharray="4 5" />
-                    <circle cx="150" cy="54" r="17" stroke="#1b1712" stroke-width="1.4" stroke-dasharray="2.5 4" stroke-opacity="0.55" />
-                    <circle cx="150" cy="54" r="5" fill="#e8590c" stroke="#1b1712" stroke-width="1.6" />
-                    <circle cx="114" cy="32" r="4.2" fill="#1971c2" stroke="#1b1712" stroke-width="1.4" />
-                    <circle cx="189" cy="39" r="4.2" fill="#2f9e44" stroke="#1b1712" stroke-width="1.4" />
-                    <circle cx="176" cy="85" r="4.2" fill="#c2255c" stroke="#1b1712" stroke-width="1.4" />
-                    <circle cx="122" cy="78" r="4.2" fill="#7048e8" stroke="#1b1712" stroke-width="1.4" />
-                    <rect x="158" y="8" width="9" height="9" rx="2" fill="#c92a2a" stroke="#1b1712" stroke-width="1.4" />
-                    <circle cx="162.5" cy="12.5" r="15" stroke="#c92a2a" stroke-width="1.2" stroke-dasharray="3 4" stroke-opacity="0.5" />
-                    <path d="M36 54h14M43 47v14M258 30h12M264 24v12" stroke="#1b1712" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.25" />
-                  </svg>
-                </span>
-                <span class="side-foot">
-                  <span>11 curseurs · 1 vie</span>
-                  <span class="side-reward">Détails</span>
-                </span>
-              </button>
-            </div>
-
-            <!-- Rangée d'actions -->
-            <div class="hub-actions">
-              <button class="act-card" id="btn-private" data-modal="private" type="button">
-                <span class="act-ico" data-icon="users"></span>
-                <span class="act-text">
-                  <b>Partie privée</b>
-                  <i>avec tes amis</i>
-                </span>
-              </button>
-
-              <button class="act-card" data-modal="skins" type="button">
-                <span class="act-ico" data-icon="palette"></span>
-                <span class="act-text">
-                  <b>Collection</b>
-                  <i>curseurs &amp; traînées</i>
-                </span>
-                <i class="pill-badge" id="badge-skins" hidden aria-hidden="true"></i>
-              </button>
-
-              <button class="act-card" data-modal="daily" type="button">
-                <span class="act-ico" data-icon="spark"></span>
-                <span class="act-text">
-                  <b>Défis</b>
-                  <i>3 objectifs du jour</i>
-                </span>
-              </button>
-            </div>
+        <!-- ---------------- Capsule profil ---------------- -->
+        <header class="topbar">
+          <div class="capsule">
+            <span class="caps-skin" id="caps-skin" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path class="caps-cursor" d="M4.6 2.4 20 12.1l-7.5 1.4L9.6 21z" fill="#e8590c" stroke="#1b1712" stroke-width="2.1" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <span class="caps-level">
+              <b id="hub-level-value">NIV. 1</b>
+              <span class="caps-bar"><i id="hub-xp-fill"></i></span>
+              <em id="hub-xp-text">0 / 180</em>
+            </span>
+            <span class="caps-coins" title="Pièces">
+              <span class="coin-ico" data-icon="coin"></span>
+              <b id="hub-coins-value">0</b>
+            </span>
+            <span class="caps-streak" id="caps-streak" title="Série de jours">
+              <span class="caps-flame" data-icon="flame"></span>
+              <b id="hub-streak-value">0J</b>
+            </span>
           </div>
 
-          <!-- ---------------- Pied ---------------- -->
-          <footer class="hub-foot">
-            <span class="foot-meta" id="home-meta" hidden></span>
-            <span class="foot-note">Une partie dure ~3 minutes &middot; sois prêt</span>
-            <span class="foot-ver">v0.3</span>
-          </footer>
-        </div>
+          <button class="sq-btn" id="btn-sound" type="button" aria-label="Couper le son" aria-pressed="false">
+            <span data-icon="sound"></span>
+          </button>
+          <button class="sq-btn" id="btn-theme" type="button" aria-label="Thème sombre" aria-pressed="false">
+            <span data-icon="moon"></span>
+          </button>
+        </header>
+
+        <!-- ---------------- Colonne centrale ---------------- -->
+        <main class="home-center">
+          <span class="status-pill">
+            <i class="dot-live" aria-hidden="true"></i>
+            11 CURSEURS
+            <span class="status-sep" aria-hidden="true">·</span>
+            TOP <b id="home-top-time">00:00</b>
+          </span>
+
+          <h1 class="wordmark"><b>BOOM</b>CURSOR</h1>
+          <p class="tagline">ESQUIVE LES TNT · RESTE DANS LE CERCLE</p>
+
+          <div class="action-block">
+            <label class="name-field">
+              <span class="name-skin" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path class="name-cursor" d="M4.6 2.4 20 12.1l-7.5 1.4L9.6 21z" fill="#e8590c" stroke="#1b1712" stroke-width="2.1" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <span class="sr-only">Ton pseudo</span>
+              <input
+                id="pseudo"
+                type="text"
+                placeholder="Ton pseudo…"
+                maxlength="12"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-label="Ton pseudo"
+              />
+              <span class="name-max">12 MAX</span>
+            </label>
+
+            <div class="mode-seg" role="tablist" aria-label="Mode de jeu">
+              <button class="mode-opt is-active" data-mode="solo" type="button" role="tab" aria-selected="true">
+                L'ARÈNE · 10 BOTS
+              </button>
+              <button class="mode-opt" data-mode="survie" type="button" role="tab" aria-selected="false">
+                SURVIE PURE
+              </button>
+            </div>
+
+            <button class="btn-main" id="btn-play-main" type="button">
+              <span class="btn-ico" data-icon="play"></span>
+              <span class="btn-main-label">JOUER</span>
+              <span class="key-cap">ENTRÉE</span>
+            </button>
+
+            <button class="btn-ghost" data-modal="private" type="button">
+              <span class="btn-ico" data-icon="users"></span>
+              <span>Partie privée avec tes amis</span>
+            </button>
+          </div>
+        </main>
+
+        <!-- ---------------- Périphérie ---------------- -->
+        <p class="keys-pill">
+          <span>SOURIS BOUGER</span><i aria-hidden="true">·</i>
+          <span>CLIC ONDE DE CHOC</span><i aria-hidden="true">·</i>
+          <span>ÉCHAP PAUSE</span>
+        </p>
+
+        <button class="daily-toast" id="daily-toast" data-modal="daily" type="button">
+          <span class="toast-ico" aria-hidden="true" data-icon="bolt"></span>
+          <span class="toast-body">
+            <b class="toast-head">DÉFI DU JOUR <em id="toast-xp">+0 XP</em></b>
+            <span class="toast-title" id="toast-title">Chargement…</span>
+            <span class="toast-bar"><i id="toast-fill"></i></span>
+          </span>
+          <span class="toast-count" id="toast-count">0/1</span>
+        </button>
       </section>
 
       <!-- ============================ JEU ============================ -->
@@ -412,15 +378,17 @@
         <div class="modal-backdrop" data-close-modal></div>
 
         <!-- Aide -->
-        <div class="modal" data-modal-id="help" hidden>
-          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
-            <span data-icon="close"></span>
-          </button>
-          <span class="eyebrow">Comment ça marche</span>
-          <h2 class="modal-title">Survis, c'est tout.</h2>
-          <p class="modal-sub">
-            Une vie, zéro barre de vie. Tu es un curseur dans une arène circulaire qui se referme.
-          </p>
+        <div class="modal drawer" data-modal-id="help" hidden>
+          <div class="drawer-head">
+            <div class="drawer-head-text">
+              <span class="eyebrow">Comment ça marche</span>
+              <h2 class="drawer-title">Survis, c’est tout.</h2>
+            <p class="drawer-sub">Une vie, zéro barre de vie. Tu es un curseur dans une arène circulaire qui se referme.</p>
+            </div>
+            <button class="drawer-close" data-close-modal type="button" aria-label="Fermer">
+              <span data-icon="close"></span>
+            </button>
+          </div>
 
           <ul class="rule-list">
             <li>
@@ -470,19 +438,19 @@
         </div>
 
         <!-- Skins -->
-        <div class="modal modal-shop" data-modal-id="skins" hidden>
-          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
-            <span data-icon="close"></span>
-          </button>
-          <div class="shop-head">
-            <div>
+        <div class="modal drawer modal-shop" data-modal-id="skins" hidden>
+          <div class="drawer-head">
+            <div class="drawer-head-text">
               <span class="eyebrow">Collection</span>
-              <h2 class="modal-title">Ton curseur</h2>
+              <h2 class="drawer-title">Ton curseur</h2>
             </div>
             <span class="coin-chip" title="Pièces gagnées en jouant">
               <span class="coin-ico" data-icon="coin"></span>
               <b id="shop-coins">0</b>
             </span>
+            <button class="drawer-close" data-close-modal type="button" aria-label="Fermer">
+              <span data-icon="close"></span>
+            </button>
           </div>
 
           <div class="skin-preview">
@@ -502,18 +470,31 @@
         </div>
 
         <!-- Défis du jour + stats perso -->
-        <div class="modal" data-modal-id="daily" hidden>
-          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
-            <span data-icon="close"></span>
-          </button>
-          <span class="eyebrow">Aujourd'hui</span>
-          <h2 class="modal-title">Défis du jour</h2>
-          <p class="modal-sub" id="daily-sub">Trois objectifs, renouvelés à minuit.</p>
+        <div class="modal drawer" data-modal-id="daily" hidden>
+          <div class="drawer-head">
+            <div class="drawer-head-text">
+              <span class="eyebrow">Aujourd’hui</span>
+              <h2 class="drawer-title">Défis du jour</h2>
+            </div>
+            <button class="drawer-close" data-close-modal type="button" aria-label="Fermer">
+              <span data-icon="close"></span>
+            </button>
+          </div>
+
+          <p class="drawer-sub" id="daily-sub">Trois objectifs, renouvelés à minuit.</p>
+
+          <div class="streak-card" id="streak-card">
+            <span class="streak-kicker" id="streak-kicker">SÉRIE ACTIVE · 1 JOUR</span>
+            <span class="streak-main">Bonus fidélité <b id="streak-bonus">+15 $</b> / jour</span>
+            <span class="streak-days" id="streak-days" aria-hidden="true"></span>
+          </div>
 
           <div class="daily-list" id="daily-list"></div>
 
-          <div class="field-label">Ta carrière</div>
-          <div class="daily-stats" id="daily-stats"></div>
+          <div class="drawer-section">
+            <span class="drawer-label">Prochaine récompense</span>
+            <div class="next-reward" id="next-reward"></div>
+          </div>
 
           <p class="modal-note">
             Série de <b id="daily-streak">1</b> jour(s) · reviens demain pour la prolonger
@@ -521,13 +502,17 @@
         </div>
 
         <!-- Paramètres -->
-        <div class="modal" data-modal-id="settings" hidden>
-          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
-            <span data-icon="close"></span>
-          </button>
-          <span class="eyebrow">Réglages</span>
-          <h2 class="modal-title">Paramètres</h2>
-          <p class="modal-sub">Ajuste le contrôle et le son.</p>
+        <div class="modal drawer" data-modal-id="settings" hidden>
+          <div class="drawer-head">
+            <div class="drawer-head-text">
+              <span class="eyebrow">Réglages</span>
+              <h2 class="drawer-title">Paramètres</h2>
+            <p class="drawer-sub">Ajuste le contrôle et le son.</p>
+            </div>
+            <button class="drawer-close" data-close-modal type="button" aria-label="Fermer">
+              <span data-icon="close"></span>
+            </button>
+          </div>
 
           <div class="slider-row">
             <div class="slider-head">
@@ -623,26 +608,40 @@
           </div>
         </div>
 
-        <!-- Détail arène -->
-        <div class="modal modal-sm" data-modal-id="arena" hidden>
-          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
-            <span data-icon="close"></span>
-          </button>
-          <span class="eyebrow">Champ de bataille</span>
-          <h2 class="modal-title">L'Arène</h2>
-          <p class="modal-sub">11 curseurs. Une seule zone. Aucune seconde chance.</p>
-          <ul class="bullet-list">
-            <li><b>SOLO</b> — toi + 10 bots qui esquivent, anticipent et paniquent un peu.</li>
-            <li><b>Zone</b> — 600 → 86 px, de plus en plus vite.</li>
-            <li><b>TNT</b> — 3,2 s de mèche au début… 2,0 s à la fin.</li>
-            <li><b>Vent</b> — 150 → 430 px/s de dérive à compenser.</li>
-          </ul>
-          <div class="modal-actions">
-            <button class="btn-primary btn-compact" data-close-modal type="button">
-              <span class="btn-label">Compris</span>
+        <!-- Stats de carrière -->
+        <div class="modal drawer" data-modal-id="stats" hidden>
+          <div class="drawer-head">
+            <div class="drawer-head-text">
+              <span class="eyebrow">Carrière</span>
+              <h2 class="drawer-title">Tes stats</h2>
+            <p class="drawer-sub">Depuis toujours, sur cet appareil.</p>
+            </div>
+            <button class="drawer-close" data-close-modal type="button" aria-label="Fermer">
+              <span data-icon="close"></span>
             </button>
           </div>
+
+          <div class="best-card">
+            <span class="best-label">Ton meilleur</span>
+            <b class="best-value" id="stats-best-time">—</b>
+            <span class="best-sub" id="stats-best-sub">de survie</span>
+          </div>
+
+          <div class="daily-stats" id="daily-stats"></div>
+
+          <div class="drawer-section">
+            <span class="drawer-label">Paramètres de l’arène</span>
+            <ul class="arena-facts">
+              <li><span>Zone</span><b>600 → 86 px</b></li>
+              <li><span>Mèche TNT</span><b>3,2 → 2,0 s</b></li>
+              <li><span>Vent</span><b>150 → 430 px/s</b></li>
+              <li><span>Curseurs</span><b>11 · une vie</b></li>
+            </ul>
+          </div>
+
+          <p class="modal-note">Tout est stocké sur cet appareil, aucune donnée envoyée.</p>
         </div>
+
       </div>
     </div>
 

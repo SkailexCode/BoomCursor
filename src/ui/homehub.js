@@ -1,37 +1,47 @@
 /**
  * BoomCursor — ui/homehub.js
  * -------------------------------------------------------------
- * Remplit les valeurs dynamiques de l'accueil « hub » :
- *   - barre d'identité (niveau + barre d'XP, pièces)
- *   - carte « Défi du jour » (objectif en cours, progression, gain)
- *   - carte « Ton meilleur » (temps record, victoires, série)
- *   - ligne de pied (parties jouées, victoires, série)
+ * Remplit tout ce qui vit sur l'accueil et dans les tiroirs :
+ *   - capsule profil (niveau, XP, pièces, série, aperçu du skin)
+ *   - pastille « TOP » de l'arène
+ *   - toast du défi du jour (bas droite)
+ *   - tiroir Défis : carte de série + prochaine récompense
+ *   - tiroir Stats : meilleur temps
  *
  * Purement présentationnel : tout vient du Profile.
  */
 
+import { CONFIG } from '../config.js';
 import { formatTime } from '../utils/math.js';
+
+const DAY_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 export class HomeHub {
   constructor(profile) {
     this.profile = profile;
     this.el = {
-      levelValue: document.getElementById('hub-level-value'),
+      level: document.getElementById('hub-level-value'),
       xpFill: document.getElementById('hub-xp-fill'),
-      coinsValue: document.getElementById('hub-coins-value'),
+      xpText: document.getElementById('hub-xp-text'),
+      coins: document.getElementById('hub-coins-value'),
+      streakWrap: document.getElementById('caps-streak'),
+      streak: document.getElementById('hub-streak-value'),
+      cursors: Array.from(document.querySelectorAll('.caps-cursor, .name-cursor')),
+      topTime: document.getElementById('home-top-time'),
 
-      dailyLabel: document.getElementById('hub-daily-label'),
-      dailyFill: document.getElementById('hub-daily-fill'),
-      dailyProgress: document.getElementById('hub-daily-progress'),
-      dailyReward: document.getElementById('hub-daily-reward'),
-      dailyCard: document.getElementById('card-daily'),
-      dailyList: document.getElementById('hub-daily-list'),
+      toast: document.getElementById('daily-toast'),
+      toastXp: document.getElementById('toast-xp'),
+      toastTitle: document.getElementById('toast-title'),
+      toastFill: document.getElementById('toast-fill'),
+      toastCount: document.getElementById('toast-count'),
 
-      bestTime: document.getElementById('hub-best-time'),
-      recordExtra: document.getElementById('hub-record-extra'),
-      recordMini: document.getElementById('hub-record-mini'),
+      streakKicker: document.getElementById('streak-kicker'),
+      streakBonus: document.getElementById('streak-bonus'),
+      streakDays: document.getElementById('streak-days'),
+      nextReward: document.getElementById('next-reward'),
 
-      meta: document.getElementById('home-meta'),
+      bestTime: document.getElementById('stats-best-time'),
+      bestSub: document.getElementById('stats-best-sub'),
     };
     this._last = {};
   }
@@ -40,12 +50,14 @@ export class HomeHub {
     const p = this.profile;
     if (!p) return;
     p.rollDay();
+
     const el = this.el;
     const stats = p.stats;
     const xp = p.xpProgress;
 
-    /* ---- identité ---- */
-    this.#set(el.levelValue, 'level', `Niv. ${xp.level}`);
+    /* ---------------- capsule ---------------- */
+    this.#text(el.level, 'level', `NIV. ${xp.level}`);
+    this.#text(el.xpText, 'xpText', `${xp.into} / ${xp.need}`);
     if (el.xpFill) {
       const ratio = xp.ratio.toFixed(3);
       if (this._last.xp !== ratio) {
@@ -53,86 +65,146 @@ export class HomeHub {
         this._last.xp = ratio;
       }
     }
-    this.#set(el.coinsValue, 'coins', String(stats.coins));
+    this.#text(el.coins, 'coins', String(stats.coins));
 
-    /* ---- défi du jour ---- */
+    if (el.streakWrap && el.streak) {
+      const on = stats.streak > 1;
+      el.streakWrap.hidden = !on;
+      this.#text(el.streak, 'streak', `${stats.streak}J`);
+    }
+
+    // aperçu du curseur équipé
+    const skin = CONFIG.skins.find((s) => s.id === p.skin) || CONFIG.skins[0];
+    if (this._last.skin !== skin.color) {
+      el.cursors.forEach((node) => node.setAttribute('fill', skin.color));
+      this._last.skin = skin.color;
+    }
+
+    this.#text(el.topTime, 'topTime', stats.bestTime > 0 ? formatTime(stats.bestTime) : '—');
+
+    /* ---------------- toast du défi du jour ---------------- */
     const list = p.challengesToday();
-    const current = list.find((c) => !c.done) || list[0] || null;
-    if (current) {
-      this.#set(el.dailyLabel, 'dailyLabel', current.label);
-      const pct = current.target > 0 ? Math.min(1, current.progress / current.target) : 0;
-      if (el.dailyFill) el.dailyFill.style.transform = `scaleX(${pct.toFixed(3)})`;
-      const done = current.done;
-      this.#set(
-        el.dailyProgress,
-        'dailyProgress',
-        done ? 'validé' : current.stat === 'survived'
-          ? `${Math.floor(current.progress)} / ${current.target} s`
-          : `${Math.min(current.progress, current.target)} / ${current.target}`,
+    // priorité à une récompense déjà gagnée mais pas encore récupérée
+    const claimable = list.find((c) => c.done && !c.claimed) || null;
+    const current = claimable || list.find((c) => !c.done) || list[list.length - 1] || null;
+    if (current && el.toast) {
+      const pct = claimable
+        ? 1
+        : current.target > 0
+          ? Math.min(1, current.progress / current.target)
+          : 0;
+      this.#text(
+        el.toastTitle,
+        'toastTitle',
+        claimable ? `${current.label} · à récupérer` : current.label,
       );
-      this.#set(el.dailyReward, 'dailyReward', done ? `${list.filter((c) => c.done).length}/3 aujourd'hui` : `+${current.xp} xp`);
-      el.dailyCard?.classList.toggle('is-done', done);
-    }
-    this.#renderDailyList(list);
-
-    /* ---- meilleur ---- */
-    this.#set(el.bestTime, 'bestTime', stats.bestTime > 0 ? formatTime(stats.bestTime) : '—');
-    if (el.recordExtra) {
-      const bits = [];
-      if (stats.games === 0) bits.push('Joue ta première partie');
-      else {
-        bits.push(`${stats.games} partie${stats.games > 1 ? 's' : ''}`);
-        if (stats.wins > 0) bits.push(`${stats.wins} victoire${stats.wins > 1 ? 's' : ''}`);
-        if (stats.streak > 1) bits.push(`série ${stats.streak} j`);
-      }
-      this.#set(el.recordExtra, 'recordExtra', bits.join(' · '));
+      this.#text(el.toastXp, 'toastXp', `+${current.xp} XP`);
+      this.#text(
+        el.toastCount,
+        'toastCount',
+        current.stat === 'survived'
+          ? `${Math.floor(current.progress)}/${current.target}`
+          : `${Math.min(current.progress, current.target)}/${current.target}`,
+      );
+      if (el.toastFill) el.toastFill.style.transform = `scaleX(${pct.toFixed(3)})`;
+      el.toast.classList.toggle('is-done', current.done);
+      el.toast.classList.toggle('is-claimable', !!claimable);
     }
 
-    /* ---- mini-stats du record ---- */
-    if (el.recordMini) {
-      const key = `${stats.wins}/${stats.kills}/${stats.nearMisses}/${stats.bestRank}/${stats.bestScore}/${stats.games}`;
-      if (this._last.recordMini !== key) {
-        const rank = stats.bestRank > 0 ? `#${stats.bestRank}` : '—';
-        el.recordMini.innerHTML = [
-          `<span><b>${stats.wins}</b><i>victoires</i></span>`,
-          `<span><b>${stats.kills}</b><i>KO</i></span>`,
-          `<span><b>${stats.nearMisses}</b><i>frôlés</i></span>`,
-          `<span><b>${rank}</b><i>rang</i></span>`,
-          `<span><b>${Math.round(stats.bestScore)}</b><i>score</i></span>`,
-          `<span><b>${stats.games}</b><i>parties</i></span>`,
-        ].join('');
-        this._last.recordMini = key;
+    /* ---------------- tiroir Défis : série + récompense ---------------- */
+    this.#renderStreak(stats.streak);
+    this.#renderNextReward();
+
+    /* ---------------- tiroir Stats ---------------- */
+    this.#text(el.bestTime, 'bestTime', stats.bestTime > 0 ? formatTime(stats.bestTime) : '—');
+    this.#text(
+      el.bestSub,
+      'bestSub',
+      stats.games === 0 ? 'joue ta première partie' : `rang #${stats.bestRank || '—'} · score ${Math.round(stats.bestScore)}`,
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
+
+  #renderStreak(streak) {
+    const el = this.el;
+    if (el.streakKicker) {
+      const n = Math.max(1, streak);
+      el.streakKicker.textContent = `SÉRIE ACTIVE · ${n} JOUR${n > 1 ? 'S' : ''}`;
+    }
+    if (el.streakBonus) {
+      // même formule que le cadeau de fidélité réel (Profile.#checkStreak)
+      const txt = `+${10 + Math.min(40, Math.max(0, streak) * 5)} $`;
+      if (this._last.bonus !== txt) {
+        el.streakBonus.textContent = txt;
+        this._last.bonus = txt;
       }
     }
-
-    /* ---- pied ---- */
-    if (el.meta) {
-      if (stats.games === 0) {
-        el.meta.hidden = true;
-      } else {
-        el.meta.innerHTML = `<b>${stats.games}</b> parties <span class="dot">·</span> <b>${stats.kills}</b> KO <span class="dot">·</span> <b>${stats.nearMisses}</b> frôlements`;
-        el.meta.hidden = false;
+    if (el.streakDays && this._last.days !== streak) {
+      el.streakDays.innerHTML = '';
+      const today = new Date();
+      for (let i = DAY_LETTERS.length - 1; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(d.getDate() - i);
+        const cell = document.createElement('i');
+        cell.textContent = DAY_LETTERS[(d.getDay() + 6) % 7];
+        const reached = i < streak;
+        cell.classList.toggle('is-on', reached);
+        cell.classList.toggle('is-today', i === 0 && reached);
+        el.streakDays.appendChild(cell);
       }
+      this._last.days = streak;
     }
   }
 
-  /** Les trois objectifs du jour, en version compacte dans la carte. */
-  #renderDailyList(list) {
-    const node = this.el.dailyList;
-    if (!node || !list.length) return;
-    const key = list.map((c) => `${c.id}:${Math.round(c.progress)}:${c.done}`).join('|');
-    if (this._last.dailyList === key) return;
-    node.innerHTML = list
-      .map((c) => {
-        const value = c.done ? 'ok' : Math.min(c.progress, c.target).toFixed(c.stat === 'survived' ? 0 : 0);
-        return `<span class="side-row${c.done ? ' is-done' : ''}"><i>✓</i><b>${c.label}</b><em>${value}/${c.target}</em></span>`;
-      })
-      .join('');
-    this._last.dailyList = key;
+  #renderNextReward() {
+    const host = this.el.nextReward;
+    const p = this.profile;
+    if (!host || !p) return;
+
+    // le premier déblocage « exploit » qui n'est pas encore atteint
+    const pools = [
+      ['skin', CONFIG.skins],
+      ['trail', CONFIG.trails],
+      ['form', CONFIG.forms],
+      ['blast', CONFIG.blasts],
+    ];
+    let best = null;
+    for (const [type, list] of pools) {
+      for (const item of list) {
+        const state = p.itemState(type, item);
+        if (state.owned || state.unlock?.kind !== 'stat') continue;
+        const { value, target } = state.progress || { value: 0, target: 1 };
+        const left = target - value;
+        if (!best || left < best.left) best = { type, item, value, target, left };
+      }
+    }
+
+    if (!best) {
+      host.innerHTML = '<span class="nr-note">Tout est débloqué. Bravo.</span>';
+      return;
+    }
+
+    const key = `${best.item.id}:${best.value}`;
+    if (this._last.reward === key) return;
+    this._last.reward = key;
+
+    const pct = Math.max(0, Math.min(1, best.value / best.target));
+    const color = best.type === 'skin' ? best.item.color : '#e8590c';
+    host.innerHTML = `
+      <span class="nr-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4.6 2.4 20 12.1l-7.5 1.4L9.6 21z" fill="${color}" stroke="#1b1712" stroke-width="2.1" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="nr-body">
+        <span class="nr-name">${best.item.name}</span>
+        <span class="nr-sub">${best.item.unlock.label}</span>
+        <span class="nr-bar"><i style="transform:scaleX(${pct.toFixed(3)})"></i></span>
+        <span class="nr-note">${best.left > 0 ? `encore ${best.left} avant le déblocage` : 'débloqué !'}</span>
+      </span>`;
   }
 
   /** Écrit seulement si la valeur change (évite les reflows inutiles). */
-  #set(node, key, value) {
+  #text(node, key, value) {
     if (!node || this._last[key] === value) return;
     node.textContent = value;
     this._last[key] = value;

@@ -60,24 +60,27 @@ export class EndScreen {
    */
   show(result, summary = null) {
     this.lastResult = result;
-    const win = result.kind === 'win';
-    const top3 = !win && result.rank <= 3;
+    const survie = result.mode === 'survie';
+    const win = result.kind === 'win' && !survie;
+    const top3 = !win && !survie && (result.rank || 99) <= 3;
     const el = this.el;
 
     /* --- en-tête --- */
-    el.badge.textContent = win ? 'TOP 1' : top3 ? 'TOP 3' : 'ÉLIMINÉ';
+    el.badge.textContent = survie ? 'SURVIE' : win ? 'TOP 1' : top3 ? 'TOP 3' : 'ÉLIMINÉ';
     el.badge.classList.toggle('is-top1', win);
     el.badge.classList.toggle('is-top3', top3);
     el.badge.classList.toggle('is-win', win);
 
-    el.title.textContent = win ? 'Victoire !' : top3 ? 'Sur le podium' : 'Éliminé !';
+    el.title.textContent = survie ? 'Survie terminée' : win ? 'Victoire !' : top3 ? 'Sur le podium' : 'Éliminé !';
     el.title.classList.toggle('is-win', win || top3);
 
     const causeTxt =
       result.cause === 'tnt' ? 'la TNT' : result.cause === 'zone' ? 'la zone' : win ? '' : 'le chaos';
-    el.sub.textContent = win
-      ? `Dernier curseur en vie · ${result.total} joueurs`
-      : `Éliminé par ${causeTxt} · #${result.rank}/${result.total}`;
+    el.sub.textContent = survie
+      ? `Seul contre l'arène · ${Math.round(result.survived)} s`
+      : win
+        ? `Dernier curseur en vie · ${result.total} joueurs`
+        : `Éliminé par ${causeTxt} · #${result.rank}/${result.total}`;
 
     const isRecord = !!(summary?.newBestTime || summary?.newBestScore);
     el.newTag.hidden = !isRecord;
@@ -100,7 +103,8 @@ export class EndScreen {
     el.rewards.innerHTML = '';
     if (summary) {
       for (const c of summary.challengesDone || []) {
-        this.#addReward(`Défi : ${c.label}`, `${c.xp} xp · ${c.coins}`, 'check');
+        // la récompense se récupère dans le tiroir Défis
+        this.#addReward(`Défi : ${c.label}`, `${c.xp} xp à récupérer`, 'check');
       }
       for (const u of summary.unlocks || []) {
         this.#addReward(`Débloqué : ${u.item.name}`, u.type, 'spark', true);
@@ -152,7 +156,9 @@ export class EndScreen {
     const hasUnlock = !!(summary && (summary.unlocks?.length || summary.leveled));
     if (el.skins) el.skins.hidden = !hasUnlock;
     if (el.note) {
-      el.note.innerHTML = `Espace pour rejouer · <b>#${result.rank}/${result.total}</b> · ${result.score} pts`;
+      el.note.innerHTML = result.rank
+        ? `Espace pour rejouer · <b>#${result.rank}/${result.total}</b> · ${result.score} pts`
+        : `Espace pour rejouer · ${result.score} pts`;
     }
 
     this.overlay.hidden = false;

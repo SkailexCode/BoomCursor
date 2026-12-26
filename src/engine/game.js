@@ -108,8 +108,10 @@ export class Game {
     this.players.push(human);
 
     // --- bots ---
-    const botCount = this.mode === 'private' ? CONFIG.bots.count - 2 : CONFIG.bots.count;
-    const bots = createBots(this.rng, Math.max(1, botCount));
+    // 'survie' = arène vide : on apprend les réflexes sans se faire pousser.
+    const botCount =
+      this.mode === 'survie' ? 0 : this.mode === 'private' ? CONFIG.bots.count - 2 : CONFIG.bots.count;
+    const bots = botCount > 0 ? createBots(this.rng, Math.max(1, botCount)) : [];
     for (const b of bots) {
       if (b.name.toLowerCase() === human.name.toLowerCase()) b.name = `${b.name}²`;
       // Les bots ont aussi une onde de choc (plus faible) : ils peuvent
@@ -574,10 +576,12 @@ export class Game {
     const human = this.human;
     const survived = human.alive ? this.time : human.deathTime;
     const ranking = this.buildRanking();
-    const rank = human.alive ? 1 : human.rank || ranking.find((r) => r.isHuman)?.rank || 11;
+    const survie = this.mode === 'survie';
+    const rank = survie ? null : human.alive ? 1 : human.rank || ranking.find((r) => r.isHuman)?.rank || 11;
 
     this.result = {
       kind, // 'win' | 'dead' | 'over'
+      mode: this.mode,
       survived,
       cause: human.deathCause,
       rank,

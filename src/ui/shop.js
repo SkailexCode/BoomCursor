@@ -263,7 +263,9 @@ export class Shop {
       const h = canvas.height / dpr;
       const t = now / 1000;
 
-      const px = w / 2 + Math.sin(t * 1.15) * w * 0.28 + Math.sin(t * 0.47) * w * 0.06;
+      // amplitude bornée : dans un tiroir large, le curseur ne doit pas se perdre
+      const swing = Math.min(w * 0.28, h * 1.15);
+      const px = w / 2 + Math.sin(t * 1.15) * swing + Math.sin(t * 0.47) * swing * 0.22;
       const py = h * 0.56 + Math.sin(t * 1.7 + 1.2) * h * 0.24;
 
       trail.push({ x: px, y: py, age: 0 });
@@ -280,7 +282,7 @@ export class Shop {
       ctx.lineWidth = 1.6;
       ctx.setLineDash([4, 5]);
       ctx.beginPath();
-      ctx.ellipse(w / 2, h / 2, w * 0.42, h * 0.42, 0, 0, TAU);
+      ctx.ellipse(w / 2, h / 2, Math.min(w * 0.42, h * 0.9), h * 0.42, 0, 0, TAU);
       ctx.stroke();
       ctx.restore();
 
@@ -310,8 +312,9 @@ export class Shop {
       }
       ctx.globalAlpha = 1;
 
-      // curseur
-      drawCursorShape(ctx, px - 5, py - 9, 30, CONFIG.cursor.tilt, this.ghost.color, {
+      // curseur : taille proportionnelle à l'aperçu
+      const csize = Math.max(24, Math.min(46, h * 0.44));
+      drawCursorShape(ctx, px - csize * 0.17, py - csize * 0.3, csize, CONFIG.cursor.tilt, this.ghost.color, {
         outline: 2.4,
         form: this.profile.form,
       });

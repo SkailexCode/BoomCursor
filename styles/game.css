@@ -1027,6 +1027,14 @@
   white-space: nowrap;
 }
 
+/* une icône sans dimension explicite explosait la carte de fin */
+.end-actions .btn-compact .btn-ico,
+.end-actions .btn-compact .btn-ico svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
 /* le classement reste consultable mais ne pousse plus les boutons */
 .rank-list {
   margin-top: 12px;
