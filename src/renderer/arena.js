@@ -1,17 +1,21 @@
 /**
  * BoomCursor — renderer/arena.js
  * -------------------------------------------------------------
- * L'arène (Style 01) : intérieur `#fff5f5`, double bordure rouge,
- * et pendant la fermeture, anneau hachuré `-40°` entre le rayon
- * actuel et le prochain rayon sûr, cercle pointillé bordeaux,
- * doubles chevrons vers le centre et décompte en haut.
+ * L'arène semi-réaliste (référence : public/assets/cercle-realiste.svg) :
+ * sol en dégradé radial clair, halo de tempête hors-zone, bande
+ * dégradée + hachures `-40°` entre le rayon actuel et le prochain
+ * rayon sûr, cercle pointillé bordeaux `#991b1b`, doubles chevrons
+ * vers le centre (celui du haut, 270°, toujours masqué pour laisser
+ * le badge décompte libre) et décompte en badge verre fumé.
  * Fin de partie mobile : tout le cercle suit le centre courant
  * (zone.x / zone.y) ; la prochaine zone sûre est dessinée en
- * pointillés bordeaux à sa destination, une flèche discrète la
- * relie au centre pendant le déplacement, avec l'étiquette
+ * pointillés à sa destination, une flèche discrète la relie au
+ * centre pendant le déplacement, avec l'étiquette
  * « LA ZONE SE DÉPLACE ». La fermeture finale referme le cercle
  * jusqu'au rayon final sur le centre courant.
- * Tout est dessiné en coordonnées monde.
+ * Tout est dessiné en coordonnées monde ; les dégradés sont créés
+ * par frame (2-3 par rendu, négligeable), les hachures restent un
+ * simple motif de traits clippé.
  */
 
 import { CONFIG } from '../config.js';
@@ -31,6 +35,7 @@ export function drawArena(ctx, { zone, time, scale }) {
   const cy = zone.y || 0;
   const safe = Math.max(1, zone.radius);
   const px = (v) => v / scale; // épaisseur écran constante
+  const hc = isHighContrast();
   const state = zone.state || 'classic';
   const mobile = state === 'mobile-warn' || state === 'mobile-move';
   const moving = state === 'mobile-move';
@@ -46,21 +51,18 @@ export function drawArena(ctx, { zone, time, scale }) {
       ? Math.ceil(zone.nextShrinkIn)
       : 0;
 
-  ctx.save();
-  ctx.translate(cx, cy); // tout le dessin est relatif au centre courant
+  // Couleurs semi-réalistes (référence cercle-realiste.svg) + équivalents HC.
+  const dashC = COLORS.bordeaux; // #991b1b (HC : bleu nuit)
+  const bandRGB = hc ? '30,58,138' : '220,38,38';
+  const edgeRGB = hc ? '30,58,138' : '153,27,27';
+  const mainC = hc ? COLORS.redBright : '#ef4444';
+  const softC = hc ? COLORS.redBright : '#dc2626';
 
-  /* ---------------- remplissage intérieur ---------------- */
-  ctx.fillStyle = COLORS.zoneFill;
-  ctx.beginPath();
-  ctx.arc(0, 0, safe, 0, TAU);
-  ctx.fill();
-
-  if (shrinking) {
-    /* ---------------- anneau hachuré (-40°) ---------------- */
+  // Hachures diagonales -40° clippées à la forme fournie.
+  const hatchClip = (clipFn) => {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(0, 0, safe, 0, TAU);
-    ctx.arc(0, 0, next, 0, TAU, true);
+    clipFn();
     ctx.clip();
     ctx.rotate((-40 * Math.PI) / 180);
     const hatchOuter = safe * 1.45;
@@ -73,17 +75,76 @@ export function drawArena(ctx, { zone, time, scale }) {
     }
     ctx.stroke();
     ctx.restore();
+  };
+
+  ctx.save();
+  ctx.translate(cx, cy); // tout le dessin est relatif au centre courant
+
+  /* ---------------- halo de tempête (hors-zone) ---------------- */
+  const halo = ctx.createRadialGradient(0, 0, safe * 0.82, 0, 0, safe * 1.18);
+  halo.addColorStop(0, `rgba(${bandRGB},0)`);
+  halo.addColorStop(0.88, `rgba(${bandRGB},0.3)`);
+  halo.addColorStop(1, `rgba(${bandRGB},0)`);
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, safe * 1.18, 0, TAU);
+  ctx.fill();
+
+  /* ---------------- sol de l'arène (dégradé radial) ---------------- */
+  const floor = ctx.createRadialGradient(0, -safe * 0.08, safe * 0.1, 0, 0, safe);
+  if (hc) {
+    floor.addColorStop(0, '#ffffff');
+    floor.addColorStop(1, '#dceaff');
+  } else {
+    floor.addColorStop(0, '#fffdf9');
+    floor.addColorStop(1, '#f6efe5');
+  }
+  ctx.fillStyle = floor;
+  ctx.beginPath();
+  ctx.arc(0, 0, safe, 0, TAU);
+  ctx.fill();
+
+  if (shrinking) {
+    /* ---------------- bande de tempête dégradée ---------------- */
+    const band = ctx.createRadialGradient(0, 0, next, 0, 0, safe);
+    band.addColorStop(0, `rgba(${bandRGB},0.06)`);
+    band.addColorStop(0.8, `rgba(${bandRGB},0.2)`);
+    band.addColorStop(1, `rgba(${edgeRGB},0.34)`);
+    ctx.fillStyle = band;
+    ctx.beginPath();
+    ctx.arc(0, 0, safe, 0, TAU);
+    ctx.arc(0, 0, next, 0, TAU, true);
+    ctx.fill();
+
+    /* ---------------- hachures (-40°) ---------------- */
+    hatchClip(() => {
+      ctx.arc(0, 0, safe, 0, TAU);
+      ctx.arc(0, 0, next, 0, TAU, true);
+    });
 
     /* ---------------- prochaine zone sûre pointillée ---------------- */
     ctx.save();
     ctx.setLineDash([px(10), px(8)]);
     ctx.lineDashOffset = -time * px(22); // fourmis en marche vers l'intérieur
-    ctx.lineWidth = px(1.8);
-    ctx.strokeStyle = COLORS.bordeaux;
+    ctx.lineWidth = px(2.2);
+    ctx.strokeStyle = dashC;
     ctx.beginPath();
     ctx.arc(0, 0, next, 0, TAU);
     ctx.stroke();
     ctx.restore();
+  }
+
+  if (state === 'final' && safe > 2) {
+    /* ---------------- fermeture finale : bande + hachures ---------------- */
+    const bandF = ctx.createRadialGradient(0, 0, 0, 0, 0, safe);
+    bandF.addColorStop(0, `rgba(${bandRGB},0.04)`);
+    bandF.addColorStop(0.75, `rgba(${bandRGB},0.16)`);
+    bandF.addColorStop(1, `rgba(${edgeRGB},0.34)`);
+    ctx.fillStyle = bandF;
+    ctx.beginPath();
+    ctx.arc(0, 0, safe, 0, TAU);
+    ctx.fill();
+    hatchClip(() => ctx.arc(0, 0, safe, 0, TAU));
   }
 
   if (hasTarget && tRad > 1) {
@@ -94,8 +155,8 @@ export function drawArena(ctx, { zone, time, scale }) {
     ctx.save();
     ctx.setLineDash([px(10), px(8)]);
     ctx.lineDashOffset = -time * px(22);
-    ctx.lineWidth = px(1.8);
-    ctx.strokeStyle = COLORS.bordeaux;
+    ctx.lineWidth = px(2.2);
+    ctx.strokeStyle = dashC;
     ctx.globalAlpha = moving ? 0.95 : 0.75 + 0.25 * Math.sin(time * 5);
     ctx.beginPath();
     ctx.arc(gx, gy, tRad, 0, TAU);
@@ -117,7 +178,7 @@ export function drawArena(ctx, { zone, time, scale }) {
         ctx.setLineDash([px(7), px(7)]);
         ctx.lineDashOffset = -time * px(26);
         ctx.lineWidth = px(1.6);
-        ctx.strokeStyle = COLORS.bordeaux;
+        ctx.strokeStyle = dashC;
         ctx.globalAlpha = 0.55;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -159,63 +220,68 @@ export function drawArena(ctx, { zone, time, scale }) {
     }
   }
 
-  /* ---------------- double bordure rouge ---------------- */
-  ctx.strokeStyle = COLORS.redBright;
-  // bordure qui pulse dans les 3 dernières secondes avant fermeture
-  ctx.lineWidth = px(4 + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.9 : 0) + (isHighContrast() ? 1.2 : 0));
+  /* ---------------- bordures : halo doux + trait + liseré clair ---------------- */
+  ctx.strokeStyle = softC;
+  ctx.globalAlpha = 0.28;
+  ctx.lineWidth = px(7); // halo flouté du SVG (plusieurs passes non requises ici)
+  ctx.beginPath();
+  ctx.arc(0, 0, safe, 0, TAU);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.strokeStyle = mainC;
+  // trait qui pulse dans les 3 dernières secondes avant fermeture
+  ctx.lineWidth = px((hc ? 4 : 3.2) + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.9 : 0));
   ctx.beginPath();
   ctx.arc(0, 0, safe, 0, TAU);
   ctx.stroke();
 
+  // liseré clair intérieur
   ctx.save();
-  ctx.globalAlpha = 0.6;
-  ctx.strokeStyle = COLORS.redBright;
-  ctx.lineWidth = px(1.4);
+  ctx.globalAlpha = 0.85;
+  ctx.strokeStyle = hc ? '#ffffff' : '#fecaca';
+  ctx.lineWidth = px(1);
   ctx.beginPath();
-  ctx.arc(0, 0, safe - px(10), 0, TAU);
+  ctx.arc(0, 0, Math.max(0.5, safe - px(2.6)), 0, TAU);
   ctx.stroke();
   ctx.restore();
 
   /* ---------------- doubles chevrons vers le centre ---------------- */
   if (shrinking) {
-    drawChevrons(ctx, 0, 0, (safe + next) / 2, px, time, countdown > 0);
+    drawChevrons(ctx, 0, 0, (safe + next) / 2, px, time);
   } else if (hasTarget && tRad > 10) {
     // Pendant le déplacement : chevrons autour de la zone cible.
-    drawChevrons(ctx, zone.targetX - cx, zone.targetY - cy, tRad + px(12), px, time, false);
+    drawChevrons(ctx, zone.targetX - cx, zone.targetY - cy, tRad + px(12), px, time);
   } else if (state === 'final' && safe > 16) {
     // Fermeture finale : les chevrons convergent vers le centre.
-    drawChevrons(ctx, 0, 0, safe * 0.62, px, time, false);
+    drawChevrons(ctx, 0, 0, safe * 0.62, px, time);
   }
 
-  /* ---------------- décompte en haut (12h) ---------------- */
+  /* ---------------- décompte en haut (12h) — badge verre fumé ---------------- */
   if (countdown > 0) {
     const refTop = shrinking && next ? next : safe;
     let pillY = -safe + px(27);
     pillY = Math.min(pillY, -refTop - px(14));
     pillY = Math.max(pillY, -px(20));
     ctx.save();
-    ctx.fillStyle = COLORS.chevron;
     const urgent = countdown <= 3;
     const pulse = urgent ? 1 + (0.5 - 0.5 * Math.cos(time * 9)) * 0.14 : 1;
-    const pw = px(46);
-    const ph2 = px(31);
+    const pw = px(30);
+    const ph2 = px(23);
     ctx.translate(0, pillY);
     ctx.rotate(-0.04);
     ctx.scale(pulse, pulse);
-    // pilule sous le chiffre
-    ctx.globalAlpha = 0.22;
-    ctx.fillStyle = '#1b1712';
-    roundRect(ctx, -pw / 2 + px(2), -ph2 / 2 + px(3), pw, ph2, px(9));
+    // verre fumé : fond encre translucide + liseré rosé (référence SVG)
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#1c1917';
+    roundRect(ctx, -pw / 2, -ph2 / 2, pw, ph2, px(7));
     ctx.fill();
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#f7f3ea';
-    roundRect(ctx, -pw / 2, -ph2 / 2, pw, ph2, px(9));
-    ctx.fill();
-    ctx.lineWidth = px(2.4);
-    ctx.strokeStyle = '#1b1712';
+    ctx.lineWidth = px(1.2);
+    ctx.strokeStyle = hc ? '#ffffff' : '#fca5a5';
     ctx.stroke();
-    ctx.fillStyle = urgent ? COLORS.redBright : COLORS.chevron;
-    ctx.font = `800 ${px(19)}px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${px(13)}px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(countdown), 0, px(1));
@@ -226,50 +292,44 @@ export function drawArena(ctx, { zone, time, scale }) {
 }
 
 /**
- * Doubles chevrons (extérieur saturé, intérieur 0.35) qui voyagent
- * vers le centre (ccx, ccy) depuis le rayon `mid`.
- * `skipTop` masque le chevron du haut (place au décompte).
+ * Doubles chevrons semi-réalistes (clair extérieur + couleur intérieure
+ * translucide) qui voyagent vers le centre (ccx, ccy) depuis le rayon
+ * `mid`. Le chevron du haut (270°) est TOUJOURS masqué : le badge
+ * décompte reste propre en permanence.
  */
-function drawChevrons(ctx, ccx, ccy, mid, px, time, skipTop) {
-  // Boucle d'avancement vers le centre : les chevrons « voyagent » en continu.
+function drawChevrons(ctx, ccx, ccy, mid, px, time) {
   const travel = (time * 0.55) % 1;
-  const drift = px(8) - travel * px(12);
+  const drift = px(6) - travel * px(12); // avance vers le centre en boucle
+  const armR = clamp(mid * 0.12, px(9), px(30));
+  const armT = armR * 0.75;
+  const hc = isHighContrast();
+  const light = hc ? '#ffffff' : '#fecaca';
+  const inner = hc ? '#f97316' : '#ef4444';
+
+  const chev = (R, ca, sa, tx, ty, color, alpha, w) => {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(ccx + ca * R + tx * armT, ccy + sa * R + ty * armT);
+    ctx.lineTo(ccx + ca * (R - armR), ccy + sa * (R - armR));
+    ctx.lineTo(ccx + ca * R - tx * armT, ccy + sa * R - ty * armT);
+    ctx.stroke();
+  };
+
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = COLORS.chevron;
   for (let i = 0; i < 8; i++) {
-    if (i === 6 && skipTop) continue; // haut masqué par le décompte
+    if (i === 6) continue; // 270° (haut) : masqué en permanence
     const a = (i / 8) * TAU;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-
-    // chevron extérieur (opacité pleine)
-    ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = px(3);
-    ctx.translate(ccx + ca * (mid + drift + px(9)), ccy + sa * (mid + drift + px(9)));
-    ctx.rotate(a + Math.PI / 2); // +y local pointe vers le centre
-    ctx.beginPath();
-    ctx.moveTo(-px(11), -px(6));
-    ctx.lineTo(0, px(10));
-    ctx.lineTo(px(11), -px(6));
-    ctx.stroke();
-    ctx.restore();
-
-    // chevron intérieur (opacité 0.35)
-    ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.lineWidth = px(2.4);
-    ctx.translate(ccx + ca * (mid + drift - px(1)), ccy + sa * (mid + drift - px(1)));
-    ctx.rotate(a + Math.PI / 2);
-    const s = px(8);
-    ctx.beginPath();
-    ctx.moveTo(-s, -s * 0.55);
-    ctx.lineTo(0, s * 0.8);
-    ctx.lineTo(s, -s * 0.55);
-    ctx.stroke();
-    ctx.restore();
+    const tx = -sa;
+    const ty = ca;
+    const outerR = mid + drift + armR * 0.9;
+    chev(outerR, ca, sa, tx, ty, light, 0.9, px(2.6));
+    chev(outerR - armR * 1.5, ca, sa, tx, ty, inner, 0.45, px(2.1));
   }
   ctx.restore();
 }
