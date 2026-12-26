@@ -11,7 +11,6 @@ import { formatTime } from '../utils/math.js';
 
 const STAT_ROWS = [
   { key: 'wins', label: 'Victoires' },
-  { key: 'bestTime', label: 'Meilleur temps', fmt: 'time' },
   { key: 'kills', label: 'KO au dash' },
   { key: 'nearMisses', label: 'Frôlements' },
   { key: 'games', label: 'Parties' },
@@ -19,9 +18,10 @@ const STAT_ROWS = [
 ];
 
 export class Challenges {
-  constructor({ profile, audio } = {}) {
+  constructor({ profile, audio, onClaim } = {}) {
     this.profile = profile;
     this.audio = audio;
+    this.onClaim = onClaim;
     this.modal = document.querySelector('[data-modal-id="daily"]');
     this.listEl = document.getElementById('daily-list');
     this.statsEl = document.getElementById('daily-stats');
@@ -54,12 +54,28 @@ export class Challenges {
       label.className = 'daily-label';
       label.textContent = c.label;
 
-      const reward = document.createElement('span');
-      reward.className = 'daily-reward';
-      reward.innerHTML = c.done
-        ? `${iconMarkup('check')} validé`
-        : `<span class="sc-ico">${iconMarkup('coin')}</span>${c.coins} · ${c.xp} xp`;
-      if (c.done) reward.style.color = '#2f9e44';
+      let reward;
+      if (c.done && !c.claimed) {
+        // récompense en attente : un vrai bouton de récupération
+        reward = document.createElement('button');
+        reward.type = 'button';
+        reward.className = 'daily-claim';
+        reward.textContent = `RÉCUPÉRER +${c.coins} $`;
+        reward.addEventListener('click', () => {
+          const res = this.profile.claimChallenge(c.id);
+          if (!res.ok) return;
+          this.audio?.coin?.() ?? this.audio?.click?.();
+          this.render();
+          this.onClaim?.(res);
+        });
+      } else {
+        reward = document.createElement('span');
+        reward.className = 'daily-reward';
+        reward.innerHTML = c.claimed
+          ? `${iconMarkup('check')} récupéré`
+          : `<span class="sc-ico">${iconMarkup('coin')}</span>${c.coins} · ${c.xp} xp`;
+        if (c.claimed) reward.style.color = '#2f9e44';
+      }
 
       top.append(label, reward);
 
@@ -103,8 +119,10 @@ export class Challenges {
 
     if (this.subEl) {
       const done = list.filter((c) => c.done).length;
-      this.subEl.textContent =
-        done === list.length
+      const pending = list.filter((c) => c.done && !c.claimed).length;
+      this.subEl.textContent = pending
+        ? `${pending} récompense${pending > 1 ? 's' : ''} à récupérer ci-dessous.`
+        : done === list.length
           ? 'Les trois défis sont validés. Reviens demain.'
           : `${done}/${list.length} validés · renouvelés à minuit.`;
     }

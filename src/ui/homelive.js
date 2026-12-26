@@ -1,18 +1,40 @@
 /**
  * BoomCursor — ui/homelive.js
  * -------------------------------------------------------------
- * L'arène « en direct » de l'accueil : dessinée dans le héros
- * (canvas pleine largeur). La zone se referme en boucle, des
- * curseurs dérivent, une TNT clignote puis explose, le vent passe.
+ * L'arène de l'accueil, en plein écran derrière l'interface :
+ * grille de points, grande zone circulaire rouge hachurée qui se
+ * referme, cercle sûr pointillé, curseurs colorés avec traînées,
+ * TNT à mèche et bourrasques de vent.
  *
- * ~30 fps, aucune allocation par frame, et le canvas est
- * automatiquement remis à l'échelle (DPR + redimensionnement).
- * La boucle s'arrête dès qu'on quitte l'accueil.
+ * ~30 fps, zéro allocation par frame, arrêt immédiat en partie.
  */
 
 import { TAU } from '../utils/math.js';
 
-const CURSOR_COLORS = ['#e8590c', '#1971c2', '#2f9e44', '#c2255c', '#7048e8', '#f08c00', '#0ca678', '#b02020'];
+const PAPER = '#f2ede3';
+const CARD = '#f7f3ea';
+const INK = '#1b1712';
+const ORANGE = '#e8590c';
+const RED = '#c92a2a';
+const DOT = '#d8cfbd';
+
+/** #rrggbb + alpha → rgba() : robuste sur tous les navigateurs. */
+function alpha(hex, a) {
+  const h = (hex || '').replace('#', '');
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(full.slice(0, 6), 16);
+  if (Number.isNaN(n)) return `rgba(27,23,18,${a})`;
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+const CURSORS = [
+  { name: 'SQUIDUU', color: '#f08c00', a: -0.9, r: 0.52, speed: 0.11, drift: 0.9 },
+  { name: 'Aymeric', color: '#1971c2', a: 0.35, r: 0.62, speed: -0.14, drift: 0.7 },
+  { name: 'Milo', color: '#2f9e44', a: 2.2, r: 0.46, speed: 0.17, drift: 1.1 },
+  { name: 'Lina', color: '#c2255c', a: 3.4, r: 0.58, speed: -0.09, drift: 0.8 },
+  { name: 'Pixel', color: '#7048e8', a: 4.6, r: 0.66, speed: 0.13, drift: 1 },
+  { name: 'Nao', color: '#0ca678', a: 5.5, r: 0.38, speed: -0.19, drift: 0.85 },
+];
 
 export class HomeLive {
   constructor(canvasId = 'home-live') {
@@ -22,17 +44,16 @@ export class HomeLive {
     this.time = 0;
     this.last = 0;
     this.acc = 0;
-    this.zoneT = 0;
-    this.tnt = { x: 0.62, y: 0.44, fuse: 0.8, duration: 2.8 };
-    this.boom = { t: 99, x: 0.62, y: 0.44 };
-    this.cursors = CURSOR_COLORS.map((color, i) => ({
-      color,
-      angle: (i / CURSOR_COLORS.length) * TAU,
-      radius: 0.34 + (i % 4) * 0.11,
-      speed: 0.28 + (i % 5) * 0.09,
-      wobble: 1 + (i % 3) * 0.16,
-      px: 0,
-      py: 0,
+    this.cycle = 0;
+    this.tnt = { x: 0.34, y: 0.7, fuse: 0.6, duration: 4.2 };
+    this.boom = { t: 99, x: 0.34, y: 0.7 };
+    this.cursors = CURSORS.map((c, i) => ({
+      ...c,
+      ang: c.a,
+      px: 0.5,
+      py: 0.5,
+      trail: [],
+      trailT: i * 0.2,
     }));
   }
 
@@ -43,7 +64,6 @@ export class HomeLive {
       const dt = Math.min(0.06, (now - this.last) / 1000);
       this.last = now;
       this.acc += dt;
-      // 30 fps suffit pour une vignette
       if (this.acc >= 1 / 30) {
         this.#update(this.acc);
         this.#draw();
@@ -61,151 +81,294 @@ export class HomeLive {
 
   #update(dt) {
     this.time += dt;
-    this.zoneT += dt;
+    this.cycle += dt;
 
     for (const c of this.cursors) {
-      c.angle += c.speed * dt * 0.6;
-      c.px = 0.5 + Math.cos(c.angle) * c.radius;
-      c.py = 0.5 + Math.sin(c.angle * c.wobble) * c.radius * 0.9;
+      c.ang += c.speed * dt;
+      const wob = Math.sin(this.time * 0.7 + c.a) * 0.06;
+      c.px = 0.5 + Math.cos(c.ang) * (c.r + wob);
+      c.py = 0.5 + Math.sin(c.ang * c.drift) * (c.r + wob) * 0.78;
+
+      c.trailT += dt;
+      if (c.trailT > 0.09) {
+        c.trailT = 0;
+        c.trail.push([c.px, c.py]);
+        if (c.trail.length > 7) c.trail.shift();
+      }
     }
 
     this.tnt.fuse += dt;
     if (this.tnt.fuse > this.tnt.duration) {
       this.tnt.fuse = 0;
-      this.tnt.x = 0.2 + Math.random() * 0.6;
-      this.tnt.y = 0.24 + Math.random() * 0.5;
+      // une caisse près du bord de la zone, jamais sous le bloc central
+      const a = Math.random() * TAU;
+      this.tnt.x = 0.5 + Math.cos(a) * 0.3;
+      this.tnt.y = 0.5 + Math.sin(a) * 0.24;
       this.boom = { t: 0, x: this.tnt.x, y: this.tnt.y };
     }
     this.boom.t += dt;
   }
 
+  /** Palette courante (relue quand le thème change). */
+  #palette() {
+    const theme = document.documentElement.dataset.theme || 'light';
+    if (this._pal && this._pal.theme === theme) return this._pal;
+    const cs = getComputedStyle(this.canvas);
+    const g = (name, fallback) => (cs.getPropertyValue(name).trim() || fallback);
+    this._pal = {
+      theme,
+      paper: g('--cream', PAPER),
+      card: g('--card', CARD),
+      ink: g('--ink', INK),
+      orange: g('--orange', ORANGE),
+      dot: g('--dot', DOT),
+    };
+    return this._pal;
+  }
+
   #draw() {
     const canvas = this.canvas;
     const ctx = this.ctx;
+    const P = this.#palette();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cssW = canvas.clientWidth || canvas.width || 480;
-    const cssH = canvas.clientHeight || canvas.height || 240;
+    const cssW = canvas.clientWidth || window.innerWidth;
+    const cssH = canvas.clientHeight || window.innerHeight;
     const w = Math.round(cssW * dpr);
     const h = Math.round(cssH * dpr);
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
 
-    // Héros très large (tablette / bandeau) : on décale l'arène à droite
-    // pour laisser respirer le titre à gauche, comme un key art.
-    const wide = w / h > 1.9;
-    const cx = w * (wide ? 0.68 : 0.5);
-    const cy = h * (wide ? 0.5 : 0.47);
-    const S = Math.max(w, h);
-    // Le disque tient dans le cadre (un léger débord en bas sous le titre
-    // donne l'impression qu'on est déjà dans l'arène).
-    const baseR = Math.min(w * (wide ? 0.3 : 0.42), h * 0.5);
-    const phase = (this.zoneT % 10) / 10;
-    const zoneR = baseR * (0.96 - phase * 0.22);
-
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = P.paper;
+    ctx.fillRect(0, 0, w, h);
 
-    /* --- hachures de zone mortelle --- */
+    /* ---------------- grille de points ---------------- */
+    const step = Math.max(18, Math.round(Math.min(w, h) / 34)) * dpr * 0.5;
+    ctx.fillStyle = P.dot;
+    const rDot = Math.max(0.8, dpr * 0.9);
+    for (let y = step / 2; y < h; y += step) {
+      for (let x = step / 2; x < w; x += step) {
+        ctx.beginPath();
+        ctx.arc(x, y, rDot, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // on centre l'arène sur la zone utile (le rail occupe la gauche)
+    const railPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-w')) || 0;
+    const cx = w * 0.5 + (railPx * dpr) / 2;
+    const cy = h * 0.47;
+    const baseR = Math.min(w * 0.36, h * 0.46);
+    const phase = (this.cycle % 26) / 26;
+    const zoneR = baseR * (1 - phase * 0.16);
+
+    /* ---------------- anneau hachuré (zone mortelle) ---------------- */
+    const outer = Math.hypot(w, h);
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, w, h);
     ctx.arc(cx, cy, zoneR, 0, TAU, true);
     ctx.clip('evenodd');
-    ctx.fillStyle = 'rgba(232,89,12,0.05)';
+
+    ctx.fillStyle = 'rgba(232,89,12,0.035)';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(201,42,42,0.22)';
-    ctx.lineWidth = dpr * 1.5;
+
+    ctx.strokeStyle = 'rgba(201,42,42,0.16)';
+    ctx.lineWidth = dpr * 2;
     ctx.beginPath();
-    const step = S * 0.05;
-    const off = (this.time * 6) % step;
-    for (let d = -S; d < S * 2; d += step) {
+    const hatch = Math.max(26, Math.round(Math.min(w, h) / 26));
+    const off = (this.time * 7) % hatch;
+    for (let d = -outer; d < outer * 2; d += hatch) {
       ctx.moveTo(d + off, -h);
       ctx.lineTo(d + off + w + h, h * 2);
     }
     ctx.stroke();
     ctx.restore();
 
-    /* --- disque sûr --- */
+    /* ---------------- disque sûr ---------------- */
     ctx.beginPath();
     ctx.arc(cx, cy, zoneR, 0, TAU);
-    ctx.fillStyle = '#f2ede3';
+    ctx.fillStyle = P.card;
     ctx.fill();
-    ctx.lineWidth = dpr * 2.2;
-    ctx.strokeStyle = '#c92a2a';
+
+    const glow = ctx.createRadialGradient(cx, cy, zoneR * 0.1, cx, cy, zoneR);
+    glow.addColorStop(0, 'rgba(255,255,255,0.5)');
+    glow.addColorStop(0.7, 'rgba(255,255,255,0.12)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, zoneR, 0, TAU);
+    ctx.strokeStyle = RED;
+    ctx.lineWidth = dpr * 2.6;
     ctx.stroke();
 
-    /* --- cercle pointillé qui se referme --- */
+    /* ---------------- cercles pointillés internes ---------------- */
     ctx.save();
-    ctx.setLineDash([dpr * 3, dpr * 4.5]);
-    ctx.lineDashOffset = -this.time * 12;
-    ctx.strokeStyle = '#1b1712';
-    ctx.lineWidth = dpr * 1.6;
+    ctx.setLineDash([dpr * 4, dpr * 6]);
+    ctx.lineDashOffset = -this.time * 9;
+    ctx.strokeStyle = alpha(P.ink, 0.26);
+    ctx.lineWidth = dpr * 1.5;
     ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(dpr * 6, zoneR * 0.74), 0, TAU);
+    ctx.arc(cx, cy, zoneR * 0.74, 0, TAU);
     ctx.stroke();
     ctx.restore();
 
-    /* --- TNT imminente --- */
+    ctx.save();
+    ctx.setLineDash([dpr * 2.5, dpr * 5]);
+    ctx.strokeStyle = alpha(P.ink, 0.13);
+    ctx.lineWidth = dpr * 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, zoneR * 0.42, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+
+    /* ---------------- TNT + onde de choc ---------------- */
     const remain = this.tnt.duration - this.tnt.fuse;
-    const imminent = remain < 0.75;
-    const tx = cx + (this.tnt.x - 0.5) * zoneR * 1.7;
-    const ty = cy + (this.tnt.y - 0.5) * zoneR * 1.5;
-    const wobble = imminent ? Math.sin(this.time * 46) * dpr * 1.6 : 0;
-    // AoE d'avertissement
+    const imminent = remain < 0.85;
+    const tx = cx + (this.tnt.x - 0.5) * zoneR * 1.9;
+    const ty = cy + (this.tnt.y - 0.5) * zoneR * 1.6;
+
     ctx.save();
-    ctx.globalAlpha = imminent ? 0.16 : 0.08;
-    ctx.fillStyle = 'rgba(201,42,42,1)';
+    ctx.globalAlpha = imminent ? 0.15 : 0.07;
+    ctx.fillStyle = RED;
     ctx.beginPath();
-    ctx.arc(tx, ty, S * 0.055, 0, TAU);
+    ctx.arc(tx, ty, zoneR * 0.16, 0, TAU);
     ctx.fill();
     ctx.restore();
-    if (!imminent || Math.sin(this.time * 30) > -0.25) {
-      const s = S * 0.016 * (1 + (imminent ? 0.2 : 0));
+
+    ctx.save();
+    ctx.setLineDash([dpr * 3, dpr * 4]);
+    ctx.strokeStyle = imminent ? 'rgba(201,42,42,0.6)' : 'rgba(201,42,42,0.3)';
+    ctx.lineWidth = dpr * 1.5;
+    ctx.beginPath();
+    ctx.arc(tx, ty, zoneR * 0.16, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+
+    if (!imminent || Math.sin(this.time * 26) > -0.3) {
+      const s = zoneR * (imminent ? 0.028 : 0.024);
       ctx.save();
-      ctx.translate(tx + wobble, ty);
-      ctx.fillStyle = imminent ? '#c92a2a' : '#e8590c';
-      ctx.strokeStyle = '#1b1712';
+      ctx.translate(tx + (imminent ? Math.sin(this.time * 40) * dpr : 0), ty);
+      ctx.fillStyle = imminent ? RED : ORANGE;
+      ctx.strokeStyle = P.ink;
       ctx.lineWidth = dpr * 1.6;
       ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(-s, -s, s * 2, s * 2, dpr * 2) : ctx.rect(-s, -s, s * 2, s * 2);
+      ctx.roundRect(-s, -s, s * 2, s * 2, dpr * 2);
       ctx.fill();
+      ctx.stroke();
+      // petites stries de caisse
+      ctx.strokeStyle = 'rgba(27,23,18,0.35)';
+      ctx.lineWidth = dpr;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.6, 0);
+      ctx.lineTo(s * 0.6, 0);
       ctx.stroke();
       ctx.restore();
     }
 
-    /* --- onde de choc --- */
-    if (this.boom.t < 0.6) {
-      const k = this.boom.t / 0.6;
-      const bx = cx + (this.boom.x - 0.5) * zoneR * 1.7;
-      const by = cy + (this.boom.y - 0.5) * zoneR * 1.5;
+    if (this.boom.t < 0.7) {
+      const k = this.boom.t / 0.7;
+      const bx = cx + (this.boom.x - 0.5) * zoneR * 1.9;
+      const by = cy + (this.boom.y - 0.5) * zoneR * 1.6;
       ctx.beginPath();
-      ctx.arc(bx, by, S * 0.03 + k * S * 0.13, 0, TAU);
-      ctx.strokeStyle = `rgba(232,89,12,${(1 - k) * 0.85})`;
-      ctx.lineWidth = dpr * (3.4 - k * 2.6);
+      ctx.arc(bx, by, zoneR * 0.16 + k * zoneR * 0.5, 0, TAU);
+      ctx.strokeStyle = `rgba(232,89,12,${(1 - k) * 0.7})`;
+      ctx.lineWidth = dpr * (4 - k * 3);
       ctx.stroke();
     }
 
-    /* --- curseurs --- */
-    for (const c of this.cursors) {
-      const x = cx + (c.px - 0.5) * zoneR * 1.75;
-      const y = cy + (c.py - 0.5) * zoneR * 1.55;
-      const r = dpr * Math.max(2.6, S * 0.006);
+    /* ---------------- bourrasques de vent ---------------- */
+    ctx.save();
+    ctx.strokeStyle = alpha(P.ink, 0.12);
+    ctx.lineWidth = dpr * 1.6;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const t = (this.time * 0.18 + i * 0.27) % 1;
+      const y = cy + Math.sin(i * 2.1) * zoneR * 0.8;
+      const x0 = cx - zoneR + t * zoneR * 2;
+      const len = zoneR * (0.1 + (i % 3) * 0.05);
+      ctx.globalAlpha = Math.sin(t * Math.PI) * 0.9;
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, TAU);
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 + len, y - len * 0.12);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    /* ---------------- curseurs ---------------- */
+    // sur petit écran ils passent derrière le titre : on les atténue
+    const dim = w / dpr < 620 ? 0.4 : 1;
+    for (const c of this.cursors) {
+      const x = cx + (c.px - 0.5) * zoneR * 2.05;
+      const y = cy + (c.py - 0.5) * zoneR * 1.75;
+
+      // traînée
+      ctx.save();
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = dpr * 2.2;
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.35 * dim;
+      ctx.beginPath();
+      c.trail.forEach(([px, py], i) => {
+        const tx2 = cx + (px - 0.5) * zoneR * 2.05;
+        const ty2 = cy + (py - 0.5) * zoneR * 1.75;
+        if (i === 0) ctx.moveTo(tx2, ty2);
+        else ctx.lineTo(tx2, ty2);
+      });
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.restore();
+
+      // flèche
+      const s = Math.max(dpr * 5.5, zoneR * 0.045);
+      ctx.save();
+      ctx.globalAlpha = dim;
+      ctx.translate(x, y);
+      ctx.rotate(-0.5 + Math.sin(this.time * 0.5 + c.a) * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(0, -s);
+      ctx.lineTo(s * 0.78, s * 0.86);
+      ctx.lineTo(0, s * 0.5);
+      ctx.lineTo(-s * 0.78, s * 0.86);
+      ctx.closePath();
       ctx.fillStyle = c.color;
       ctx.fill();
-      ctx.lineWidth = dpr * 1.4;
-      ctx.strokeStyle = '#1b1712';
+      ctx.lineWidth = dpr * 1.6;
+      ctx.strokeStyle = P.ink;
       ctx.stroke();
-      // micro traînée
+      ctx.restore();
+
+      // étiquette (masquée sur petit écran pour ne pas gêner la lecture)
+      if (w / dpr < 620) continue;
+      const label = c.name;
+      ctx.save();
+      ctx.font = `800 ${Math.round(9.5 * dpr)}px ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial`;
+      const tw = ctx.measureText(label).width;
+      const padX = dpr * 5;
+      const hgt = dpr * 15;
+      const bw = tw + padX * 2;
+      const bx = x + s * 0.5;
+      const by = y + s * 0.9;
       ctx.beginPath();
-      ctx.moveTo(x - Math.cos(c.angle) * r * 3.4, y - Math.cos(c.angle * 0.8) * r * 3.4);
-      ctx.lineTo(x, y);
-      ctx.globalAlpha = 0.28;
+      ctx.roundRect(bx, by, bw, hgt, dpr * 5);
+      ctx.fillStyle = P.card;
+      ctx.fill();
+      ctx.lineWidth = dpr * 1.4;
       ctx.strokeStyle = c.color;
-      ctx.lineWidth = r * 0.9;
       ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.fillStyle = P.ink;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + padX, by + hgt / 2 + dpr * 0.5);
+      ctx.restore();
     }
+
+    /* ---------------- petit repère central ---------------- */
+    ctx.beginPath();
+    ctx.arc(cx, cy, dpr * 3, 0, TAU);
+    ctx.fillStyle = alpha(P.ink, 0.18);
+    ctx.fill();
   }
 }

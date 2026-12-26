@@ -304,6 +304,26 @@ export class Profile {
     return true;
   }
 
+  /** Défis terminés dont la récompense attend d'être récupérée. */
+  get claimableChallenges() {
+    return this.challengesToday().filter((c) => c.done && !c.claimed);
+  }
+
+  /** Récupère la récompense d'un défi du jour. */
+  claimChallenge(id) {
+    const entry = this.data.challenges.find((c) => c.id === id);
+    const def = CHALLENGE_POOL.find((c) => c.id === id);
+    if (!entry || !def || !entry.done || entry.claimed) return { ok: false };
+    const before = this.level;
+    entry.claimed = true;
+    this.data.xpTotal += def.xp;
+    this.data.coins += def.coins;
+    const after = this.level;
+    if (after > before) this.data.coins += (after - before) * CONFIG.progression.coins.levelUp;
+    this.save();
+    return { ok: true, xp: def.xp, coins: def.coins, level: after, leveled: after > before };
+  }
+
   /** Définition complète (avec libellé/objectifs) d'un défi du jour. */
   challengesToday() {
     return this.data.challenges
@@ -338,9 +358,9 @@ export class Profile {
     return bits.join('|');
   }
 
-  /** Récompense à consulter dans les Défis ? */
+  /** Récompense à récupérer dans les Défis ? */
   get dailyBadge() {
-    return (this.data.seen?.daily || '') !== this.#dailyHash();
+    return this.data.challenges.some((c) => c.done && !c.claimed);
   }
 
   /** Nouveauté dans la collection (achat possible ou item débloqué) ? */
@@ -384,7 +404,7 @@ export class Profile {
     const coinCfg = CONFIG.progression.coins;
     const before = { level: this.level, wins: this.data.wins, kills: this.data.kills, nearMisses: this.data.nearMisses, bestTime: this.data.bestTime, games: this.data.games, streakBest: this.data.streakBest };
 
-    const rank = result.rank || 11;
+    const rank = result.rank || 0; // 0 = pas de classement (mode survie)
     const survived = result.survived || 0;
     const near = result.nearMisses || 0;
     const kills = result.kills || 0;
@@ -393,6 +413,7 @@ export class Profile {
     /* --- XP --- */
     let xp = xpCfg.participation;
     if (win) xp += xpCfg.win;
+    else if (rank === 0) xp += 0;
     else if (rank === 1) xp += xpCfg.top1;
     else if (rank <= 3) xp += xpCfg.top3;
     else if (rank <= 5) xp += xpCfg.top5;
@@ -441,11 +462,8 @@ export class Profile {
       if (entry.progress >= def.target) {
         entry.progress = def.target;
         entry.done = true;
-        entry.claimed = true;
-        d.xpTotal += def.xp;
-        d.coins += def.coins;
-        xp += def.xp;
-        coins += def.coins;
+        // la récompense attend d'être récupérée dans le tiroir Défis
+        entry.claimed = false;
         challengesDone.push(def);
       }
     }
@@ -503,7 +521,7 @@ export class Profile {
 
   /** Texte Discord à coller après une partie. */
   shareText(result) {
-    const rank = result.rank || 11;
+    const rank = result.rank || 0; // 0 = pas de classement (mode survie)
     const medal = result.kind === 'win' ? '🏆' : rank <= 3 ? '🥉' : '💥';
     return [
       `${medal} **BoomCursor** — ${result.kind === 'win' ? `Victoire (1/${result.total})` : `Top ${rank}/${result.total}`}`,

@@ -75,7 +75,14 @@ const shop = new Shop({
     ui.refreshBadges();
   },
 });
-const challenges = new Challenges({ profile, audio });
+const challenges = new Challenges({
+  profile,
+  audio,
+  onClaim: () => {
+    ui.refreshBadges();
+    hub.render();
+  },
+});
 
 const hub = new HomeHub(profile);
 ui.init();
@@ -245,7 +252,7 @@ function onGameEnd(result) {
   else audio.lose();
 
   for (const c of summary.challengesDone) {
-    setTimeout(() => ui.toast(`Défi : ${c.label}`, 'bonus'), 500);
+    setTimeout(() => ui.toast(`Défi prêt : ${c.label} · ${c.coins} $ à récupérer`, 'bonus'), 500);
   }
   for (const u of summary.unlocks) {
     setTimeout(() => ui.toast(`Débloqué : ${u.item.name}`, 'event'), 1000);

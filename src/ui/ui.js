@@ -49,6 +49,7 @@ export class UI {
     this.#bindPrivate();
     this.#bindPause();
     this.#bindKeyboard();
+    this.#paintRail(null);
   }
 
   /* ============================================================== */
@@ -113,24 +114,93 @@ export class UI {
 
   #bindHome() {
     const pseudo = document.getElementById('pseudo');
-    pseudo.value = this.profile.pseudo || '';
-    pseudo.addEventListener('input', () => {
-      this.profile.pseudo = pseudo.value.trim().slice(0, 12);
-      this.profile.save?.();
-    });
-    pseudo.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
+    if (pseudo) {
+      pseudo.value = this.profile.pseudo || '';
+      pseudo.addEventListener('input', () => {
+        this.profile.pseudo = pseudo.value.trim().slice(0, 12);
+        this.profile.save?.();
+      });
+      pseudo.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.play();
+        }
+      });
+    }
+
+    document.getElementById('btn-play')?.addEventListener('click', () => this.play());
+    document.getElementById('btn-play-main')?.addEventListener('click', () => this.play());
+
+    /* --- sélecteur de mode --- */
+    this.mode = 'solo';
+    const opts = Array.from(document.querySelectorAll('.mode-opt'));
+    opts.forEach((btn) => {
+      btn.addEventListener('click', () => {
         this.audio.click();
-        this.actions.onPlay?.({ mode: 'solo' });
-      }
+        this.mode = btn.dataset.mode || 'solo';
+        opts.forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+      });
     });
 
-    document.getElementById('btn-play').addEventListener('click', () => {
+    /* --- raccourci son --- */
+    const sound = document.getElementById('btn-sound');
+    this.paintSound = () => {
+      if (!sound) return;
+      const muted = !!this.settings.muted;
+      sound.setAttribute('aria-pressed', String(muted));
+      sound.setAttribute('aria-label', muted ? 'Réactiver le son' : 'Couper le son');
+      const ico = sound.querySelector('[data-icon]');
+      if (ico) ico.innerHTML = iconMarkup(muted ? 'mute' : 'sound');
+    };
+    sound?.addEventListener('click', () => {
       this.audio.unlock();
-      this.audio.click();
-      this.actions.onPlay?.({ mode: 'solo' });
+      this.settings.muted = !this.settings.muted;
+      this.paintSound();
+      this.paintSettings?.();
+      this.#commitSettings();
+      if (!this.settings.muted) this.audio.click();
     });
+    this.paintSound();
+
+    /* --- thème --- */
+    const theme = document.getElementById('btn-theme');
+    this.paintTheme = () => {
+      if (!theme) return;
+      const dark = document.documentElement.dataset.theme === 'dark';
+      theme.setAttribute('aria-pressed', String(dark));
+      theme.setAttribute('aria-label', dark ? 'Passer en thème clair' : 'Passer en thème sombre');
+      const ico = theme.querySelector('[data-icon]');
+      if (ico) ico.innerHTML = iconMarkup(dark ? 'sun' : 'moon');
+    };
+    theme?.addEventListener('click', () => {
+      this.audio.click();
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      this.setTheme(next);
+    });
+    this.setTheme(localStorage ? localStorage.getItem('boomcursor.theme') || 'light' : 'light', true);
+  }
+
+  /** Applique le thème et le mémorise. */
+  setTheme(name, silent = false) {
+    document.documentElement.dataset.theme = name === 'dark' ? 'dark' : 'light';
+    try {
+      localStorage.setItem('boomcursor.theme', name === 'dark' ? 'dark' : 'light');
+    } catch {
+      /* navigation privée : on ignore */
+    }
+    this.paintTheme?.();
+    if (!silent) this.actions.onTheme?.(name);
+  }
+
+  /** Lance une partie avec le mode choisi sur l'accueil. */
+  play() {
+    this.audio.unlock();
+    this.audio.click();
+    this.actions.onPlay?.({ mode: this.mode || 'solo' });
   }
 
   /* ============================================================== */
@@ -183,7 +253,11 @@ export class UI {
     const wasOpen = !!this.openModalId;
     this.modals.forEach((m) => (m.hidden = m !== target));
     this.modalRoot.hidden = false;
+    const drawer = target.classList.contains('drawer');
+    this.modalRoot.dataset.variant = drawer ? 'drawer' : 'panel';
+    document.body.classList.toggle('drawer-open', drawer);
     this.openModalId = id;
+    this.#paintRail(id);
     if (!wasOpen) this.audio?.uiOpen();
     // petite animation d'entrée rejouée
     target.style.animation = 'none';
@@ -192,13 +266,26 @@ export class UI {
     if (id === 'skins' && this.shop) this.shop.mount();
     else if (this.shop) this.shop.unmount();
     if (id === 'daily' && this.challenges) this.challenges.mount();
+    if (id === 'stats' && this.challenges) this.challenges.render();
     this.refreshBadges();
+  }
+
+  /** Met le bouton du rail correspondant en surbrillance. */
+  #paintRail(openId) {
+    document.querySelectorAll('.rail-btn[data-modal]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-modal') === openId);
+    });
+    // par défaut c'est « Jouer » qui est en surbrillance
+    document.querySelector('.rail-play')?.classList.toggle('is-active', !openId);
   }
 
   closeModals() {
     const wasOpen = !!this.openModalId;
     this.modalRoot.hidden = true;
+    this.modalRoot.dataset.variant = '';
+    document.body.classList.remove('drawer-open');
     this.openModalId = null;
+    this.#paintRail(null);
     if (this.shop) this.shop.unmount();
     if (wasOpen) this.audio?.uiClose();
     this.refreshBadges();
@@ -498,15 +585,22 @@ export class UI {
     this.refreshBadges();
   }
 
-  /** Badges discrets + valeurs du hub (niveau, pièces, défi, record). */
+  /** Badges discrets + valeurs de l'accueil (niveau, pièces, défi). */
   refreshBadges() {
     const profile = this.profile;
     if (!profile) return;
     const daily = document.getElementById('badge-daily');
     const skins = document.getElementById('badge-skins');
-    if (daily) daily.hidden = !profile.dailyBadge;
+    // pastille numérotée : nombre de récompenses qui attendent d'être récupérées
+    const pending = profile.claimableChallenges.length;
+    if (daily) {
+      daily.hidden = pending === 0;
+      daily.textContent = pending ? String(pending) : '';
+      daily.classList.remove('is-dot');
+    }
     if (skins) skins.hidden = !profile.shopBadge;
 
     this.hub?.render();
+    this.paintSound?.();
   }
 }
