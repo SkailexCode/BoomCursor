@@ -25,6 +25,7 @@ export class EndScreen {
       near: root.getElementById('end-near'),
       kills: root.getElementById('end-kills'),
       ranks: root.getElementById('end-ranks'),
+      me: root.getElementById('end-me'),
       replay: root.getElementById('btn-replay'),
       copy: root.getElementById('btn-copy'),
       spectate: root.getElementById('btn-spectate'),
@@ -80,17 +81,15 @@ export class EndScreen {
 
     /* --- classement (compact) --- */
     el.ranks.innerHTML = '';
-    const top = result.ranking.slice(0, 10);
-    const me = result.ranking.find((r) => r.isHuman);
-    // 15 joueurs en ligne : on garde toujours notre propre ligne visible
-    const rows = me && !top.includes(me) ? [...top, me] : top;
-    for (const r of rows) {
+    if (el.me) {
+      el.me.innerHTML = '';
+      el.me.hidden = true;
+    }
+
+    const row = (r) => {
       const li = document.createElement('li');
       li.className = 'rank-row';
       if (r.isHuman) li.classList.add('is-me');
-      if (rows.length > 1 && r === rows[rows.length - 1] && r.isHuman && !top.includes(r)) {
-        li.classList.add('is-cut');
-      }
       if (!r.alive) li.classList.add('is-dead');
 
       const pos = document.createElement('span');
@@ -119,7 +118,17 @@ export class EndScreen {
       }
 
       li.append(pos, dot, name, tag);
-      el.ranks.appendChild(li);
+      return li;
+    };
+
+    // 15 joueurs en ligne : le top 10 défile, ta ligne reste épinglée dessous
+    const top = result.ranking.slice(0, 10);
+    for (const r of top) el.ranks.appendChild(row(r));
+
+    const me = result.ranking.find((r) => r.isHuman);
+    if (me && !top.includes(me) && el.me) {
+      el.me.appendChild(row(me));
+      el.me.hidden = false;
     }
 
     /* --- boutons --- */

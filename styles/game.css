@@ -358,10 +358,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.rank-row.is-cut {
-  margin-top: 4px;
-  border-top: 2px dashed rgba(27, 23, 18, 0.25);
-  padding-top: 4px;
+.rank-me[hidden] {
+  display: none;
+}
+
+.rank-me .rank-row {
+  box-shadow: var(--shadow-sm);
 }
 
 .rank-list {
@@ -923,10 +925,12 @@
 }
 
 /* le classement reste consultable mais ne pousse plus les boutons */
-.rank-row.is-cut {
-  margin-top: 4px;
-  border-top: 2px dashed rgba(27, 23, 18, 0.25);
-  padding-top: 4px;
+.rank-me[hidden] {
+  display: none;
+}
+
+.rank-me .rank-row {
+  box-shadow: var(--shadow-sm);
 }
 
 .rank-list {
@@ -940,10 +944,12 @@
     height: 52px;
     font-size: 15px;
   }
-  .rank-row.is-cut {
-  margin-top: 4px;
-  border-top: 2px dashed rgba(27, 23, 18, 0.25);
-  padding-top: 4px;
+  .rank-me[hidden] {
+  display: none;
+}
+
+.rank-me .rank-row {
+  box-shadow: var(--shadow-sm);
 }
 
 .rank-list {
