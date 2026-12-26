@@ -166,6 +166,18 @@ const net = new Net({
     onPushed: (push) => {
       if (game.online) game.netApplyPush(push);
     },
+    onPickup: (pickup) => {
+      if (game.online) game.netApplyPickup(pickup);
+    },
+    onPickupSpawn: (payload) => {
+      if (game.online) game.netApplyPickupSpawn(payload);
+    },
+    onShieldBreak: (payload) => {
+      if (game.online) game.netApplyShieldBreak(payload);
+    },
+    onArenaEvent: (payload) => {
+      if (game.online) game.netApplyArenaEvent(payload);
+    },
     onDead: (dead) => {
       if (dead.id !== net.id && game.online) game.netRemoteDead(dead);
     },

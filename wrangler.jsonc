@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "boomcursor",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2025-09-01",
+  // URL publique sans domaine : https://boomcursor.<compte>.workers.dev
+  "workers_dev": true,
+  // Front statique : le build Vite (dist/) servi par le Worker.
+  // /ws et /health passent d'abord par le Worker (Durable Object).
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "dist",
+    "run_worker_first": ["/ws", "/health"]
+  },
+  // Un Durable Object singleton héberge tout l'état temps réel
+  // (file, salons, matchs) via le cœur partagé server/game-core.js.
+  "durable_objects": {
+    "bindings": [
+      { "name": "GAME", "class_name": "GameServer" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameServer"] }
+  ],
+  "vars": {
+    "QUEUE_MAX_WAIT": "18000"
+  }
+}

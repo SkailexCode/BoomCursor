@@ -6,7 +6,7 @@
 Un jeu web temps réel jouable au clavier/souris, en HTML5 Canvas + modules ES natifs.
 DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés (Web Audio).
 
-![BoomCursor](https://img.shields.io/badge/statut-jouable-e8590c) ![Sans build](https://img.shields.io/badge/build-aucun%20requis-1b1712)
+![BoomCursor](https://img.shields.io/badge/statut-jouable-e8590c) ![Vite](https://img.shields.io/badge/vite-6.4.6-646cff) ![Node](https://img.shields.io/badge/node-%3E%3D18-339933)
 
 ---
 
@@ -41,59 +41,176 @@ la liste des joueurs se met à jour en direct et seul le créateur lance la part
 
 ## 🚀 Lancer le projet
 
-Deux process en développement : le serveur de jeu (Socket.io) et Vite (hot reload), qui
-proxie `/health` et `/socket.io` vers le serveur.
+Un seul process en routine : le serveur Node sert le jeu **et** WebSocket natif
+sur le port **3000** (la commande `dev` build d'abord, puis démarre).
 
 ```bash
 npm install
-npm run server         # serveur Socket.io sur http://localhost:8080
-npm run dev            # Vite sur http://localhost:5173 (proxy → 8080)
+npm run dev            # build Vite + serveur sur http://localhost:3000
 ```
 
-En production, un seul process suffit : le serveur sert aussi le build.
+En production, même principe (le serveur détecte `dist/` automatiquement) :
 
 ```bash
 npm run build          # bundle optimisé dans dist/
-STATIC_DIR=dist PORT=8080 npm start
+npm start              # PORT=3000 par défaut, hôte 0.0.0.0
 ```
+
+Développement avec hot reload (optionnel, deux terminaux) :
+
+```bash
+npm run server         # terminal 1 : serveur de jeu sur :3000
+npx vite               # terminal 2 : Vite (hot reload), proxy → :3000
+```
+
+Tests : `npm test` (moteur pur). Smoke-test multijoueur à deux clients
+simulés (salon privé, anti-triche, bonus, événement) : démarrer le
+serveur, puis `npm run smoke` (ajouter `--events` via
+`node scripts/smoke-multi.mjs --events` pour attendre aussi le premier
+événement d'arène, ~17 s).
 
 > Sans serveur joignable, l'accueil passe en mode hors ligne : la carte-arène devient
 > `JOUER EN LOCAL (BOTS)` et lance une partie solo. Ouvrir `index.html` en `file://` ne
-> fonctionne pas (modules ES + Socket.io exigent un vrai serveur HTTP).
+> fonctionne pas (modules ES + WebSocket natif exigent un vrai serveur HTTP).
+
+---
+
+## 👥 Jouer avec des amis
+
+Le plus simple : **une seule personne lance le serveur** et partage le lien
+du salon. L'hôte crée une « Partie privée », copie le lien
+`?room=XXXX` (ou lit le code à 4 caractères à ses amis), puis lance la
+partie quand tout le monde est là — les bots complètent jusqu'à 8 curseurs.
+
+### Même réseau local (Wi-Fi / filaire)
+
+```bash
+# sur la machine de l'hôte (Node >= 18)
+npm install
+npm run build
+npm start              # écoute sur 0.0.0.0:3000
+```
+
+Puis partagez `http://<IP-locale-de-l'hôte>:3000` (+ `?room=CODE` une fois
+le salon créé). Pensez à autoriser le port 3000 / Node dans le pare-feu de
+la machine hôte. Si le *Pointer Lock* est refusé sur une IP en HTTP simple,
+le repli « curseur libre » déjà prévu prend le relais automatiquement.
+
+### Sur Internet (réseaux différents)
+
+Le serveur doit être joignable publiquement : déployez-le sur un VPS ou un
+hébergeur Node (section suivante), puis partagez l'URL publique du salon.
+Alternative page statique + serveur séparé : hébergez le build sur
+GitHub Pages/Vercel **et** le serveur Node ailleurs, en bakant l'adresse du
+serveur au build :
+
+```bash
+VITE_GAME_SERVER_URL=https://ton-serveur.example npm run build
+```
+
+Les liens d'invitation générés dans le jeu propagent alors automatiquement
+`?server=…`, pour que vos amis arrivent au bon serveur depuis la page.
+
+> État et parties vivent **en mémoire dans le process** : un redémarrage
+> coupe les parties en cours, et une seule instance sert tous les matchs
+> (largement suffisant entre amis ; pas de scaling multi-instance).
 
 ---
 
 ## 🌍 Déploiement
 
-### GitHub Pages (aucun build)
+### GitHub Pages (statique, solo/bots)
 
 1. **Settings → Pages**
-2. *Source* : **Deploy from a branch**
-3. *Branch* : la branche à jour — `main` — **/** (root)
-4. C'est en ligne : `https://<utilisateur>.github.io/BoomCursor/`
+2. *Source* : **GitHub Actions** (le workflow `pages.yml` build et déploie `dist/`)
+3. C'est en ligne : `https://<utilisateur>.github.io/BoomCursor/`
 
-Le fichier `.nojekyll` est présent et `base: './'` (Vite) garantit que les chemins relatifs
-fonctionnent aussi dans un sous-dossier.
+`base: './'` garantit que les chemins relatifs fonctionnent dans un
+sous-dossier. Pages étant statique, le jeu y tourne en solo contre les
+bots ; pour le multijoueur depuis Pages, déployez aussi le serveur Node
+(ci-dessous) et buildez avec `VITE_GAME_SERVER_URL`.
 
-### Vercel / Netlify
+### Vercel / Netlify (statique)
 
 | Réglage | Valeur |
 | --- | --- |
-| Build command | `npm run build` (ou vide : le site est statique) |
-| Output directory | `dist` (ou `.` sans build) |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+
+Même limite que Pages : statique seul = solo/bots.
 
 ### Render / VPS (multijoueur temps réel)
 
 ```bash
 npm install && npm run build
-STATIC_DIR=dist PORT=8080 npm start
+npm start              # PORT fourni par l'hébergeur, sinon 3000
 ```
 
-Un seul process sert le jeu **et** Socket.io sur la même origine : aucune URL à configurer
+Un seul process sert le jeu **et** WebSocket natif sur la même origine : aucune URL à configurer
 (`CONFIG.network.url` reste vide → connexion au même hôte). Le serveur expose `/health`
 (`{ ok, queue, max, rooms, matches }`) et accepte `?room=CODE` pour rejoindre un salon.
+Sur Render : *New Web Service* depuis ce dépôt, build `npm install && npm run build`,
+start `npm start`.
 
-Sur GitHub Pages (site purement statique) le jeu reste jouable en solo contre les bots.
+### ☁️ Cloudflare (gratuit) — tunnel ou 100 % Cloudflare
+
+**Option simple : Cloudflare Tunnel + votre machine.** Le serveur Node tourne
+chez vous (ou sur un VPS) et `cloudflared` le publie en HTTPS/WSS public,
+sans ouvrir de port ni avoir de domaine :
+
+```bash
+npm run build && npm start                                    # serveur local :3000
+cloudflared tunnel --url http://localhost:3000               # tunnel éphémère
+# → https://<xxx>.trycloudflare.com  (nouvelle URL à chaque démarrage,
+#    quiconque a l'URL peut jouer : ne la partagez qu'à vos amis)
+```
+
+Pour une adresse **stable**, créez un tunnel nommé (compte Cloudflare
+gratuit + un domaine dont le DNS est chez Cloudflare) : route
+`boom.<votre-domaine>` → `http://localhost:3000`, `cloudflared` en service
+sur la machine hôte. Le même tunnel peut aussi protéger l'accès par e-mail
+(Cloudflare Access). Astuce démo sans domaine : `--allowed-mail` restreint
+un tunnel éphémère aux adresses e-mail listées (code à usage unique).
+
+Le front, lui, peut rester sur GitHub Pages (statique) : buildez avec
+`VITE_GAME_SERVER_URL=https://<votre-url-publique>` pour que la page
+statique se connecte au serveur du tunnel — les liens d'invitation
+propagent automatiquement `?server=…`.
+
+**Option 100 % Cloudflare (Workers + Durable Objects) — implémentée.**
+Le même cœur autoritaire (`server/game-core.js`) tourne dans le serveur
+Node local **et** dans un Durable Object singleton
+(`cloudflare/worker.js`) ; le Worker sert aussi le front (`dist/`) sur la
+même origine. Aucun domaine requis (URL `*.workers.dev`), aucune machine à
+garder allumée :
+
+```bash
+npm run cf:dev         # dev local : wrangler dev sur :8787 (DO locale)
+npx wrangler login     # une seule fois (autorisation navigateur)
+npm run cf:deploy      # build + déploiement, URL workers.dev affichée
+```
+
+Les quotas gratuits suffisent pour jouer entre amis (100 000 requêtes/jour,
+messages WebSocket entrants facturés 1/20, 13 000 GB-s/jour de durée de
+DO). Limites à connaître : un redéploiement coupe les parties en cours
+(état en mémoire), et un seul Durable Object global héberge toutes les
+parties — parfait entre amis, pas de répartition multi-instance.
+
+**Et GitHub, dans tout ça ?** GitHub héberge le code et la CI
+(`.github/workflows/ci.yml`). GitHub ne peut pas exécuter le serveur de
+jeu en continu (Pages = statique uniquement, Actions = éphémère) : les
+parties tournent soit sur votre machine via le tunnel, soit sur le
+Durable Object Cloudflare. Pour déployer automatiquement depuis GitHub
+après chaque push : connectez le repo dans le tableau de bord Cloudflare
+(*Workers Builds* : build `npm run build`, déploiement
+`npx wrangler deploy`), ou ajoutez une GitHub Action `wrangler-action`
+avec les secrets `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`
+(à créer dans les tableaux de bord respectifs — jamais dans un chat).
+GitHub Pages reste possible en miroir statique (solo/bots), mais devient
+redondant quand le Worker sert lui-même `dist/`.
+
+**Pages seul** (sans tunnel ni Worker) = front statique gratuit illimité
+en lecture, mais solo/bots uniquement : aucun serveur temps réel possible.
 
 ---
 
@@ -137,11 +254,17 @@ Sur GitHub Pages (site purement statique) le jeu reste jouable en solo contre le
 │   │   ├── homelive.js        # arène animée en fond d'accueil
 │   │   └── icons.js           # icônes SVG inline (aucun asset externe)
 │   ├── audio/audio.js         # synthèse Web Audio (clics, mèche, BOOM, vent…)
-│   ├── network/net.js         # client Socket.io : file, salons, match, positions
+│   ├── network/net.js         # client WebSocket natif : file, salons, match, positions
 │   └── utils/                 # math, RNG déterministe, storage
-└── server/
-    ├── index.js               # Socket.io : file 15, salons privés, matchs, statique
-    └── package.json
+├── server/
+│   ├── game-core.js           # cœur autoritaire partagé (Node + Durable Object)
+│   └── index.js               # adaptateur Node : statique durci + WebSocket /ws
+├── cloudflare/
+│   └── worker.js              # Worker + Durable Object (100 % Cloudflare, workers.dev)
+├── scripts/
+│   └── smoke-multi.mjs        # smoke-test multijoueur à 2 clients simulés
+└── test/
+    └── core.test.js           # tests unitaires du moteur pur (node:test)
 ```
 
 ---
@@ -170,8 +293,9 @@ sert aux exports), pour rester net, sélectionnable et accessible.
 - **Curseur virtuel** : `base` (souris/IA) + `offset` (vent) → `aim` → `pos` lissée.
   1 px de souris ≈ 1 px à l'écran (sensibilité normalisée par le zoom), plafonnée par
   l'option *Vitesse max*, lissée par l'option *Lissage*.
-- **RNG déterministe** (mulberry32) : une graine = une arène. Le multijoueur n'a donc qu'à
-  synchroniser les positions de curseurs, pas les dangers.
+- **RNG déterministe** (mulberry32) : en solo, une graine = une arène reproductible.
+  En ligne, le serveur simule et diffuse les dangers par snapshots — les clients
+  n'ont pas à les resimuler.
 - **Robustesse** : repli automatique si le Pointer Lock est refusé (iframe, mobile), et
   `localStorage` encapsulé (navigation privée).
 
@@ -220,16 +344,19 @@ la fin de partie reste jouable (la tension vient de la zone, pas d'un tapis de b
 
 ---
 
-## 🌐 Multijoueur (Socket.io)
+## 🌐 Multijoueur (WebSocket natif)
 
-`server/index.js` est autoritaire pour la file, les salons et les matchs ; le client
-(`src/network/net.js`) n'envoie que sa position, le reste vient du serveur.
+`server/index.js` est autoritaire pour la file, les salons, les matchs, les dangers,
+les événements d'arène, les bonus et les éliminations ; le client
+(`src/network/net.js`) n'envoie que sa position et ses dashs.
 
 ```
 → queue:join { name, skin, trail, form, blast, color }   ← queue:state { count, need, you }
 → room:create / room:join { code }                       ← room:state { code, hostId, players }
 → room:start                       // créateur uniquement  ← match:start { matchId, seed, total }
-→ pos { x, y }                     // 20 Hz                ← match:snap { t, zone, wind, tnt, p }
+→ pos { x, y }             // 20 Hz            ← match:snap { t, zone, wind, tnt, pickups, event, p }
+→ dash { x, y, dx, dy }                                ← match:booms / match:wind / match:event
+                                                          ← match:pickup { kind, playerId } · match:shield-break
                                                           ← match:dead { id, name, cause, rank }
                                                           ← match:end { ranking, duration }
 ```
@@ -238,8 +365,14 @@ la fin de partie reste jouable (la tension vient de la zone, pas d'un tapis de b
   complétée par des bots pour ne jamais laisser un joueur seul).
 - **Salons privés** : code unique de 4 caractères (`?room=XXXX`), liste temps réel, hôte seul
   à lancer, complétion jusqu'à 8 curseurs.
-- **Synchronisation** : la graine est partagée → dangers identiques des deux côtés ; le serveur
-  diffuse zone, vent, TNT et positions à 10 Hz, et tranche les éliminations (`tnt · zone · left`).
+- **Synchronisation** : le serveur diffuse zone, vent, TNT, bonus, événement actif et
+  positions à 10 Hz (flags bouclier/surcharge inclus dans `p`), les explosions et les
+  ramassages immédiatement, et tranche les éliminations (`tnt · zone · left`) —
+  bouclier inclus : un bouclier ramassé encaisse réellement un coup, même en ligne.
+- **Validation** : positions bornées en vitesse (ramenées à distance plausible par
+  message), cooldown et origine des dashs vérifiés, événements WebSocket natif
+  rate-limités ; le serveur statique ne sert jamais les fichiers cachés
+  (`.git`, `.env`…) et compresse en gzip quand le client le demande.
 
 ---
 

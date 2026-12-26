@@ -1,10 +1,13 @@
 /**
  * BoomCursor — network/net.js
  * -------------------------------------------------------------
- * Client Socket.io : file d'attente publique (15 joueurs) et
- * salons privés. Le serveur est autoritatif sur la zone, les TNT,
- * le vent et les éliminations ; on lui envoie seulement la position
- * et les dashs de notre curseur.
+ * Client WebSocket natif : file d'attente publique (15 joueurs) et
+ * salons privés. Transport WebSocket natif (JSON {event, payload}) :
+ * le même protocole est servi par le Node local et le Durable Object.
+ * Le serveur est autoritatif sur la zone, les TNT,
+ * le vent, les événements d'arène, les bonus et les éliminations ;
+ * on lui envoie seulement la position et les dashs de notre curseur
+ * (positions et cooldowns sont validés côté serveur).
  *
  * Résolution de l'URL du serveur (dans l'ordre) :
  *   1. paramètre d'URL `?server=https://…` (http/https uniquement)
@@ -13,7 +16,6 @@
  *   4. origine courante (`window.location.origin`)
  */
 
-import { io } from 'socket.io-client';
 import { CONFIG } from '../config.js';
 
 const HEALTH_TIMEOUT_MS = 5000;
@@ -92,6 +94,167 @@ function isCrossOriginUrl(targetUrl) {
     return new URL(targetUrl).origin !== window.origin;
   } catch {
     return true;
+  }
+}
+
+
+/**
+ * Transport WebSocket natif, API minimale compatible avec l'ancien
+ * client WebSocket natif utilisé par `Net` : `on/off/emit/close`, `id`,
+ * `connected`, événements `connect` / `disconnect` / `connect_error`.
+ * Reconnexion automatique avec backoff, heartbeat applicatif
+ * (`__ping`/`__pong`, ignorés par la couche Net), envoi mis en file
+ * tant que le socket n'est pas ouvert.
+ */
+function toWsUrl(httpUrl) {
+  const u = new URL(httpUrl);
+  u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  u.pathname = `${u.pathname.replace(/\/+$/, '')}/ws`;
+  u.search = '';
+  u.hash = '';
+  return u.toString();
+}
+
+class NativeSocket {
+  constructor(url) {
+    this.id = null;
+    this.connected = false;
+    this._handlers = new Map();
+    this._outbox = [];
+    this._intentional = false;
+    this._retry = null;
+    this._heartbeat = null;
+    this._backoff = 600;
+    this._ws = null;
+    this._connect(toWsUrl(url), url);
+  }
+
+  on(event, cb) {
+    const arr = this._handlers.get(event) || [];
+    arr.push(cb);
+    this._handlers.set(event, arr);
+    return this;
+  }
+
+  off(event, cb) {
+    if (!cb) this._handlers.delete(event);
+    else this._handlers.set(event, (this._handlers.get(event) || []).filter((f) => f !== cb));
+    return this;
+  }
+
+  _fire(event, ...args) {
+    for (const cb of [...(this._handlers.get(event) || [])]) cb(...args);
+  }
+
+  emit(event, payload) {
+    const frame = JSON.stringify({ event, payload: payload ?? null });
+    if (this._ws && this._ws.readyState === WebSocket.OPEN) {
+      this._ws.send(frame);
+    } else if (!this._intentional) {
+      this._outbox.push(frame);
+      if (this._outbox.length > 100) this._outbox.shift();
+    }
+  }
+
+  close() {
+    this._intentional = true;
+    this.connected = false;
+    this._stopHeartbeat();
+    if (this._retry) {
+      clearTimeout(this._retry);
+      this._retry = null;
+    }
+    try {
+      this._ws?.close();
+    } catch {
+      /* déjà fermé */
+    }
+  }
+
+  _startHeartbeat() {
+    this._stopHeartbeat();
+    this._heartbeat = setInterval(() => {
+      if (this._ws && this._ws.readyState === WebSocket.OPEN) {
+        this._ws.send(JSON.stringify({ event: '__ping', payload: null }));
+      }
+    }, 20000);
+  }
+
+  _stopHeartbeat() {
+    if (this._heartbeat) {
+      clearInterval(this._heartbeat);
+      this._heartbeat = null;
+    }
+  }
+
+  _scheduleReconnect(httpUrl) {
+    if (this._intentional || this._retry) return;
+    const delay = this._backoff;
+    this._backoff = Math.min(3500, Math.round(this._backoff * 1.6));
+    this._retry = setTimeout(() => {
+      this._retry = null;
+      if (!this._intentional) this._connect(toWsUrl(httpUrl), httpUrl);
+    }, delay);
+  }
+
+  _connect(wsUrl, httpUrl) {
+    let ws;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (err) {
+      this._fire('connect_error', err);
+      this._scheduleReconnect(httpUrl);
+      return;
+    }
+    this._ws = ws;
+    let failed = false;
+
+    ws.addEventListener('open', () => {
+      if (this._ws !== ws || this._intentional) return;
+      this.connected = true;
+      this._backoff = 600;
+      const queued = this._outbox.splice(0, this._outbox.length);
+      for (const frame of queued) ws.send(frame);
+      this._startHeartbeat();
+      this._fire('connect');
+    });
+
+    ws.addEventListener('message', (ev) => {
+      if (this._ws !== ws) return;
+      let msg;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg.event !== 'string') return;
+      if (msg.event === '__id') {
+        this.id = msg.payload?.id || null;
+        return;
+      }
+      if (msg.event === '__pong') return;
+      this._fire(msg.event, msg.payload);
+    });
+
+    const onFail = (err) => {
+      if (failed || this._ws !== ws || this._intentional) return;
+      failed = true;
+      const wasConnected = this.connected;
+      this.connected = false;
+      this._stopHeartbeat();
+      if (wasConnected) {
+        this._fire('disconnect', 'transport close');
+      } else {
+        this._fire('connect_error', err instanceof Error ? err : new Error('WebSocket error'));
+        if (!this._intentional) this._fire('disconnect', 'io server disconnect');
+      }
+      this._scheduleReconnect(httpUrl);
+    };
+
+    ws.addEventListener('error', () => onFail(new Error('WebSocket error')));
+    ws.addEventListener('close', () => {
+      if (this.connected || !failed) onFail(new Error('WebSocket closed'));
+    });
   }
 }
 
@@ -205,7 +368,7 @@ export class Net {
             status: 'offline',
             reason: 'static-host',
             detail:
-              "Hébergeur statique détecté (ex. GitHub Pages) : le serveur Socket.io n'est pas actif à cette adresse.",
+              "Hébergeur statique détecté (ex. GitHub Pages) : le serveur WebSocket natif n'est pas actif à cette adresse.",
             latencyMs: null,
           });
         } else {
@@ -233,7 +396,7 @@ export class Net {
           status: 'offline',
           reason: looksHtml ? 'static-host' : 'http-error',
           detail: looksHtml
-            ? "Hébergeur statique détecté (ex. GitHub Pages) : cette page renvoie du HTML au lieu d'un serveur Socket.io."
+            ? "Hébergeur statique détecté (ex. GitHub Pages) : cette page renvoie du HTML au lieu d'un serveur WebSocket natif."
             : 'Réponse /health inattendue : ce serveur ne semble pas être BoomCursor.',
           latencyMs: null,
         });
@@ -257,7 +420,7 @@ export class Net {
     }
   }
 
-  /** Vérifie qu'un serveur répond, puis ouvre la connexion Socket.io. */
+  /** Vérifie qu'un serveur répond, puis ouvre la connexion WebSocket natif. */
   async connect(profile, { force = false } = {}) {
     if (profile) this.profile = profile;
     if (!this.available) {
@@ -311,14 +474,7 @@ export class Net {
       detail: 'Ouverture de la liaison temps réel…',
     });
 
-    const socket = io(this.url, {
-      transports: ['polling', 'websocket'],
-      withCredentials: !this.isCrossOrigin,
-      reconnection: true,
-      reconnectionDelay: 600,
-      reconnectionDelayMax: 3500,
-      timeout: 7000,
-    });
+    const socket = new NativeSocket(this.url);
     this.socket = socket;
 
     let failures = 0;
@@ -329,7 +485,7 @@ export class Net {
       this.#setStatus({
         status: 'online',
         reason: null,
-        detail: 'Serveur Socket.io prêt.',
+        detail: 'Serveur de jeu prêt.',
       });
       this.handlers.onOpen?.();
 
@@ -370,7 +526,7 @@ export class Net {
       this.#setStatus({
         status: 'offline',
         reason: 'socket-error',
-        detail: `Connexion temps réel Socket.io refusée${msg}.`,
+        detail: `Connexion temps réel refusée${msg}.`,
         latencyMs: null,
       });
       this.handlers.onOffline?.(this.status);
@@ -379,7 +535,7 @@ export class Net {
         if (this.pendingAction) this.#setPending(null);
         socket.close();
         this.socket = null;
-        this.handlers.onRoomError?.(`Impossible d'établir la connexion Socket.io${msg}.`);
+        this.handlers.onRoomError?.(`Impossible d'établir la connexion au serveur${msg}.`);
       }
     });
 
@@ -431,6 +587,10 @@ export class Net {
     socket.on('match:wind', (payload) => this.handlers.onWind?.(payload));
     socket.on('match:dash', (payload) => this.handlers.onDash?.(payload));
     socket.on('match:pushed', (payload) => this.handlers.onPushed?.(payload));
+    socket.on('match:pickup', (payload) => this.handlers.onPickup?.(payload));
+    socket.on('match:pickup-spawn', (payload) => this.handlers.onPickupSpawn?.(payload));
+    socket.on('match:shield-break', (payload) => this.handlers.onShieldBreak?.(payload));
+    socket.on('match:event', (payload) => this.handlers.onArenaEvent?.(payload));
     socket.on('match:dead', (payload) => this.handlers.onDead?.(payload));
     socket.on('match:you-dead', (payload) => this.handlers.onYouDead?.(payload));
     socket.on('match:end', (payload) => this.handlers.onMatchEnd?.(payload));
@@ -440,15 +600,21 @@ export class Net {
 
   buildInviteUrl(code) {
     const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    // Le lien doit rester jouable quand la page (ex. GitHub Pages) et le
+    // serveur de jeu (ex. VPS/Render) sont sur des origines différentes :
+    // dès que l'URL du serveur est distante (paramètre, env de build ou
+    // config), on la propage aux amis via `?server=`. Même origine que la
+    // page (un seul process Node) : rien à ajouter.
+    const needsServerParam = !!this.url && (this.isCrossOrigin || this.explicitServer);
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('room', clean);
-      if (this.explicitServer && this.url) {
+      if (needsServerParam) {
         url.searchParams.set('server', this.url);
       }
       return url.toString();
     } catch {
-      return this.explicitServer && this.url ? `room=${clean}&server=${encodeURIComponent(this.url)}` : `room=${clean}`;
+      return needsServerParam ? `room=${clean}&server=${encodeURIComponent(this.url)}` : `room=${clean}`;
     }
   }
 
