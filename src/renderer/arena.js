@@ -10,10 +10,12 @@
 
 import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
+import { COLORS, FONTS } from './theme.js';
+import { roundRect } from './cursors.js';
 
-const RED = '#e02424';
-const BORDEAUX = '#7f1d1d';
-const CHEVRON_RED = '#991b1b';
+const RED = COLORS.redBright;
+const BORDEAUX = COLORS.bordeaux;
+const CHEVRON_RED = COLORS.chevron;
 
 /**
  * @param {CanvasRenderingContext2D} ctx transformé en espace monde
@@ -59,6 +61,7 @@ export function drawArena(ctx, { zone, time, scale }) {
     /* ---------------- prochaine zone sûre pointillée ---------------- */
     ctx.save();
     ctx.setLineDash([px(10), px(8)]);
+    ctx.lineDashOffset = -time * px(22); // fourmis en marche vers l'intérieur
     ctx.lineWidth = px(1.8);
     ctx.strokeStyle = BORDEAUX;
     ctx.beginPath();
@@ -69,7 +72,8 @@ export function drawArena(ctx, { zone, time, scale }) {
 
   /* ---------------- double bordure rouge ---------------- */
   ctx.strokeStyle = RED;
-  ctx.lineWidth = px(4);
+  // bordure qui pulse dans les 3 dernières secondes avant fermeture
+  ctx.lineWidth = px(4 + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.9 : 0));
   ctx.beginPath();
   ctx.arc(0, 0, safe, 0, TAU);
   ctx.stroke();
@@ -86,8 +90,10 @@ export function drawArena(ctx, { zone, time, scale }) {
   if (shrinking) {
     /* ---------------- doubles chevrons vers le centre ---------------- */
     const mid = (safe + next) / 2;
-    // Léger mouvement vers l'intérieur, en douceur (allers-retours).
-    const drift = px(6) - (0.5 + 0.5 * Math.sin(time * 1.7)) * px(5);
+    // Boucle d'avancement vers le centre : les chevrons « voyagent » en continu.
+    const travel = (time * 0.55) % 1;
+    const drift = px(8) - travel * px(12);
+    const warnAlpha = countdown > 0 && countdown <= 3 ? 1 : 0.6;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -134,10 +140,30 @@ export function drawArena(ctx, { zone, time, scale }) {
       cy = Math.max(cy, -px(20));
       ctx.save();
       ctx.fillStyle = CHEVRON_RED;
-      ctx.font = `900 ${px(20)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      const urgent = countdown <= 3;
+      const pulse = urgent ? 1 + (0.5 - 0.5 * Math.cos(time * 9)) * 0.14 : 1;
+      const pw = px(46);
+      const ph2 = px(31);
+      ctx.translate(0, cy);
+      ctx.rotate(-0.04);
+      ctx.scale(pulse, pulse);
+      // pilule sous le chiffre
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = '#1b1712';
+      roundRect(ctx, -pw / 2 + px(2), -ph2 / 2 + px(3), pw, ph2, px(9));
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#f7f3ea';
+      roundRect(ctx, -pw / 2, -ph2 / 2, pw, ph2, px(9));
+      ctx.fill();
+      ctx.lineWidth = px(2.4);
+      ctx.strokeStyle = '#1b1712';
+      ctx.stroke();
+      ctx.fillStyle = urgent ? RED : CHEVRON_RED;
+      ctx.font = `800 ${px(19)}px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(countdown), 0, cy);
+      ctx.fillText(String(countdown), 0, px(1));
       ctx.restore();
     }
   }

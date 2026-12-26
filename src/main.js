@@ -245,7 +245,11 @@ function prepareStage() {
     if (ok) lockEverAcquired = true;
     else canvas.parentElement?.classList.add('is-unlocked');
   });
-  setTimeout(() => audio.launch(3), 60);
+  // Décompte cinématique 3 · 2 · 1 · GO ! (son + visuel synchronisés)
+  setTimeout(() => { audio.launch(1); ui.showLaunchCount(3); }, 60);
+  setTimeout(() => { audio.launch(1); ui.showLaunchCount(2); }, 520);
+  setTimeout(() => { audio.launch(1); ui.showLaunchCount(1); }, 980);
+  setTimeout(() => { audio.launch(3); ui.showLaunchCount(0); }, 1440);
   running = true;
 }
 
