@@ -61,7 +61,11 @@ export class PickupField {
       const interval = lerp(this.cfg.intervalFrom, this.cfg.intervalTo, k);
       this.timer = interval * this.rng.range(0.85, 1.2);
 
-      const type = this.#pickType();
+      let type = this.#pickType();
+      // Slow Motion : un seul exemplaire au sol à la fois (lisibilité).
+      if (type.id === 'slowmo' && this.list.some((pk) => pk.type === 'slowmo')) {
+        type = this.cfg.types.find((tp) => tp.id === 'shield') || type;
+      }
       // Position : moitié extérieure de la zone active (risque /
       // récompense), ancrée sur le centre courant — ou sur la
       // trajectoire A -> B pendant un déplacement de la zone.
@@ -78,7 +82,7 @@ export class PickupField {
         x: sx,
         y: sy,
         life: 0,
-        max: this.cfg.life,
+        max: type.id === 'slowmo' ? CONFIG.slowmo.lifeMs / 1000 : this.cfg.life,
       });
       events.push({ type: 'pickup-spawn', kind: type.id, x: sx, y: sy });
     }
@@ -106,6 +110,8 @@ export class PickupField {
             pl.shield = Math.min(1, pl.shield + 1);
           } else if (p.type === 'overcharge') {
             pl.overcharge = this.cfg.overchargeDuration;
+          } else if (p.type === 'slowmo') {
+            pl.slowmoStock = true;
           }
           events.push({
             type: 'pickup',

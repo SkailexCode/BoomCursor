@@ -182,6 +182,63 @@ export const CONFIG = {
   },
 
   /* ---------------------------------------------------------- */
+  /* Replay par données (snapshots légers + événements)         */
+  /* ---------------------------------------------------------- */
+  replay: {
+    snapshotHz: 25, // cadence d'enregistrement des snapshots (Hz)
+    maxSnapshots: 30000, // garde-fou mémoire (partie la plus longue)
+  },
+
+  /* ---------------------------------------------------------- */
+  /* Enregistrement vidéo navigateur (MediaRecorder)            */
+  /* ---------------------------------------------------------- */
+  recording: {
+    fps: 60, // captureStream
+    keepSec: 600, // buffer circulaire conservé (s) — partie complète incluse
+    clipSec: 15, // bouton "15 dernières secondes"
+    maxBitrate: 4500000, // bits/s du flux enregistré (compromis mémoire/qualité)
+    timesliceMs: 400, // découpage des chunks
+  },
+
+  /* ---------------------------------------------------------- */
+  /* Saisie & lancer de dynamite (drag & drop)                  */
+  /* ---------------------------------------------------------- */
+  tntGrab: {
+    grabRadius: 100, // portée de saisie (px monde, centre → dynamite)
+    carrySlow: 0.78, // vitesse souris × pendant qu'on tient une dynamite
+    throwFactor: 0.55, // vélocité de lancer = vélocité curseur × ce facteur
+    maxThrowSpeed: 1450, // plafond serveur de la vélocité de lancer (px/s)
+    friction: 2.0, // freinage exponentiel au sol (1/s)
+    bounce: 0.35, // restitution contre la limite du terrain
+  },
+
+  /* ---------------------------------------------------------- */
+  /* Bonus Slow Motion (touche G, timeScale global)             */
+  /* ---------------------------------------------------------- */
+  slowmo: {
+    durationMs: 4000, // durée du ralentissement
+    factor: 0.4, // facteur de temps (0,4×)
+    transitionMs: 350, // fondu d'entrée/sortie du ralentissement
+    lifeMs: 14000, // durée de vie au sol du bonus
+  },
+
+  /* ---------------------------------------------------------- */
+  /* Spectateur + réactions                                     */
+  /* ---------------------------------------------------------- */
+  spectator: {
+    reactionCooldownMs: 1200, // anti-spam des réactions flottantes
+    reactions: ['💀', '😂', '🔥'], // les 3 réactions proposées
+  },
+
+  /* ---------------------------------------------------------- */
+  /* Tactile / mobile                                           */
+  /* ---------------------------------------------------------- */
+  touch: {
+    sensitivity: 1.7, // multiplicateur du déplacement relatif au doigt
+    deadzone: 1.5, // px écran ignorés (micro-glissements)
+  },
+
+  /* ---------------------------------------------------------- */
   /* TNT                                                        */
   /* ---------------------------------------------------------- */
   tnt: {
@@ -263,6 +320,7 @@ export const CONFIG = {
     types: [
       { id: 'shield', label: 'Bouclier', weight: 1, color: '#1971c2' },
       { id: 'overcharge', label: 'Surcharge', weight: 0.9, color: '#f08c00' },
+      { id: 'slowmo', label: 'Slow Motion', weight: 0.35, color: '#7048e8' },
     ],
   },
 

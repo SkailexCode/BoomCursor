@@ -392,7 +392,8 @@ export function drawPickup(ctx, pk, project, scale, time) {
   const bob = Math.sin(time * 2.6 + pk.x * 0.01) * 4;
   const sy = sy0 + bob;
   const isShield = pk.type === 'shield';
-  const color = isShield ? '#1971c2' : '#f08c00';
+  const isSlow = pk.type === 'slowmo';
+  const color = isShield ? '#1971c2' : isSlow ? '#7048e8' : '#f08c00';
   const remain = pk.max - pk.life;
   const dying = remain < 3;
   const blink = dying ? 0.45 + 0.55 * Math.abs(Math.sin(time * 9)) : 1;
@@ -453,6 +454,35 @@ export function drawPickup(ctx, pk, project, scale, time) {
     ctx.stroke();
     ctx.globalAlpha = blink * 0.25;
     ctx.fill();
+    ctx.globalAlpha = blink;
+  } else if (isSlow) {
+    // sablier : deux triangles + caps (lisible, daltonien-friendly
+    // car la forme diffère des deux autres pastilles)
+    ctx.beginPath();
+    ctx.moveTo(sx - 7, sy - 9);
+    ctx.lineTo(sx + 7, sy - 9);
+    ctx.lineTo(sx, sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(sx - 7, sy + 9);
+    ctx.lineTo(sx + 7, sy + 9);
+    ctx.lineTo(sx, sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(sx - 8, sy - 10);
+    ctx.lineTo(sx + 8, sy - 10);
+    ctx.moveTo(sx - 8, sy + 10);
+    ctx.lineTo(sx + 8, sy + 10);
+    ctx.stroke();
+    // anneau pulsant supplémentaire (rare : il se remarque)
+    ctx.globalAlpha = blink * (0.35 + 0.3 * Math.sin(time * 5));
+    ctx.beginPath();
+    ctx.arc(sx, sy, size * 2.5 + Math.sin(time * 5) * 3, 0, TAU);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.globalAlpha = blink;
   } else {
     // éclair

@@ -28,7 +28,13 @@ import { TntField, WindSystem } from '../src/engine/hazards.js';
 import { EventDirector } from '../src/engine/events.js';
 import { PickupField } from '../src/engine/pickups.js';
 import { LaserSystem, laserHit } from '../src/engine/laser.js';
-import { MineField, chargePower, vortexAccel } from '../src/engine/mechanics.js';
+import {
+  MineField,
+  chargePower,
+  vortexAccel,
+  clampThrowVelocity,
+  nearestGrabbableTnt,
+} from '../src/engine/mechanics.js';
 import { createBots } from '../src/bots/bots.js';
 import { makeRng, TAU } from '../src/utils/math.js';
 
@@ -171,6 +177,8 @@ class Match {
     this.time = 0;
     this.over = false;
     this.lastSnapshot = 0;
+    // Slow Motion global autoritaire (un seul à la fois, anti-cumul).
+    this.slowmo = { untilWall: 0, byId: null, byName: null };
 
     /** @type {Map<string, object>} id → entité serveur */
     this.players = new Map();
@@ -217,6 +225,9 @@ class Match {
       _vortexPull: null,
       mineCdUntilWall: 0,
       grazes: 0,
+      slowmoStock: false,
+      _heldTntId: null,
+      _reactionAt: 0,
       body: null,
     };
     this.players.set(id, p);
@@ -256,6 +267,9 @@ class Match {
         _vortexPull: null,
         mineCdUntilWall: 0,
         grazes: 0,
+        slowmoStock: false,
+        _heldTntId: null,
+        _reactionAt: 0,
         x: bot.pos.x,
         y: bot.pos.y,
         alive: true,
@@ -414,6 +428,7 @@ class Match {
       ox = p.x + ((ox - p.x) / od) * DASH_ORIGIN_TOLERANCE;
       oy = p.y + ((oy - p.y) / od) * DASH_ORIGIN_TOLERANCE;
     }
+    if (p._heldTntId) return;
     const rawDx = Number.isFinite(Number(payload.dx)) ? Number(payload.dx) : 1;
     const rawDy = Number.isFinite(Number(payload.dy)) ? Number(payload.dy) : 0;
     const dl = Math.hypot(rawDx, rawDy);
@@ -475,6 +490,7 @@ class Match {
   handleChargeStart(id) {
     const p = this.players.get(id);
     if (!p || !p.alive || p.bot || this.over) return;
+    if (p._heldTntId) return; // on tient une dynamite : pas de charge
     if (this.time < (p.dashCdUntil || 0)) return;
     if (p._vortexUntilWall) this.stopVortex(p);
     p._chargeStartWall = Date.now();
@@ -507,7 +523,7 @@ class Match {
       return;
     }
     const nowW = Date.now();
-    if (p._chargeStartWall) return;
+    if (p._chargeStartWall || p._heldTntId) return;
     if (nowW < (p._vortexCdUntilWall || 0)) return;
     if (p._vortexUntilWall) return;
     p._vortexUntilWall = nowW + CONFIG.mousePlay.vortex.maxChannelMs;
@@ -521,6 +537,86 @@ class Match {
     if (channeled >= 800) {
       p._vortexCdUntilWall = Date.now() + CONFIG.mousePlay.vortex.cooldownMs;
     }
+  }
+
+  /** Slow Motion : un seul timeScale global, jamais cumulable. */
+  handleSlowmo(id) {
+    const p = this.players.get(id);
+    if (!p || !p.alive || p.bot || this.over) return;
+    if (!p.slowmoStock) return;
+    const nowW = Date.now();
+    if (nowW < this.slowmo.untilWall) return; // anti-cumul simultané
+    p.slowmoStock = false;
+    this.slowmo = {
+      untilWall: nowW + CONFIG.slowmo.durationMs,
+      byId: p.id,
+      byName: p.name,
+    };
+    sendToMatch(this.id, 'match:slowmo', {
+      leftSec: CONFIG.slowmo.durationMs / 1000,
+      byId: p.id,
+      byName: p.name,
+    });
+  }
+
+  /** Saisie de dynamite arbitrée : portée et exclusivité vérifiées ici. */
+  handleGrabStart(id) {
+    const p = this.players.get(id);
+    if (!p || !p.alive || p.bot || this.over) return;
+    if (p._heldTntId) return;
+    const t = nearestGrabbableTnt(this.tnt.list, p.x, p.y, CONFIG.tntGrab, p.id);
+    if (!t) return;
+    t.heldBy = p.id;
+    t.vx = 0;
+    t.vy = 0;
+    p._heldTntId = t.id;
+    p._chargeStartWall = 0;
+    if (p._vortexUntilWall) this.stopVortex(p);
+    sendToMatch(this.id, 'match:tnt-grab', { op: 'grab', id: t.id, heldBy: p.id });
+  }
+
+  /** Lancer : vélocité clampée au plafond config, vol simulé serveur. */
+  handleGrabThrow(id, payload = {}) {
+    const p = this.players.get(id);
+    if (!p || !p.alive || p.bot || this.over) return;
+    const t = this.tnt.list.find((o) => o.id === payload?.id);
+    if (!t || t.heldBy !== p.id) return;
+    const v = clampThrowVelocity(payload.vx, payload.vy);
+    t.heldBy = null;
+    t.vx = v.vx;
+    t.vy = v.vy;
+    p._heldTntId = null;
+    sendToMatch(this.id, 'match:tnt-grab', {
+      op: 'throw',
+      id: t.id,
+      vx: Math.round(v.vx),
+      vy: Math.round(v.vy),
+      byId: p.id,
+    });
+  }
+
+  /** Lâche toute dynamite tenue par un joueur (mort/déconnexion). */
+  #releaseHeld(p) {
+    if (!p?._heldTntId) return;
+    const t = this.tnt.list.find((o) => o.id === p._heldTntId);
+    if (t && t.heldBy === p.id) {
+      t.heldBy = null;
+      t.vx = 0;
+      t.vy = 0;
+    }
+    p._heldTntId = null;
+  }
+
+  /** Réaction spectateur : whitelist + cooldown léger anti-spam. */
+  handleReaction(id, payload = {}) {
+    const p = this.players.get(id);
+    if (!p || p.bot) return;
+    const emoji = String(payload?.emoji || '');
+    if (!CONFIG.spectator.reactions.includes(emoji)) return;
+    const nowW = Date.now();
+    if (nowW - (p._reactionAt || 0) < CONFIG.spectator.reactionCooldownMs) return;
+    p._reactionAt = nowW;
+    sendToMatch(this.id, 'match:reaction', { emoji, byId: p.id, byName: p.name });
   }
 
   /**
@@ -576,6 +672,7 @@ class Match {
     }
     p._chargeStartWall = 0;
     p._vortexUntilWall = 0;
+    this.#releaseHeld(p);
     p.alive = false;
     p.cause = cause || 'zone';
     p.deathTime = this.time;
@@ -724,6 +821,10 @@ class Match {
 
   tick(dt) {
     if (this.over) return;
+    // Slow Motion autoritaire : la simulation avance au facteur,
+    // la durée du bonus est mesurée en temps réel (mur).
+    const slowmoOn = Date.now() < this.slowmo.untilWall;
+    if (slowmoOn) dt *= CONFIG.slowmo.factor;
     this.time += dt;
 
     /* --- temporisateurs de bonus (côté serveur, fait foi) --- */
@@ -757,6 +858,26 @@ class Match {
       wind: this.wind,
       events: this.events,
     };
+
+    // Dynamites tenues : suivent le porteur ; purge si porteur parti
+    // (mort/déconnexion) — une dynamite ne reste jamais orpheline tenue.
+    for (const t of this.tnt.list) {
+      if (!t.heldBy) continue;
+      const holder = this.players.get(t.heldBy);
+      if (!holder || !holder.alive) {
+        t.heldBy = null;
+        t.vx = 0;
+        t.vy = 0;
+        for (const p of this.players.values()) {
+          if (p._heldTntId === t.id) p._heldTntId = null;
+        }
+        continue;
+      }
+      t.x = holder.x;
+      t.y = holder.y;
+      t.vx = 0;
+      t.vy = 0;
+    }
 
     const booms = this.tnt.update(dt, ctx);
     this.wind.update(dt, ctx);
@@ -993,7 +1114,18 @@ class Match {
         d: Math.round(t.duration * 100) / 100,
         w: t.wave,
         mega: !!t.mega,
+        hb: t.heldBy || '',
+        vx: Math.round(t.vx || 0),
+        vy: Math.round(t.vy || 0),
       })),
+      slowmo:
+        Date.now() < this.slowmo.untilWall
+          ? {
+              leftSec: Math.round(((this.slowmo.untilWall - Date.now()) / 1000) * 100) / 100,
+              byId: this.slowmo.byId,
+              byName: this.slowmo.byName,
+            }
+          : null,
       pickups: this.pickups.list.map((pk) => ({
         id: pk.id,
         type: pk.type,
@@ -1040,6 +1172,7 @@ class Match {
           (p.overcharge || 0) > 0 ? 1 : 0,
           chargePct,
           p._vortexUntilWall > nowW ? 1 : 0,
+          p.slowmoStock ? 1 : 0,
         ];
       }),
     };
@@ -1575,6 +1708,38 @@ function leaveRoom(socket, silent = false) {
         const match = matches.get(socket.data.matchId);
         if (!match) return;
         match.handleVortex(socket.id, payload || {});
+        return;
+      }
+
+      case 'slowmo': {
+        if (rateLimited(socket, 'slowmo', 2, 1000)) return;
+        const match = matches.get(socket.data.matchId);
+        if (!match) return;
+        match.handleSlowmo(socket.id);
+        return;
+      }
+
+      case 'grab-start': {
+        if (rateLimited(socket, 'grab-start', 4, 1000)) return;
+        const match = matches.get(socket.data.matchId);
+        if (!match) return;
+        match.handleGrabStart(socket.id);
+        return;
+      }
+
+      case 'grab-throw': {
+        if (rateLimited(socket, 'grab-throw', 4, 1000)) return;
+        const match = matches.get(socket.data.matchId);
+        if (!match) return;
+        match.handleGrabThrow(socket.id, payload || {});
+        return;
+      }
+
+      case 'reaction': {
+        if (rateLimited(socket, 'reaction', 3, 1000)) return;
+        const match = matches.get(socket.data.matchId);
+        if (!match) return;
+        match.handleReaction(socket.id, payload || {});
         return;
       }
 

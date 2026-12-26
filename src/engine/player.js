@@ -74,6 +74,7 @@ export class Player {
     this.vortexCd = 0; // cooldown de vortex restant (s)
     this._vortexT = 0; // temps de canalisation courant (s)
     this.grazes = 0; // frôlements francs réussis
+    this.slowmoStock = false; // bonus Slow Motion en réserve (1 max)
 
     /* --- stats --- */
     this.kills = 0;
@@ -127,6 +128,7 @@ export class Player {
     this.vortexCd = 0;
     this._vortexT = 0;
     this.grazes = 0;
+    this.slowmoStock = false;
   }
 
   /* ------------------------------------------------------------ */

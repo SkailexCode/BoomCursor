@@ -14,7 +14,10 @@ import { formatTime } from '../utils/math.js';
 import { hexAlpha } from '../renderer/cursors.js';
 
 export class EndScreen {
-  constructor(root = document, { onReplay, onMenu, onSpectate, onSkins, onCopy } = {}) {
+  constructor(
+    root = document,
+    { onReplay, onMenu, onSpectate, onSkins, onCopy, onWatchReplay, onExportVideo, onExportClip } = {},
+  ) {
     this.overlay = root.getElementById('overlay-end');
     this.el = {
       badge: root.getElementById('end-badge'),
@@ -30,6 +33,9 @@ export class EndScreen {
       copy: root.getElementById('btn-copy'),
       spectate: root.getElementById('btn-spectate'),
       skins: root.getElementById('btn-skins-end'),
+      watchReplay: root.getElementById('btn-watch-replay'),
+      exportVideo: root.getElementById('btn-export-video'),
+      exportClip: root.getElementById('btn-export-clip'),
       menu: root.getElementById('btn-menu'),
       note: root.getElementById('end-note'),
     };
@@ -45,9 +51,25 @@ export class EndScreen {
     this.el.spectate?.addEventListener('click', stop(onSpectate));
     this.el.skins?.addEventListener('click', stop(onSkins));
     this.el.copy?.addEventListener('click', stop(onCopy));
+    this.el.watchReplay?.addEventListener('click', stop(onWatchReplay));
+    this.el.exportVideo?.addEventListener('click', stop(() => onExportVideo?.(false)));
+    this.el.exportClip?.addEventListener('click', stop(() => onExportVideo?.(true)));
   }
 
   /** @param {object} result résultat du Game */
+  /**
+   * Boutons replay/export selon le support navigateur.
+   * supported=false → message clair, aucun bouton vidéo trompeur.
+   */
+  setVideoState({ supported = true, hasReplay = false } = {}) {
+    if (this.el.watchReplay) this.el.watchReplay.hidden = !hasReplay;
+    if (this.el.exportVideo) this.el.exportVideo.hidden = !supported;
+    if (this.el.exportClip) this.el.exportClip.hidden = !supported;
+    if (this.el.note && !supported) {
+      this.el.note.textContent = 'Export vidéo non supporté par ce navigateur — le replay reste regardable.';
+    }
+  }
+
   show(result) {
     this.lastResult = result;
     const survie = result.mode === 'survie';

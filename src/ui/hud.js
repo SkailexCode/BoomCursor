@@ -11,6 +11,7 @@
  * appelé à chaque frame).
  */
 
+import { CONFIG } from '../config.js';
 import { clamp, formatTime } from '../utils/math.js';
 import { iconMarkup } from './icons.js';
 
@@ -43,7 +44,12 @@ export class HUD {
       spectator: root.getElementById('spectator-bar'),
       ping: root.getElementById('hud-ping'),
       pingValue: root.getElementById('hud-ping-value'),
+      slowmo: root.getElementById('hud-slowmo'),
+      slowmoFill: root.getElementById('hud-slowmo-fill'),
+      specFollowed: root.getElementById('spec-followed'),
     };
+    this.onSlowmo = null; // bout HUD Slow Motion → activé par main.js
+    this.el.slowmo?.addEventListener('click', () => this.onSlowmo?.());
     this._last = {
       players: '',
       timer: '',
@@ -61,6 +67,21 @@ export class HUD {
 
   update(game, settings) {
     if (!game || !game.human) return;
+
+    /* --- bonus Slow Motion : badge stock + jauge durée restante --- */
+    if (this.el.slowmo) {
+      const stock = !!game.human.slowmoStock;
+      const left = typeof game.slowmoLeftSec === 'function' ? game.slowmoLeftSec() : 0;
+      const active = left > 0;
+      const show = stock || active;
+      if (this.el.slowmo.hidden === show) this.el.slowmo.hidden = !show;
+      this.el.slowmo.classList.toggle('is-active', active);
+      this.el.slowmo.classList.toggle('has-stock', stock && !active);
+      if (this.el.slowmoFill && active) {
+        const pct = clamp((left / Math.max(0.1, (CONFIG.slowmo?.durationMs || 4000) / 1000)) * 100, 0, 100);
+        this.el.slowmoFill.style.width = `${pct.toFixed(1)}%`;
+      }
+    }
 
     /* joueurs restants */
     const total = game.players.length;
@@ -256,6 +277,18 @@ export class HUD {
     if (!this.el.spectator) return;
     this.el.spectator.hidden = !on;
     this.root.body?.classList.toggle('is-spectating', !!on);
+  }
+
+  /** Nom du joueur suivi en spectateur (+ compteur de survivants). */
+  setSpectatorInfo(name, aliveText) {
+    if (this.el.specFollowed) {
+      const txt = name ? `Tu suis : ${name}` : 'Spectateur';
+      if (this.el.specFollowed.textContent !== txt) this.el.specFollowed.textContent = txt;
+    }
+    if (aliveText && this.el.players && this._last.players !== aliveText) {
+      this.el.players.textContent = aliveText;
+      this._last.players = aliveText;
+    }
   }
 
   reset() {

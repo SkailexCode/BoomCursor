@@ -777,3 +777,258 @@
     width: 13px;
     height: 13px;
   }}
+/* =============================================================
+   Slow Motion — vignette, badge HUD, tactile
+   ============================================================= */
+.slowmo-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(112, 72, 232, 0.38) 100%);
+  box-shadow: inset 0 0 90px rgba(112, 72, 232, 0.45);
+}
+#screen-game.is-slowmo .slowmo-vignette {
+  opacity: 1;
+}
+[data-contrast='high'] .slowmo-vignette {
+  background: radial-gradient(ellipse at center, transparent 46%, rgba(112, 72, 232, 0.62) 100%);
+}
+
+.hud-slowmo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px 8px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: #7048e8;
+  font: 800 12px/1 'Manrope', system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.hud-slowmo[hidden] {
+  display: none;
+}
+.hud-slowmo.has-stock {
+  animation: hud-slowmo-pulse 1.6s ease-in-out infinite;
+}
+.hud-slowmo.is-active {
+  background: #7048e8;
+  color: var(--white);
+}
+.hud-slowmo-key {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  border: 1.6px solid currentColor;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+.hud-slowmo-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+.hud-slowmo-bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--white);
+  transition: width 0.12s linear;
+}
+@keyframes hud-slowmo-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+/* Tactile : le badge devient un grand bouton bas d'écran,
+   au-dessus de la zone sûre (safe-area). */
+@media (pointer: coarse) {
+  .hud-slowmo {
+    min-height: 56px;
+    min-width: 92px;
+    padding: 10px 16px 14px;
+    font-size: 14px;
+  }
+  .hud-right .hud-slowmo {
+    position: fixed;
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+  }
+  .spectator-bar {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
+body.is-touch .hud-slowmo {
+  touch-action: manipulation;
+}
+
+/* =============================================================
+   Spectateur — joueur suivi + réactions en bord d'écran
+   ============================================================= */
+.spec-followed {
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.spec-reactions {
+  display: inline-flex;
+  gap: 4px;
+}
+.spec-react {
+  font-size: 17px;
+  line-height: 1;
+  padding: 5px 7px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  cursor: pointer;
+}
+.spec-react:active {
+  transform: scale(0.92);
+}
+.reaction-floater {
+  position: absolute;
+  z-index: 45;
+  font-size: 30px;
+  pointer-events: none;
+  filter: drop-shadow(2px 2px 0 rgba(27, 23, 18, 0.35));
+  animation: reaction-float 2.3s ease-out forwards;
+}
+@keyframes reaction-float {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.7);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(0) scale(1.12);
+  }
+  24% {
+    transform: translateY(-4px) scale(1);
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-52px) scale(1);
+  }
+}
+
+/* =============================================================
+   Lecteur de replay (player.js)
+   ============================================================= */
+#replay-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(27, 23, 18, 0.55);
+}
+#replay-overlay[hidden] {
+  display: none;
+}
+.replay-modal {
+  width: min(980px, 100%);
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  background: var(--card);
+  border: 3px solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: 6px 6px 0 var(--ink);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.replay-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.replay-status {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted-2);
+}
+#rp-canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 2px solid var(--ink);
+  border-radius: var(--r);
+  background: #f6f1e5;
+}
+#rp-seek {
+  width: 100%;
+  accent-color: #7048e8;
+}
+.replay-controls,
+.replay-export,
+.replay-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.replay-controls .is-on {
+  background: #7048e8;
+  color: var(--white);
+}
+.replay-export input[type='number'] {
+  width: 72px;
+  padding: 5px 7px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--white);
+  font: 700 12px 'JetBrains Mono', monospace;
+}
+.replay-export select,
+.replay-follow select {
+  padding: 5px 7px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--white);
+  font: 700 12px 'Manrope', system-ui, sans-serif;
+}
+.replay-import {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+canvas {
+  touch-action: none;
+}
+[data-contrast='high'] .hud-slowmo {
+  border-width: 3px;
+}
+[data-contrast='high'] .spec-react,
+[data-contrast='high'] .replay-modal {
+  border-width: 3px;
+}
+@media (prefers-colorblind) {
+  .hud-slowmo.is-active {
+    background: #7048e8;
+  }
+}

@@ -9,6 +9,24 @@
       content="BoomCursor : un battle royale nerveux où tu incarnes un curseur de souris dans une arène qui se referme. TNT, rafales de vent, une seule vie."
     />
     <meta name="theme-color" content="#f2ede3" />
+    <!-- Open Graph / partage Discord & réseaux sociaux -->
+    <meta property="og:title" content="BoomCursor — Battle royale de curseurs" />
+    <meta
+      property="og:description"
+      content="Incarne un curseur dans une arène qui se referme : TNT, vent, laser rotatif, une seule vie. Solo ou jusqu'à 15 en salon privé."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="assets/og-boomcursor.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="BoomCursor : un curseur orange dans une arène, dynamite et explosion BOOM !" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BoomCursor — Battle royale de curseurs" />
+    <meta
+      name="twitter:description"
+      content="Un battle royale nerveux où tu incarnes un curseur de souris. TNT, vent, laser — une seule vie."
+    />
+    <meta name="twitter:image" content="assets/og-boomcursor.jpg" />
     <!-- Favicon inline (bombe) : aucun asset externe requis -->
     <link
       rel="icon"
@@ -169,6 +187,7 @@
         <div class="game-stage">
           <canvas id="game-canvas"></canvas>
           <div class="danger-vignette" id="danger-vignette"></div>
+          <div class="slowmo-vignette" id="slowmo-vignette" aria-hidden="true"></div>
           <div class="flash" id="flash"></div>
         </div>
 
@@ -211,6 +230,11 @@
               <span class="wind-arrow" data-icon="wind"></span>
               <span class="wind-bars"><i></i><i></i><i></i></span>
             </div>
+            <button class="hud-slowmo" id="hud-slowmo" type="button" hidden aria-label="Activer le Slow Motion (G)">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12M6 21h12M7 3v3l5 5 5-5V3M7 21v-3l5-5 5 5v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+              <span class="hud-slowmo-key">G</span>
+              <span class="hud-slowmo-bar"><i id="hud-slowmo-fill"></i></span>
+            </button>
             <button class="hud-btn" id="btn-mute" type="button" aria-label="Couper le son">
               <span data-icon="sound"></span>
             </button>
@@ -230,11 +254,19 @@
         <div class="spectator-bar" id="spectator-bar" hidden>
           <span class="spec-dot" aria-hidden="true"></span>
           <span class="spec-label">Spectateur</span>
+          <span class="spec-followed" id="spec-followed">Spectateur</span>
+          <button class="spec-btn" id="btn-spec-prev" type="button" aria-label="Joueur suivi précédent (←)">‹</button>
+          <button class="spec-btn" id="btn-spec-next" type="button" aria-label="Joueur suivi suivant (→)">›</button>
+          <span class="spec-reactions" role="group" aria-label="Réactions">
+            <button class="spec-react" type="button" data-emoji="💀" aria-label="Réaction 💀">💀</button>
+            <button class="spec-react" type="button" data-emoji="😂" aria-label="Réaction 😂">😂</button>
+            <button class="spec-react" type="button" data-emoji="🔥" aria-label="Réaction 🔥">🔥</button>
+          </span>
           <button class="spec-btn" id="btn-spec-replay" type="button">
             <span class="btn-ico" data-icon="replay"></span>
             <span>Rejouer</span>
           </button>
-          <button class="spec-btn" id="btn-spec-menu" type="button">Menu</button>
+          <button class="spec-btn" id="btn-spec-menu" type="button">Quitter</button>
         </div>
 
         <!-- Pause -->
@@ -316,6 +348,18 @@
             </button>
 
             <div class="end-actions">
+              <button class="btn-secondary btn-compact" id="btn-watch-replay" type="button" hidden>
+                <span class="btn-ico" data-icon="replay"></span>
+                <span class="btn-label">Revoir la partie</span>
+              </button>
+              <button class="btn-secondary btn-compact" id="btn-export-video" type="button" hidden>
+                <span class="btn-ico" data-icon="copy"></span>
+                <span class="btn-label">Vidéo complète</span>
+              </button>
+              <button class="btn-secondary btn-compact" id="btn-export-clip" type="button" hidden>
+                <span class="btn-ico" data-icon="copy"></span>
+                <span class="btn-label">15 dernières secondes</span>
+              </button>
               <button class="btn-secondary btn-compact" id="btn-copy" type="button">
                 <span class="btn-ico" data-icon="copy"></span>
                 <span class="btn-label">Copier mon score</span>
@@ -578,6 +622,10 @@
             <button class="link-copy" id="btn-copy-room" type="button">
               <span data-icon="link"></span>
               <span id="copy-label">Copier le lien d'invitation</span>
+            </button>
+            <button class="link-copy" id="btn-copy-code" type="button">
+              <span data-icon="copy"></span>
+              <span>Copier le code</span>
             </button>
 
             <div class="drawer-section">
