@@ -52,6 +52,20 @@ const MIME = {
 
 const indexHtml = () => fs.readFileSync(path.join(STATIC_DIR, 'index.html'));
 
+/* Cache mémoire des statiques (données + gzip), invalidé par mtime :
+   en production les fichiers ne changent qu'au déploiement, le gzip
+   n'est donc calculé qu'une fois par version de fichier. */
+const staticCache = new Map();
+
+/** Cache HTTP : bundle hashé immutable, assets 1 jour, HTML revalidé. */
+function cacheControlFor(filePath, ext) {
+  if (ext === '.html') return 'no-cache, no-store, must-revalidate';
+  const base = filePath.split('/').pop();
+  if (/^index-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(base)) return 'public, max-age=31536000, immutable';
+  if (filePath.startsWith('/assets/')) return 'public, max-age=86400';
+  return 'public, max-age=60';
+}
+
 
 const core = createGameCore({
   queueMaxWait: Number(process.env.QUEUE_MAX_WAIT || 18000),
@@ -108,50 +122,50 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  fs.readFile(abs, (err, data) => {
-    const ext = path.extname(abs).toLowerCase();
-    if (err) {
-      const isAsset =
-        filePath.startsWith('/assets/') ||
-        filePath.startsWith('/styles/') ||
-        filePath.startsWith('/src/') ||
-        (ext && ext !== '.html');
-      if (isAsset) {
-        res.writeHead(404, {
-          ...staticCors,
-          'content-type': 'text/plain; charset=utf-8',
-          'cache-control': 'no-store',
-        });
-        res.end('Not found');
-        return;
-      }
-      // Redirige les sous-chemins inconnus vers / (conserve ?room= et ?server=)
-      // pour que les chemins relatifs ./assets/... se résolvent toujours.
-      if (filePath !== '/index.html') {
-        res.writeHead(302, {
-          ...staticCors,
-          location: `/${url.search || ''}`,
-          'cache-control': 'no-store',
-        });
-        res.end();
-        return;
-      }
-      try {
-        res.writeHead(200, {
-          ...staticCors,
-          'content-type': MIME['.html'],
-          'cache-control': 'no-cache, no-store, must-revalidate',
-        });
-        res.end(indexHtml());
-      } catch {
-        res.writeHead(404, staticCors).end('Not found');
-      }
+  const ext = path.extname(abs).toLowerCase();
+  const respondNotFound = () => {
+    const isAsset =
+      filePath.startsWith('/assets/') ||
+      filePath.startsWith('/styles/') ||
+      filePath.startsWith('/src/') ||
+      (ext && ext !== '.html');
+    if (isAsset) {
+      res.writeHead(404, {
+        ...staticCors,
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+      res.end('Not found');
       return;
     }
+    // Redirige les sous-chemins inconnus vers / (conserve ?room= et ?server=)
+    // pour que les chemins relatifs ./assets/... se résolvent toujours.
+    if (filePath !== '/index.html') {
+      res.writeHead(302, {
+        ...staticCors,
+        location: `/${url.search || ''}`,
+        'cache-control': 'no-store',
+      });
+      res.end();
+      return;
+    }
+    try {
+      res.writeHead(200, {
+        ...staticCors,
+        'content-type': MIME['.html'],
+        'cache-control': 'no-cache, no-store, must-revalidate',
+      });
+      res.end(indexHtml());
+    } catch {
+      res.writeHead(404, staticCors).end('Not found');
+    }
+  };
+
+  const serveEntry = (entry) => {
     const headers = {
       ...staticCors,
       'content-type': MIME[ext] || 'application/octet-stream',
-      'cache-control': ext === '.html' ? 'no-cache, no-store, must-revalidate' : 'public, max-age=60',
+      'cache-control': cacheControlFor(filePath, ext),
     };
     if (req.method === 'HEAD') {
       res.writeHead(200, headers).end();
@@ -159,16 +173,43 @@ const server = http.createServer((req, res) => {
     }
     const compressible = ['.html', '.js', '.mjs', '.css', '.json', '.svg'].includes(ext);
     if (compressible && /(?:^|,)\s*gzip\b/.test(req.headers['accept-encoding'] || '')) {
-      zlib.gzip(data, (gzErr, gz) => {
+      if (entry.gz) {
+        res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' }).end(entry.gz);
+        return;
+      }
+      zlib.gzip(entry.data, (gzErr, gz) => {
         if (gzErr) {
-          res.writeHead(200, headers).end(data);
+          res.writeHead(200, headers).end(entry.data);
           return;
         }
+        entry.gz = gz;
         res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' }).end(gz);
       });
       return;
     }
-    res.writeHead(200, headers).end(data);
+    res.writeHead(200, headers).end(entry.data);
+  };
+
+  fs.stat(abs, (statErr, st) => {
+    if (statErr) {
+      respondNotFound();
+      return;
+    }
+    const cached = staticCache.get(abs);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      serveEntry(cached);
+      return;
+    }
+    fs.readFile(abs, (err, data) => {
+      if (err) {
+        respondNotFound();
+        return;
+      }
+      if (staticCache.size > 64) staticCache.clear();
+      const entry = { mtimeMs: st.mtimeMs, size: st.size, data, gz: null };
+      staticCache.set(abs, entry);
+      serveEntry(entry);
+    });
   });
 });
 
@@ -198,6 +239,10 @@ wss.on('connection', (ws) => {
     data: { matchId: null, room: null, _rl: {} },
     send(event, payload) {
       if (ws.readyState === 1) ws.send(JSON.stringify({ event, payload: payload ?? null }));
+    },
+    // Payload déjà sérialisé (broadcasts du cœur : une seule stringification)
+    sendRaw(raw) {
+      if (ws.readyState === 1) ws.send(raw);
     },
   };
   core.connect(session);

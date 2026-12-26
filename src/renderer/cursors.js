@@ -296,6 +296,43 @@ function drawStatusRings(ctx, sx, sy, radius, player, isSelf, time) {
   }
   ctx.restore();
 
+  // impulsion chargée : anneau qui se remplit (plein = relâche !)
+  const cr = player.chargeRatio || 0;
+  if (cr > 0.02) {
+    const full = cr >= 0.999;
+    ctx.save();
+    ctx.lineWidth = isSelf ? 3.4 : 2.6;
+    ctx.strokeStyle = full ? '#f76707' : player.color;
+    ctx.beginPath();
+    ctx.arc(sx, sy, radius + 8, -Math.PI / 2, -Math.PI / 2 + TAU * cr);
+    ctx.stroke();
+    if (full) {
+      ctx.strokeStyle = '#f76707';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.lineDashOffset = -time * 46;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius + 13, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // vortex en canalisation : 3 arcs tournants autour du lanceur
+  if (player.vortexing) {
+    ctx.save();
+    ctx.strokeStyle = '#7048e8';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a0 = time * 2.6 + (i * TAU) / 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius + 17, a0, a0 + 1.15);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // bouclier actif
   if (player.shield > 0) {
     ctx.save();

@@ -224,6 +224,96 @@ export function drawTnt(ctx, t, project, scale, time) {
  * émetteur central ancré sur le centre mobile de la zone.
  * @param {{phase:string, angle:number, width:number, left:number}} laser
  */
+/**
+ * Mine magnétique : pastille sombre à 3 bâtons, cœur qui clignote
+ * (lent pendant l'armement, rapide armée), cercle de déclenchement
+ * pointillé et anneau de la couleur du poseur. Lisible en 1 seconde,
+ * aucun danger sans télégraphe (armement + cercle affichés).
+ */
+export function drawMine(ctx, m, project, scale, time) {
+  const cfg = CONFIG.mousePlay.mine;
+  const [sx, sy] = project(m.x, m.y);
+  const s = clamp(scale, 0.45, 2.2);
+  const armed = m.armed === true || (time - (m.placedAt ?? 0)) * 1000 >= cfg.armMs;
+  const armRatio = clamp(((time - (m.placedAt ?? 0)) * 1000) / cfg.armMs, 0, 1);
+
+  ctx.save();
+
+  // --- zones au sol ---
+  if (armed) {
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = RED;
+    ctx.beginPath();
+    ctx.arc(sx, sy, cfg.killRadius * scale, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = RED;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.lineDashOffset = -time * 26;
+    ctx.beginPath();
+    ctx.arc(sx, sy, cfg.triggerRadius * scale, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  } else {
+    // armement en cours : arc de progression autour de la mine
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 24 * s, -Math.PI / 2, -Math.PI / 2 + TAU * armRatio);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // --- arcs magnétiques tournants ---
+  ctx.strokeStyle = m.color || INK;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = 0.85;
+  for (let i = 0; i < 4; i++) {
+    const a0 = time * 1.9 + (i * TAU) / 4;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 21 * s, a0, a0 + 0.7);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // --- corps : socle + 3 mini-bâtons de dynamite ---
+  const bodyR = 13 * s;
+  ctx.fillStyle = '#2b2118';
+  ctx.beginPath();
+  ctx.arc(sx, sy + 3 * s, bodyR, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  for (let i = -1; i <= 1; i++) {
+    ctx.save();
+    ctx.translate(sx + i * 6.5 * s, sy + 2 * s);
+    ctx.rotate(i * 0.26);
+    ctx.fillStyle = '#c1442e';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, -3.4 * s, -13 * s, 6.8 * s, 15 * s, 3 * s);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // --- cœur clignotant (rythme = état d'armement) ---
+  const blink = armed ? (Math.sin(time * 14) > 0 ? 1 : 0.2) : 0.45 + 0.3 * Math.sin(time * 4);
+  ctx.globalAlpha = blink;
+  ctx.fillStyle = RED;
+  ctx.beginPath();
+  ctx.arc(sx, sy + 3 * s, 4.2 * s, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
 export function drawLaser(ctx, laser, zoneRadius, time, scale, ox = 0, oy = 0) {
   if (!laser || !zoneRadius) return;
   const px = (v) => v / scale;

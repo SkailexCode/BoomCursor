@@ -16,7 +16,7 @@
  */
 
 import { clamp } from '../utils/math.js';
-import { isHighContrast } from './theme.js';
+import { COLORS, isHighContrast } from './theme.js';
 
 /* ============================================================== */
 /* Utilitaires                                                    */
@@ -424,6 +424,34 @@ export function getTntSprite(hcOverride = null) {
     if (spr) tntCache.set(key, spr);
   }
   return spr;
+}
+
+/* ============================================================== */
+/* Tuile de hachures (arène) : motif pré-rendu, répété en        */
+/* pattern rotatif — zéro trait redessiné par frame.             */
+/* ============================================================== */
+
+const hatchTileCache = new Map();
+
+/**
+ * Tuile 12×12 unités (rendue ×4) : ligne verticale à cheval sur le
+ * bord x=0 (dessinée des deux côtés → couture invisible).
+ */
+export function getHatchTile(hcOverride = null) {
+  const hc = hcOverride ?? isHighContrast();
+  const key = hc ? 1 : 0;
+  let tile = hatchTileCache.get(key);
+  if (tile) return tile;
+  const SS = 4;
+  const c = makeCanvas(12 * SS, 12 * SS);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = COLORS.hatch;
+  const w = 2.6 * SS;
+  ctx.fillRect(0, 0, w / 2, 12 * SS);
+  ctx.fillRect(12 * SS - w / 2, 0, w / 2, 12 * SS);
+  hatchTileCache.set(key, c);
+  return c;
 }
 
 /* ============================================================== */

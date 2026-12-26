@@ -16,7 +16,7 @@ import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
 import { drawArena } from './arena.js';
 import { drawPlayer } from './cursors.js';
-import { drawTnt, drawPickup, WindVisuals, drawLaser } from './hazards.js';
+import { drawTnt, drawMine, drawPickup, WindVisuals, drawLaser } from './hazards.js';
 import { Particles } from './particles.js';
 
 export class Renderer {
@@ -145,6 +145,25 @@ export class Renderer {
         this.shakeAmp = Math.min(CONFIG.feel.shakeMax, this.shakeAmp + 1.2);
         break;
       }
+      case 'graze': {
+        // frôlement franc : bleu distinct + texte (signal non-coloré)
+        this.particles.burst(ev.x, ev.y, '#1971c2', 10, 220);
+        this.particles.ring(ev.x, ev.y, 52, { color: '#1971c2', width: 2.4, max: 0.3 });
+        const glabel = ev.combo > 1 ? `FRÔLÉ ! ×${ev.combo}` : 'FRÔLÉ !';
+        this.particles.text(ev.x, ev.y - 34, glabel, {
+          color: '#1864ab',
+          size: 15 + Math.min(6, ev.combo || 1),
+          life: 0.95,
+        });
+        if (ev.combo > 1) {
+          this.particles.text(ev.x, ev.y - 12, `+${ev.score}`, { color: '#1b1712', size: 12, life: 0.8 });
+        }
+        break;
+      }
+      case 'mine-place': {
+        this.particles.ring(ev.x, ev.y, 40, { color: ev.color || '#c92a2a', width: 2.4, max: 0.35 });
+        break;
+      }
       case 'dash-wall': {
         this.particles.ring(ev.x, ev.y, 44, { color: '#1b1712', width: 2.4, max: 0.26 });
         this.shakeAmp = Math.min(CONFIG.feel.shakeMax, this.shakeAmp + 3);
@@ -266,6 +285,11 @@ export class Renderer {
       drawTnt(ctx, t, project, this.scale, this.time);
     }
 
+    /* ---------- 3b. Mines magnétiques ---------- */
+    for (const m of game.mines?.list || []) {
+      drawMine(ctx, m, project, this.scale, this.time);
+    }
+
     /* ---------- 4. Curseurs ---------- */
     // Sur un écran étroit, afficher les 11 pseudos rend l'arène illisible :
     // on garde le joueur et ses voisins immédiats.
@@ -288,8 +312,4 @@ export class Renderer {
     // un dégradé plein écran en canvas coûtait très cher pour rien.
   }
 
-  /** Pas de simulation mais un rendu "vivant" pour l'écran d'accueil. */
-  static drawIdlePreview() {
-    return TAU;
-  }
 }

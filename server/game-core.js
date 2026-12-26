@@ -28,6 +28,7 @@ import { TntField, WindSystem } from '../src/engine/hazards.js';
 import { EventDirector } from '../src/engine/events.js';
 import { PickupField } from '../src/engine/pickups.js';
 import { LaserSystem, laserHit } from '../src/engine/laser.js';
+import { MineField, chargePower, vortexAccel } from '../src/engine/mechanics.js';
 import { createBots } from '../src/bots/bots.js';
 import { makeRng, TAU } from '../src/utils/math.js';
 
@@ -69,13 +70,32 @@ export function createGameCore(options = {}) {
   function sendTo(id, event, payload) {
     sessions.get(id)?.send(event, payload);
   }
+  /* Sérialisation unique par diffusion : le même payload part vers
+     tous les clients sans re-stringifier à chaque envoi (snapshot
+     10 Hz × 15 joueurs). sendRaw si le transport le supporte (Node),
+     repli send(event, payload) sinon (Durable Object). */
   function sendToMatch(matchId, event, payload) {
+    let raw = null;
     for (const s of sessions.values()) {
-      if (s.data.matchId === matchId) s.send(event, payload);
+      if (s.data.matchId !== matchId) continue;
+      if (typeof s.sendRaw === 'function') {
+        if (raw === null) raw = JSON.stringify({ event, payload: payload ?? null });
+        s.sendRaw(raw);
+      } else {
+        s.send(event, payload);
+      }
     }
   }
   function broadcastAll(event, payload) {
-    for (const s of sessions.values()) s.send(event, payload);
+    let raw = null;
+    for (const s of sessions.values()) {
+      if (typeof s.sendRaw === 'function') {
+        if (raw === null) raw = JSON.stringify({ event, payload: payload ?? null });
+        s.sendRaw(raw);
+      } else {
+        s.send(event, payload);
+      }
+    }
   }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -145,6 +165,8 @@ class Match {
     this.director = new EventDirector(this.rng, CONFIG);
     this.pickups = new PickupField(this.rng, CONFIG);
     this.laser = new LaserSystem(this.rng, CONFIG);
+    this.mines = new MineField();
+    this._grazeCd = new Map();
     this.events = [];
     this.time = 0;
     this.over = false;
@@ -185,7 +207,16 @@ class Match {
       _pushedByAt: -Infinity,
       _lastPosWall: 0,
       _jumpUntil: 0,
+      _jumpAllowance: 0,
       _graceAt: 0,
+      _chargeStartWall: 0,
+      _dashUntilWall: 0,
+      _vortexUntilWall: 0,
+      _vortexStartedWall: 0,
+      _vortexCdUntilWall: 0,
+      _vortexPull: null,
+      mineCdUntilWall: 0,
+      grazes: 0,
       body: null,
     };
     this.players.set(id, p);
@@ -216,6 +247,15 @@ class Match {
         _pushedByAt: -Infinity,
         _lastPosWall: 0,
         _jumpUntil: 0,
+        _jumpAllowance: 0,
+        _chargeStartWall: 0,
+        _dashUntilWall: 0,
+        _vortexUntilWall: 0,
+        _vortexStartedWall: 0,
+        _vortexCdUntilWall: 0,
+        _vortexPull: null,
+        mineCdUntilWall: 0,
+        grazes: 0,
         x: bot.pos.x,
         y: bot.pos.y,
         alive: true,
@@ -327,7 +367,7 @@ class Match {
     }
     const dt = Math.min(2, Math.max(0, (nowWall - p._lastPosWall) / 1000));
     p._lastPosWall = nowWall;
-    const jump = nowWall < (p._jumpUntil || 0) ? JUMP_ALLOWANCE_PX : 0;
+    const jump = nowWall < (p._jumpUntil || 0) ? p._jumpAllowance || JUMP_ALLOWANCE_PX : 0;
     const allowed = CONFIG.cursor.maxSpeed * dt + POS_TOLERANCE_PX + jump;
     const dx = tx - p.x;
     const dy = ty - p.y;
@@ -353,8 +393,19 @@ class Match {
     const cooldown =
       CONFIG.dash.cooldown * ((p.overcharge || 0) > 0 ? CONFIG.dash.overchargeFactor : 1);
     if (now < (p.dashCdUntil || 0)) return;
+    // Impulsion chargée : durée mesurée côté serveur depuis le
+    // 'charge-start' (repli : chargeMs du payload, toujours clampé
+    // à la charge maximale du config — aucun avantage au-delà).
+    const chargeCfg = CONFIG.mousePlay.charge;
+    let chargeMs = Number(payload.chargeMs) || 0;
+    if (p._chargeStartWall) chargeMs = Date.now() - p._chargeStartWall;
+    p._chargeStartWall = 0;
+    const pw = chargePower(Math.min(Math.max(0, chargeMs), chargeCfg.maxMs));
     p.dashCdUntil = now + cooldown;
     p._jumpUntil = Date.now() + JUMP_WINDOW_MS;
+    p._jumpAllowance = JUMP_ALLOWANCE_PX * pw.impulseMult;
+    p._dashUntilWall = Date.now() + 240 + 360 * pw.ratio;
+    if (p._vortexUntilWall) this.stopVortex(p);
 
     let ox = Number.isFinite(Number(payload.x)) ? Number(payload.x) : p.x;
     let oy = Number.isFinite(Number(payload.y)) ? Number(payload.y) : p.y;
@@ -379,11 +430,12 @@ class Match {
       dx,
       dy,
       color: p.color,
-      radius: CONFIG.dash.radius,
+      radius: Math.round(CONFIG.dash.radius * pw.radiusMult),
+      charge: Math.round(pw.ratio * 100) / 100,
     });
 
-    const R = CONFIG.dash.radius;
-    const P = CONFIG.dash.push;
+    const R = CONFIG.dash.radius * pw.radiusMult;
+    const P = CONFIG.dash.push * pw.pushMult;
     for (const o of this.players.values()) {
       if (o.id === p.id || !o.alive) continue;
       const vx = o.x - cx;
@@ -392,22 +444,82 @@ class Match {
       if (d > R || d < 0.001) continue;
       const falloff = 1 - d / R;
       const strength = P * (0.35 + falloff * 0.65);
-      o._pushedById = p.id;
+      this.applyPush(o, vx, vy, strength, p);
+    }
+  }
+
+  /** Pousse un joueur : bot déplacé localement, humain via match:pushed. */
+  applyPush(o, dx, dy, strength, by) {
+    const d = Math.hypot(dx, dy) || 1;
+    if (by) {
+      o._pushedById = by.id;
       o._pushedByAt = this.time;
-      if (o.bot && o.body) {
-        o.body.push(vx, vy, strength);
-        o.x = o.body.pos.x;
-        o.y = o.body.pos.y;
-      } else if (!o.bot) {
-        o._jumpUntil = Date.now() + JUMP_WINDOW_MS;
-        sendTo(o.id, 'match:pushed', {
-          dx: vx / d,
-          dy: vy / d,
-          strength: Math.round(strength),
-          byId: p.id,
-          byName: p.name,
-        });
-      }
+    }
+    if (o.bot && o.body) {
+      o.body.push(dx, dy, strength);
+      o.x = o.body.pos.x;
+      o.y = o.body.pos.y;
+    } else if (!o.bot) {
+      o._jumpUntil = Date.now() + JUMP_WINDOW_MS;
+      sendTo(o.id, 'match:pushed', {
+        dx: dx / d,
+        dy: dy / d,
+        strength: Math.round(strength),
+        byId: by ? by.id : null,
+        byName: by ? by.name : null,
+      });
+    }
+  }
+
+  /** Début de charge d'impulsion (la durée est mesurée ici). */
+  handleChargeStart(id) {
+    const p = this.players.get(id);
+    if (!p || !p.alive || p.bot || this.over) return;
+    if (this.time < (p.dashCdUntil || 0)) return;
+    if (p._vortexUntilWall) this.stopVortex(p);
+    p._chargeStartWall = Date.now();
+  }
+
+  /** Pose de mine : position et cooldown validés côté serveur. */
+  handleMine(id) {
+    const p = this.players.get(id);
+    if (!p || !p.alive || p.bot || this.over) return;
+    const nowW = Date.now();
+    if (nowW < (p.mineCdUntilWall || 0)) return;
+    const m = this.mines.place(p.id, p.x, p.y, p.color, this.time);
+    if (!m) return;
+    p.mineCdUntilWall = nowW + CONFIG.mousePlay.mine.cooldown;
+    sendToMatch(this.id, 'match:mine', {
+      id: m.id,
+      ownerId: p.id,
+      x: Math.round(m.x),
+      y: Math.round(m.y),
+      color: p.color,
+    });
+  }
+
+  /** Canalisation du vortex : bornée en durée et en recharge. */
+  handleVortex(id, payload = {}) {
+    const p = this.players.get(id);
+    if (!p || !p.alive || p.bot || this.over) return;
+    if (!payload?.on) {
+      this.stopVortex(p);
+      return;
+    }
+    const nowW = Date.now();
+    if (p._chargeStartWall) return;
+    if (nowW < (p._vortexCdUntilWall || 0)) return;
+    if (p._vortexUntilWall) return;
+    p._vortexUntilWall = nowW + CONFIG.mousePlay.vortex.maxChannelMs;
+    p._vortexStartedWall = nowW;
+  }
+
+  stopVortex(p) {
+    if (!p || !p._vortexUntilWall) return;
+    const channeled = Date.now() - (p._vortexStartedWall || Date.now());
+    p._vortexUntilWall = 0;
+    if (channeled >= 800) {
+      p._vortexCdUntilWall = Date.now() + CONFIG.mousePlay.vortex.cooldownMs;
     }
   }
 
@@ -462,6 +574,8 @@ class Match {
       const killer = this.players.get(p._pushedById);
       if (killer) killer.kills = (killer.kills || 0) + 1;
     }
+    p._chargeStartWall = 0;
+    p._vortexUntilWall = 0;
     p.alive = false;
     p.cause = cause || 'zone';
     p.deathTime = this.time;
@@ -476,6 +590,72 @@ class Match {
     });
     if (!p.bot) sendTo(p.id, 'match:you-dead', { cause: p.cause, rank: p.rank });
     return 'dead';
+  }
+
+  /** Frôlement franc serveur : remboursement de dash du dasheur. */
+  #checkGraze(a, b) {
+    const cfg = CONFIG.mousePlay.graze;
+    const nowW = Date.now();
+    for (const [dasher, other] of [[a, b], [b, a]]) {
+      const spd = Math.hypot(dasher._vx || 0, dasher._vy || 0);
+      const dashing = spd > cfg.minSpeed * 0.45 && (dasher.bot || (dasher._dashUntilWall || 0) > nowW);
+      if (!dashing) continue;
+      const key = `${dasher.id}|${other.id}`;
+      const last = this._grazeCd.get(key) ?? -9;
+      if (this.time - last < cfg.pairCooldown) continue;
+      this._grazeCd.set(key, this.time);
+      dasher.grazes = (dasher.grazes || 0) + 1;
+      const cd =
+        CONFIG.dash.cooldown * ((dasher.overcharge || 0) > 0 ? CONFIG.dash.overchargeFactor : 1);
+      const until = dasher.dashCdUntil || this.time;
+      dasher.dashCdUntil = Math.min(until, Math.max(this.time, until - cd * cfg.dashRefund));
+      sendToMatch(this.id, 'match:graze', {
+        id: dasher.id,
+        otherId: other.id,
+        x: Math.round((a.x + b.x) / 2),
+        y: Math.round((a.y + b.y) / 2),
+      });
+      break;
+    }
+    if (this._grazeCd.size > 400) this._grazeCd.clear();
+  }
+
+  /** Vortex autoritaire : expiration des canaux + attraction des cibles. */
+  #applyVortexes(dt) {
+    const cfg = CONFIG.mousePlay.vortex;
+    const nowW = Date.now();
+    for (const c of this.players.values()) {
+      if (!c._vortexUntilWall) continue;
+      if (nowW > c._vortexUntilWall || !c.alive) {
+        this.stopVortex(c);
+        continue;
+      }
+      if (c.bot) continue;
+      for (const o of this.players.values()) {
+        if (o === c || !o.alive) continue;
+        const dx = c.x - o.x;
+        const dy = c.y - o.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= cfg.radius || d < 1) continue;
+        const a = vortexAccel(d, cfg);
+        const mv = a * dt;
+        const ux = dx / d;
+        const uy = dy / d;
+        if (o.bot && o.body) {
+          o.body.base.x += ux * mv * 0.6;
+          o.body.base.y += uy * mv * 0.6;
+          o.body.offset.x += ux * mv * 0.45;
+          o.body.offset.y += uy * mv * 0.45;
+          o.x = o.body.pos.x;
+          o.y = o.body.pos.y;
+        } else if (!o.bot) {
+          o.x += ux * mv * 0.6;
+          o.y += uy * mv * 0.6;
+          o._jumpUntil = Date.now() + JUMP_WINDOW_MS;
+          o._vortexPull = { dx: ux, dy: uy, a, byId: c.id, byName: c.name };
+        }
+      }
+    }
   }
 
   /**
@@ -516,7 +696,12 @@ class Match {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const d = Math.hypot(dx, dy);
-        if (d >= R || d < 0.001) continue;
+        if (d < 0.001) continue;
+        if (d >= R) {
+          // Frôlement franc : un dasheur passe à ras sans toucher.
+          if (d <= R + CONFIG.mousePlay.graze.band) this.#checkGraze(a, b);
+          continue;
+        }
         const nx = dx / d;
         const ny = dy / d;
         let sep = (R - d) * 0.5;
@@ -601,6 +786,9 @@ class Match {
       p.y = p.body.pos.y;
     }
 
+    /* --- vortex : expiration des canaux puis forces --- */
+    this.#applyVortexes(dt);
+
     /* --- collisions douces entre curseurs (serveur) --- */
     this.#resolveBumps(dt);
 
@@ -679,6 +867,44 @@ class Match {
       );
     }
 
+    /* --- mines magnétiques autoritaires --- */
+    {
+      const cfg = CONFIG.mousePlay.mine;
+      const targets = [];
+      for (const p of this.players.values()) {
+        if (p.alive) targets.push({ id: p.id, x: p.x, y: p.y, alive: true });
+      }
+      const hits = this.mines.update(dt, { time: this.time, players: targets });
+      for (const m of hits) {
+        const owner = this.players.get(m.ownerId) || null;
+        sendToMatch(this.id, 'match:mine-boom', {
+          id: m.id,
+          x: Math.round(m.x),
+          y: Math.round(m.y),
+          ownerId: m.ownerId,
+          color: m.color,
+          expired: !!m.expired,
+        });
+        if (m.expired) continue;
+        for (const p of this.players.values()) {
+          if (!p.alive) continue;
+          const dx = p.x - m.x;
+          const dy = p.y - m.y;
+          const d = Math.hypot(dx, dy);
+          if (d <= cfg.killRadius) {
+            if (owner && owner !== p) {
+              p._pushedById = owner.id;
+              p._pushedByAt = this.time;
+            }
+            this.kill(p, 'mine');
+          } else if (d < cfg.pushRadius) {
+            const strength = cfg.push * (1 - (d - cfg.killRadius) / (cfg.pushRadius - cfg.killRadius));
+            this.applyPush(p, dx, dy, strength, owner);
+          }
+        }
+      }
+    }
+
     /* --- éliminations (après un court délai de spawn) : TNT puis zone --- */
     if (this.time > 0.6) {
       for (const b of booms) {
@@ -709,6 +935,22 @@ class Match {
     /* --- diffusion --- */
     if (this.time * 1000 - this.lastSnapshot >= SNAPSHOT_MS) {
       this.lastSnapshot = this.time * 1000;
+      // Poussées de vortex accumulées : un message par joueur concerné
+      // (le client les applique via le même canal que les ondes de choc).
+      for (const p of this.players.values()) {
+        if (!p._vortexPull) continue;
+        const vp = p._vortexPull;
+        p._vortexPull = null;
+        if (!p.bot && p.alive) {
+          sendTo(p.id, 'match:pushed', {
+            dx: vp.dx,
+            dy: vp.dy,
+            strength: Math.round(vp.a * 0.12),
+            byId: vp.byId,
+            byName: vp.byName,
+          });
+        }
+      }
       this.broadcastSnapshot();
     }
   }
@@ -781,15 +1023,25 @@ class Match {
         interval: Math.round((this.director.interval || 1) * 100) / 100,
       },
       laser: { ...this.laser.snapshot(), w: CONFIG.laser.halfWidth || 5 },
-      // [id, x, y, vivant, bouclier, surcharge]
-      p: [...this.players.values()].map((p) => [
-        p.id,
-        Math.round(p.x),
-        Math.round(p.y),
-        p.alive ? 1 : 0,
-        (p.shield || 0) > 0 ? 1 : 0,
-        (p.overcharge || 0) > 0 ? 1 : 0,
-      ]),
+      // [id, x, y, vivant, bouclier, surcharge, charge%, vortex]
+      p: [...this.players.values()].map((p) => {
+        const nowW = Date.now();
+        const chargePct = p._chargeStartWall
+          ? Math.round(
+              Math.min(1, Math.max(0, (nowW - p._chargeStartWall) / CONFIG.mousePlay.charge.maxMs)) * 100,
+            )
+          : 0;
+        return [
+          p.id,
+          Math.round(p.x),
+          Math.round(p.y),
+          p.alive ? 1 : 0,
+          (p.shield || 0) > 0 ? 1 : 0,
+          (p.overcharge || 0) > 0 ? 1 : 0,
+          chargePct,
+          p._vortexUntilWall > nowW ? 1 : 0,
+        ];
+      }),
     };
   }
 
@@ -1299,6 +1551,30 @@ function leaveRoom(socket, silent = false) {
         const match = matches.get(socket.data.matchId);
         if (!match) return;
         match.handleDash(socket.id, payload || {});
+        return;
+      }
+
+      case 'charge-start': {
+        if (rateLimited(socket, 'charge-start', 4, 1000)) return;
+        const match = matches.get(socket.data.matchId);
+        if (!match) return;
+        match.handleChargeStart(socket.id);
+        return;
+      }
+
+      case 'mine': {
+        if (rateLimited(socket, 'mine', 4, 1000)) return;
+        const match = matches.get(socket.data.matchId);
+        if (!match) return;
+        match.handleMine(socket.id);
+        return;
+      }
+
+      case 'vortex': {
+        if (rateLimited(socket, 'vortex', 6, 1000)) return;
+        const match = matches.get(socket.data.matchId);
+        if (!match) return;
+        match.handleVortex(socket.id, payload || {});
         return;
       }
 

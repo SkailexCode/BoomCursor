@@ -670,6 +670,9 @@ export class Net {
     socket.on('match:pickup', (payload) => this.handlers.onPickup?.(payload));
     socket.on('match:pickup-spawn', (payload) => this.handlers.onPickupSpawn?.(payload));
     socket.on('match:shield-break', (payload) => this.handlers.onShieldBreak?.(payload));
+    socket.on('match:mine', (payload) => this.handlers.onMine?.(payload));
+    socket.on('match:mine-boom', (payload) => this.handlers.onMineBoom?.(payload));
+    socket.on('match:graze', (payload) => this.handlers.onGraze?.(payload));
     socket.on('match:event', (payload) => this.handlers.onArenaEvent?.(payload));
     socket.on('match:dead', (payload) => this.handlers.onDead?.(payload));
     socket.on('match:you-dead', (payload) => this.handlers.onYouDead?.(payload));
@@ -786,9 +789,27 @@ export class Net {
     this.socket.emit('pos', { x, y });
   }
 
-  sendDash(x, y, dx, dy) {
+  sendDash(x, y, dx, dy, chargeMs = 0) {
     if (!this.connected) return;
-    this.socket.emit('dash', { x: Math.round(x), y: Math.round(y), dx, dy });
+    this.socket.emit('dash', { x: Math.round(x), y: Math.round(y), dx, dy, chargeMs: Math.round(chargeMs) || 0 });
+  }
+
+  /** Début de charge d'impulsion : le serveur mesure la durée. */
+  sendChargeStart() {
+    if (!this.connected) return;
+    this.socket.emit('charge-start');
+  }
+
+  /** Demande de pose de mine (position + cooldown validés serveur). */
+  sendMine() {
+    if (!this.connected) return;
+    this.socket.emit('mine');
+  }
+
+  /** Canalisation du vortex (on/off), bornée côté serveur. */
+  sendVortex(on) {
+    if (!this.connected) return;
+    this.socket.emit('vortex', { on: !!on });
   }
 
   leaveMatch() {

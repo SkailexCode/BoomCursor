@@ -214,6 +214,16 @@ export class HUD {
       row.appendChild(arrow);
       row.appendChild(tail);
       row.classList.add('is-laser');
+    } else if (d.cause === 'mine') {
+      const arrow = document.createElement('span');
+      arrow.className = 'kf-arrow';
+      arrow.textContent = '→';
+      const tail = document.createElement('span');
+      tail.className = 'kf-tail';
+      tail.textContent = d.killerName ? `mine de ${d.killerIsHuman ? 'Toi' : d.killerName}` : 'mine';
+      row.appendChild(arrow);
+      row.appendChild(tail);
+      row.classList.add('is-mine');
     } else {
       const arrow = document.createElement('span');
       arrow.className = 'kf-arrow';

@@ -294,6 +294,8 @@ export class AudioEngine {
       }
     }
     this.activeLoops.clear();
+    this.chargeOff();
+    this.vortexOff();
   }
 
   /* ------------------------------------------------------------ */
@@ -572,6 +574,165 @@ export class AudioEngine {
     osc.connect(lp).connect(gain).connect(this.master);
     osc.start(t);
     this._tension = { osc, gain };
+  }
+
+  /** Impulsion chargée : oscillateur qui monte avec la charge. */
+  chargeOn() {
+    if (!this.#ready() || this._charge) return;
+    const t = this.now;
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(110, t);
+    lp.type = 'lowpass';
+    lp.frequency.value = 900;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.setTargetAtTime(0.035, t, 0.06);
+    osc.connect(lp).connect(gain).connect(this.master);
+    osc.start(t);
+    this._charge = { osc, gain };
+  }
+
+  /** ratio 0→1 pendant la charge ; null = arrêt propre. */
+  setCharge(ratio) {
+    if (ratio === null || ratio === undefined) {
+      this.chargeOff();
+      return;
+    }
+    if (!this._charge) this.chargeOn();
+    if (!this._charge || !this.ctx) return;
+    const t = this.now;
+    const r = Math.max(0, Math.min(1, ratio));
+    this._charge.osc.frequency.setTargetAtTime(110 + r * 540, t, 0.05);
+    this._charge.gain.gain.setTargetAtTime(0.035 + r * 0.045, t, 0.08);
+  }
+
+  chargeOff() {
+    if (!this._charge || !this.ctx) {
+      this._charge = null;
+      return;
+    }
+    const { osc, gain } = this._charge;
+    this._charge = null;
+    const t = this.now;
+    try {
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0.0001, t, 0.05);
+      osc.frequency.setTargetAtTime(90, t, 0.06);
+      osc.stop(t + 0.3);
+    } catch {
+      /* déjà arrêté */
+    }
+  }
+
+  /** Relâchement chargé : coup de vent grave, proportionnel à la charge. */
+  chargeRelease(ratio = 0) {
+    this.chargeOff();
+    if (!this.#ready()) return;
+    const t = this.now;
+    const r = Math.max(0, Math.min(1, ratio));
+    const src = this.#noiseSource();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(900 + r * 2200, t);
+    bp.frequency.exponentialRampToValueAtTime(320, t + 0.28);
+    const g = this.ctx.createGain();
+    this.#env(g, t, 0.004, 0.2 + r * 0.14, 0.12 + r * 0.14);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t);
+    src.stop(t + 0.4);
+  }
+
+  /** Frôlement franc : whoosh aigu + blip qui monte avec le combo. */
+  graze(combo = 1) {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const src = this.#noiseSource();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2.2;
+    bp.frequency.setValueAtTime(1400, t);
+    bp.frequency.exponentialRampToValueAtTime(3400, t + 0.12);
+    const g = this.ctx.createGain();
+    this.#env(g, t, 0.003, 0.12, 0.13);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t);
+    src.stop(t + 0.16);
+    const o = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(660 * Math.pow(1.12, Math.min(combo - 1, 7)), t);
+    this.#env(og, t, 0.003, 0.1, 0.08);
+    o.connect(og).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.13);
+  }
+
+  /** Pose de mine : double blip carré. */
+  minePlace() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    [0, 0.07].forEach((off, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(i === 0 ? 330 : 495, t + off);
+      this.#env(g, t + off, 0.003, 0.07, 0.07);
+      o.connect(g).connect(this.master);
+      o.start(t + off);
+      o.stop(t + off + 0.09);
+    });
+  }
+
+  /** Bip d'approche de mine (step 0 loin → 2 proche). */
+  mineBeep(step = 0) {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(760 + step * 260, t);
+    this.#env(g, t, 0.002, 0.06, 0.09);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.08);
+  }
+
+  /** Vortex : nappe grave pendant la canalisation. */
+  vortexOn() {
+    if (!this.#ready() || this._vortex) return;
+    const t = this.now;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const lp = this.ctx.createBiquadFilter();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(64, t);
+    lp.type = 'lowpass';
+    lp.frequency.value = 320;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.setTargetAtTime(0.06, t, 0.15);
+    osc.connect(lp).connect(gain).connect(this.master);
+    osc.start(t);
+    this._vortex = { osc, gain };
+  }
+
+  vortexOff() {
+    if (!this._vortex || !this.ctx) {
+      this._vortex = null;
+      return;
+    }
+    const { osc, gain } = this._vortex;
+    this._vortex = null;
+    const t = this.now;
+    try {
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0.0001, t, 0.08);
+      osc.stop(t + 0.35);
+    } catch {
+      /* déjà arrêté */
+    }
   }
 
   /** 0 → calme, 1 → la zone va craquer. */

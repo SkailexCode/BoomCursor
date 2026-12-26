@@ -22,6 +22,43 @@ import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
 import { COLORS, FONTS, isHighContrast } from './theme.js';
 import { roundRect } from './cursors.js';
+import { getHatchTile } from './spriteArt.js';
+
+// Dégradés d'arène mis en cache (rayons arrondis par tranches) : les
+// objets CanvasGradient sont réutilisés entre frames au lieu d'être
+// recréés à chaque rendu (même aspect, zéro allocation par frame).
+const gradCache = new Map();
+function cachedGrad(key, make) {
+  let g = gradCache.get(key);
+  if (!g) {
+    if (gradCache.size > 72) gradCache.clear();
+    g = make();
+    gradCache.set(key, g);
+  }
+  return g;
+}
+
+// Motif de hachures pré-rendu (tuile bakée), rotatif -40° via
+// setTransform ; repli sur les traits si l'API est absente.
+let hatchPatCache = null;
+function hatchPattern(ctx, scale, hc) {
+  try {
+    if (typeof DOMMatrix === 'undefined') return null;
+    const bucket = Math.round(scale * 200);
+    const key = `${hc ? 1 : 0}:${bucket}`;
+    if (hatchPatCache?.key === key) return hatchPatCache.pat;
+    const tile = getHatchTile(hc);
+    if (!tile) return null;
+    const pat = ctx.createPattern(tile, 'repeat');
+    if (!pat || typeof pat.setTransform !== 'function') return null;
+    const k = 11 / scale / 12; // tuile de 12 unités → ~11 px écran
+    pat.setTransform(new DOMMatrix().rotate(-40).scale(k, k));
+    hatchPatCache = { key, pat };
+    return pat;
+  } catch {
+    return null;
+  }
+}
 
 // Palette lue en direct sur COLORS à chaque frame (bascule
 // contraste élevé immédiate, sans rechargement).
@@ -58,22 +95,28 @@ export function drawArena(ctx, { zone, time, scale }) {
   const mainC = hc ? COLORS.redBright : '#ef4444';
   const softC = hc ? COLORS.redBright : '#dc2626';
 
-  // Hachures diagonales -40° clippées à la forme fournie.
+  // Hachures diagonales -40° (motif pré-rendu, repli traits si besoin).
   const hatchClip = (clipFn) => {
     ctx.save();
     ctx.beginPath();
     clipFn();
-    ctx.clip();
-    ctx.rotate((-40 * Math.PI) / 180);
-    const hatchOuter = safe * 1.45;
-    ctx.strokeStyle = COLORS.hatch;
-    ctx.lineWidth = px(1.3);
-    ctx.beginPath();
-    for (let x = -hatchOuter; x <= hatchOuter; x += px(11)) {
-      ctx.moveTo(x, -hatchOuter);
-      ctx.lineTo(x, hatchOuter);
+    const pat = hatchPattern(ctx, scale, hc);
+    if (pat) {
+      ctx.fillStyle = pat;
+      ctx.fill('evenodd');
+    } else {
+      ctx.clip();
+      ctx.rotate((-40 * Math.PI) / 180);
+      const hatchOuter = safe * 1.45;
+      ctx.strokeStyle = COLORS.hatch;
+      ctx.lineWidth = px(1.3);
+      ctx.beginPath();
+      for (let x = -hatchOuter; x <= hatchOuter; x += px(11)) {
+        ctx.moveTo(x, -hatchOuter);
+        ctx.lineTo(x, hatchOuter);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
     ctx.restore();
   };
 
@@ -81,24 +124,30 @@ export function drawArena(ctx, { zone, time, scale }) {
   ctx.translate(cx, cy); // tout le dessin est relatif au centre courant
 
   /* ---------------- halo de tempête (hors-zone) ---------------- */
-  const halo = ctx.createRadialGradient(0, 0, safe * 0.82, 0, 0, safe * 1.18);
-  halo.addColorStop(0, `rgba(${bandRGB},0)`);
-  halo.addColorStop(0.88, `rgba(${bandRGB},0.3)`);
-  halo.addColorStop(1, `rgba(${bandRGB},0)`);
+  const halo = cachedGrad(`h${hc ? 1 : 0}:${Math.round(safe / 4)}`, () => {
+    const g = ctx.createRadialGradient(0, 0, safe * 0.82, 0, 0, safe * 1.18);
+    g.addColorStop(0, `rgba(${bandRGB},0)`);
+    g.addColorStop(0.88, `rgba(${bandRGB},0.3)`);
+    g.addColorStop(1, `rgba(${bandRGB},0)`);
+    return g;
+  });
   ctx.fillStyle = halo;
   ctx.beginPath();
   ctx.arc(0, 0, safe * 1.18, 0, TAU);
   ctx.fill();
 
   /* ---------------- sol de l'arène (dégradé radial) ---------------- */
-  const floor = ctx.createRadialGradient(0, -safe * 0.08, safe * 0.1, 0, 0, safe);
-  if (hc) {
-    floor.addColorStop(0, '#ffffff');
-    floor.addColorStop(1, '#dceaff');
-  } else {
-    floor.addColorStop(0, '#fffdf9');
-    floor.addColorStop(1, '#f6efe5');
-  }
+  const floor = cachedGrad(`f${hc ? 1 : 0}:${Math.round(safe / 4)}`, () => {
+    const g = ctx.createRadialGradient(0, -safe * 0.08, safe * 0.1, 0, 0, safe);
+    if (hc) {
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(1, '#dceaff');
+    } else {
+      g.addColorStop(0, '#fffdf9');
+      g.addColorStop(1, '#f6efe5');
+    }
+    return g;
+  });
   ctx.fillStyle = floor;
   ctx.beginPath();
   ctx.arc(0, 0, safe, 0, TAU);
@@ -106,10 +155,13 @@ export function drawArena(ctx, { zone, time, scale }) {
 
   if (shrinking) {
     /* ---------------- bande de tempête dégradée ---------------- */
-    const band = ctx.createRadialGradient(0, 0, next, 0, 0, safe);
-    band.addColorStop(0, `rgba(${bandRGB},0.06)`);
-    band.addColorStop(0.8, `rgba(${bandRGB},0.2)`);
-    band.addColorStop(1, `rgba(${edgeRGB},0.34)`);
+    const band = cachedGrad(`b${hc ? 1 : 0}:${Math.round(next / 4)}:${Math.round(safe / 4)}`, () => {
+      const g = ctx.createRadialGradient(0, 0, next, 0, 0, safe);
+      g.addColorStop(0, `rgba(${bandRGB},0.06)`);
+      g.addColorStop(0.8, `rgba(${bandRGB},0.2)`);
+      g.addColorStop(1, `rgba(${edgeRGB},0.34)`);
+      return g;
+    });
     ctx.fillStyle = band;
     ctx.beginPath();
     ctx.arc(0, 0, safe, 0, TAU);
@@ -136,10 +188,13 @@ export function drawArena(ctx, { zone, time, scale }) {
 
   if (state === 'final' && safe > 2) {
     /* ---------------- fermeture finale : bande + hachures ---------------- */
-    const bandF = ctx.createRadialGradient(0, 0, 0, 0, 0, safe);
-    bandF.addColorStop(0, `rgba(${bandRGB},0.04)`);
-    bandF.addColorStop(0.75, `rgba(${bandRGB},0.16)`);
-    bandF.addColorStop(1, `rgba(${edgeRGB},0.34)`);
+    const bandF = cachedGrad(`bf${hc ? 1 : 0}:${Math.round(safe / 4)}`, () => {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, safe);
+      g.addColorStop(0, `rgba(${bandRGB},0.04)`);
+      g.addColorStop(0.75, `rgba(${bandRGB},0.16)`);
+      g.addColorStop(1, `rgba(${edgeRGB},0.34)`);
+      return g;
+    });
     ctx.fillStyle = bandF;
     ctx.beginPath();
     ctx.arc(0, 0, safe, 0, TAU);
