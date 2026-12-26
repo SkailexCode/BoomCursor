@@ -98,8 +98,20 @@ export class BotBrain {
     const p = this.p;
     const { zone, tnts, players, pickups = [] } = ctx;
 
-    // Rayon cible : on vise l'intérieur du rayon FUTUR.
-    const futureR = zone.radiusAt(zone.time + this.lookahead);
+    // Rayon cible : on vise l'intérieur du rayon FUTUR. En fin de
+    // partie mobile, la cible anticipée = prochaine zone sûre
+    // (centre cible + rayon cible) : les bots la rejoignent au
+    // lieu de rester collés au centre qui s'en va.
+    const zState = zone.state || 'classic';
+    const moving = zState === 'mobile-warn' || zState === 'mobile-move';
+    const lookX = moving ? zone.targetX : zone.x || 0;
+    const lookY = moving ? zone.targetY : zone.y || 0;
+    const futureR =
+      zState === 'final' || zState === 'closed'
+        ? zone.radius
+        : moving
+          ? zone.targetRadius
+          : zone.radiusAt(zone.time + this.lookahead);
     const desiredR = Math.max(36, futureR - 28 - this.margin * 0.5);
 
     // Errance : un cap qui tourne lentement.
@@ -110,7 +122,7 @@ export class BotBrain {
     const hardLimit = Math.max(20, zone.radius - 8);
     const softLimit = Math.min(desiredR, hardLimit - 26);
     const probe = clamp(desiredR * 0.55, 90, 240);
-    const rNow = Math.hypot(p.pos.x, p.pos.y);
+    const rNow = Math.hypot(p.pos.x - lookX, p.pos.y - lookY); // distance à la cible anticipée
 
     let bestScore = -Infinity;
     let bestDir = null;
@@ -125,17 +137,20 @@ export class BotBrain {
       let score = 0;
 
       /* ---- 1. Sécurité de la zone (priorité absolue) ---- */
-      const rp = Math.hypot(px, py);
+      // rp = distance au centre COURANT (mortel), rl = distance à
+      // la cible anticipée (centre mobile visé en fin de partie).
+      const rp = Math.hypot(px - (zone.x || 0), py - (zone.y || 0));
+      const rl = Math.hypot(px - lookX, py - lookY);
       if (rp > hardLimit) {
         score -= 100000 + (rp - hardLimit) * 50;
-      } else if (rp > softLimit) {
-        score -= (rp - softLimit) * 26;
+      } else if (rl > softLimit) {
+        score -= (rl - softLimit) * 26;
       } else {
-        score += (1 - rp / Math.max(1, softLimit)) * 80;
+        score += (1 - rl / Math.max(1, softLimit)) * 80;
       }
       if (rNow > softLimit) {
-        const inwardX = -p.pos.x / (rNow || 1);
-        const inwardY = -p.pos.y / (rNow || 1);
+        const inwardX = (lookX - p.pos.x) / (rNow || 1);
+        const inwardY = (lookY - p.pos.y) / (rNow || 1);
         score += (dx * inwardX + dy * inwardY) * 900;
       }
 

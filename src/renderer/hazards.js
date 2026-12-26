@@ -215,12 +215,13 @@ export function drawTnt(ctx, t, project, scale, time) {
  * `active` : faisceau net centre → bord qui tourne.
  * @param {{phase:string, angle:number, width:number, left:number}} laser
  */
-export function drawLaser(ctx, laser, zoneRadius, time, scale) {
+export function drawLaser(ctx, laser, zoneRadius, time, scale, ox = 0, oy = 0) {
   if (!laser || !zoneRadius) return;
   const px = (v) => v / scale;
   const ex = Math.cos(laser.angle) * zoneRadius;
   const ey = Math.sin(laser.angle) * zoneRadius;
   ctx.save();
+  ctx.translate(ox, oy); // émetteur = centre mobile de la zone
   ctx.lineCap = 'round';
   if (laser.phase === 'warning') {
     const pulse = 0.45 + 0.3 * Math.sin(time * 11);

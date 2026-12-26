@@ -141,6 +141,7 @@ export class Game {
     this.pickups.reset();
     this.laser.rng = this.rng;
     this.laser.reset();
+    this.zone.rng = this.rng;
     this.zone.reset();
 
     this.lastAliveCount = this.players.length;
@@ -287,6 +288,7 @@ export class Game {
     };
 
     if (!this.online) this.zone.update(dt);
+    else this.#smoothZone(dt);
     if (this.zone.phase !== this.phaseSeen) {
       this.phaseSeen = this.zone.phase;
       if (this.zone.phase > 1) {
@@ -346,7 +348,7 @@ export class Game {
       const hw = (CONFIG.laser.halfWidth || 5) + 3;
       for (const p of this.players) {
         if (!p.alive || p.isRemote) continue;
-        if (laserHit(p.pos.x, p.pos.y, this.laser.angle, len, hw)) this.#kill(p, 'laser');
+        if (laserHit(p.pos.x, p.pos.y, this.laser.angle, len, hw, this.zone.x, this.zone.y)) this.#kill(p, 'laser');
       }
     }
 
@@ -358,9 +360,12 @@ export class Game {
           const res = this.#kill(p, 'zone');
           if (res === 'shielded') {
             // Repoussé vers l'intérieur pour laisser une chance de revenir
-            const d = Math.hypot(p.pos.x, p.pos.y) || 1;
-            p.base.x = (p.pos.x / d) * (this.zone.radius - 60);
-            p.base.y = (p.pos.y / d) * (this.zone.radius - 60);
+            const dx = p.pos.x - this.zone.x;
+            const dy = p.pos.y - this.zone.y;
+            const d = Math.hypot(dx, dy) || 1;
+            const rr = Math.max(10, this.zone.radius - 60);
+            p.base.x = this.zone.x + (dx / d) * rr;
+            p.base.y = this.zone.y + (dy / d) * rr;
             p.offset.x = 0;
             p.offset.y = 0;
           }
@@ -492,12 +497,14 @@ export class Game {
    * mortelles — c'est là que se joue la tension.
    */
   #keepInZone(p) {
-    const d = Math.hypot(p.base.x, p.base.y);
+    const dx = p.base.x - this.zone.x;
+    const dy = p.base.y - this.zone.y;
+    const d = Math.hypot(dx, dy);
     const limit = Math.max(20, this.zone.radius - 14);
     if (d > limit) {
       const r = limit / d;
-      p.base.x *= r;
-      p.base.y *= r;
+      p.base.x = this.zone.x + dx * r;
+      p.base.y = this.zone.y + dy * r;
       p.offset.x *= 0.25;
       p.offset.y *= 0.25;
       this.emit({ type: 'dash-wall', x: p.pos.x, y: p.pos.y, isHuman: p === this.human });
@@ -817,6 +824,21 @@ export class Game {
   }
 
   /**
+   * Intercale doucement le centre/rayon de la zone vers le dernier
+   * snapshot (mode online) : sans ça, la zone mobile avancerait
+   * par sauts de 100 ms entre les snapshots du serveur.
+   */
+  #smoothZone(dt) {
+    const z = this.zone;
+    if (!Number.isFinite(z._sx)) return;
+    const k = Math.min(1, dt * 12);
+    z.x += (z._sx - z.x) * k;
+    z.y += (z._sy - z.y) * k;
+    z.radius += (z._sr - z.radius) * k;
+    z.shrinking = z.shrinkSpeed > 6 || z.state === 'mobile-move';
+  }
+
+  /**
    * Applique un snapshot serveur : zone, TNT, vent et positions.
    * C'est le seul point d'entrée réseau de la simulation locale.
    */
@@ -837,6 +859,20 @@ export class Game {
       z.shrinkSpeed = typeof snap.zone.shrinkSpeed === 'number' ? snap.zone.shrinkSpeed : (z.prevRadius - z.radius) / 0.1;
       z.shrinking = typeof snap.zone.shrinking === 'boolean' ? snap.zone.shrinking : z.shrinkSpeed > 6;
       if (typeof snap.zone.nextShrinkIn === 'number') z.nextShrinkIn = snap.zone.nextShrinkIn;
+      // Fin de partie mobile : centre courant (interpolé par
+      // #smoothZone) + prochaine zone sûre (pointillés).
+      if (typeof snap.zone.x === 'number') {
+        z._sx = snap.zone.x;
+        z._sy = snap.zone.y;
+        z._sr = snap.zone.r;
+      }
+      if (typeof snap.zone.tx === 'number') {
+        z.targetX = snap.zone.tx;
+        z.targetY = snap.zone.ty;
+        z.targetRadius = snap.zone.tr;
+      }
+      if (snap.zone.state) z.state = snap.zone.state;
+      if (typeof snap.zone.moves === 'number') z.movesDone = snap.zone.moves;
     }
 
     /* --- vent --- */

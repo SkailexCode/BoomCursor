@@ -10,20 +10,24 @@
 import { TAU, clamp, lerp } from '../utils/math.js';
 
 /**
- * Le point (x, y) est-il touché par le faisceau qui part du centre
- * dans la direction `angle` jusqu'à `length` ?
+ * Le point (x, y) est-il touché par le faisceau qui part de
+ * l'émetteur (ox, oy — centre mobile de la zone) dans la
+ * direction `angle` jusqu'à `length` ?
  * Collision « pointe » : distance du point au segment ≤ halfWidth.
  */
-export function laserHit(x, y, angle, length, halfWidth) {
+export function laserHit(x, y, angle, length, halfWidth, ox = 0, oy = 0) {
   const ex = Math.cos(angle) * length;
   const ey = Math.sin(angle) * length;
   const len2 = ex * ex + ey * ey;
   if (len2 < 0.001) return false;
-  let t = (x * ex + y * ey) / len2;
+  // Émetteur décalé : la zone mobile ancre le laser sur son centre courant.
+  const rx = x - ox;
+  const ry = y - oy;
+  let t = (rx * ex + ry * ey) / len2;
   t = clamp(t, 0, 1);
   const px = ex * t;
   const py = ey * t;
-  return Math.hypot(x - px, y - py) <= halfWidth;
+  return Math.hypot(rx - px, ry - py) <= halfWidth;
 }
 
 export class LaserSystem {

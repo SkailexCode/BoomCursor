@@ -250,7 +250,7 @@ export class Renderer {
     ctx.scale(this.scale, this.scale);
     drawArena(ctx, { zone: game.zone, time: this.time, scale: this.scale });
     const laserState = game.getLaserState?.();
-    if (laserState) drawLaser(ctx, laserState, game.zone.radius, this.time, this.scale);
+    if (laserState) drawLaser(ctx, laserState, game.zone.radius, this.time, this.scale, game.zone.x, game.zone.y);
     ctx.restore();
 
     /* ---------- 2. Traînées de vent ---------- */
