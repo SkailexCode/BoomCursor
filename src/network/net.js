@@ -60,7 +60,10 @@ export class Net {
     let alive = false;
     try {
       const res = await fetch(`${this.url}/health`, { cache: 'no-store' });
-      alive = res.ok;
+      // Un hébergeur statique peut répondre 200 avec index.html (repli SPA) :
+      // seul un vrai serveur de jeu renvoie { ok: true }.
+      const data = res.ok ? await res.json() : null;
+      alive = !!data && data.ok === true;
     } catch {
       alive = false;
     }
@@ -84,7 +87,9 @@ export class Net {
     });
     this.socket = socket;
 
+    let failures = 0;
     socket.on('connect', () => {
+      failures = 0;
       this.connected = true;
       this.handlers.onOpen?.();
       if (this.queue.you) socket.emit('queue:join', this.profile);
@@ -97,7 +102,16 @@ export class Net {
       this.handlers.onClose?.();
     });
 
-    socket.on('connect_error', () => this.handlers.onOffline?.());
+    socket.on('connect_error', () => {
+      this.handlers.onOffline?.();
+      // Jamais connecté après plusieurs essais : on arrête de solliciter l'hôte.
+      // Le prochain clic (file / salon) relancera une tentative via connect().
+      failures += 1;
+      if (!this.connected && failures >= 4 && this.socket === socket) {
+        socket.close();
+        this.socket = null;
+      }
+    });
 
     socket.on('queue:count', (payload) => {
       const count = Number(payload?.count) || 0;
@@ -219,7 +233,12 @@ export class Net {
       return;
     }
     this.connect(this.profile).then((ok) => {
-      if (ok) setTimeout(fn, 60);
+      if (ok) {
+        setTimeout(fn, 60);
+        return;
+      }
+      this.room = null;
+      this.handlers.onRoomError?.('Serveur de jeu injoignable : les salons ne sont pas disponibles');
     });
   }
 

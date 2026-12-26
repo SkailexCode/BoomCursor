@@ -226,6 +226,9 @@ function replay() {
   quitToMenu();
   if (serverOnline) {
     net.joinQueue(ui.queueProfile());
+  } else {
+    // hors ligne, il n'y a pas de file : on relance directement l'arène locale
+    startLocalGame();
   }
 }
 

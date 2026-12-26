@@ -600,8 +600,9 @@ export class Game {
       return 'shielded';
     }
 
+    // p vient de mourir : il se classe juste derrière ceux qui restent.
     const aliveCount = this.players.filter((x) => x.alive).length;
-    p.rank = Math.max(1, aliveCount);
+    p.rank = aliveCount + 1;
 
     // Crédit du KO si la victime vient d'être poussée par un dash
     let killer = null;
@@ -632,7 +633,7 @@ export class Game {
       killed: !!killer,
       killerName: killer ? killer.name : null,
       killerIsHuman: killer === this.human,
-      alive: aliveCount - 1,
+      alive: aliveCount,
     });
 
     if (p === this.human) {
