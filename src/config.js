@@ -169,6 +169,19 @@ export const CONFIG = {
   },
 
   /* ---------------------------------------------------------- */
+  /* Caméra : zoom molette borné + suivi doux du joueur         */
+  /* ---------------------------------------------------------- */
+  camera: {
+    minZoom: 0.55, // dézoom max (vue d'ensemble)
+    maxZoom: 2.2, // zoom max (vue tactique)
+    wheelSpeed: 0.0012, // sensibilité molette (facteur exponentiel)
+    smoothRate: 12, // lissage du zoom (1/s)
+    followGain: 0.8, // décentrage vers le joueur par unité de (zoom − 1)
+    followMax: 0.65, // décentrage max (fraction de la position du joueur)
+    followRate: 5, // lissage du suivi (1/s)
+  },
+
+  /* ---------------------------------------------------------- */
   /* TNT                                                        */
   /* ---------------------------------------------------------- */
   tnt: {
