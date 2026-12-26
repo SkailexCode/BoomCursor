@@ -27,8 +27,9 @@ import { makeRng, TAU } from '../src/utils/math.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const STATIC_DIR = path.resolve(ROOT, process.env.STATIC_DIR || '.');
-const PORT = process.env.PORT || 8080;
+const DEFAULT_STATIC_DIR = fs.existsSync(path.join(ROOT, 'dist', 'index.html')) ? 'dist' : '.';
+const STATIC_DIR = path.resolve(ROOT, process.env.STATIC_DIR || DEFAULT_STATIC_DIR);
+const PORT = Number(process.env.PORT || 3000);
 
 /** Places dans une partie. */
 const MAX_PLAYERS = 15;
@@ -60,7 +61,7 @@ const MIME = {
 const indexHtml = () => fs.readFileSync(path.join(STATIC_DIR, 'index.html'));
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
   if (url.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
