@@ -113,13 +113,8 @@ export class Renderer {
     switch (ev.type) {
       case 'boom': {
         const p = clamp(ev.power ?? 1, 0.4, 1.6);
+        // Explosion BD (Style 02) : dessinée dans Particles, calée sur l'AoE réelle.
         this.particles.explosion(ev.x, ev.y, ev.radius, p);
-        // Onde de choc nette : un anneau qui file au-delà du rayon.
-        this.particles.ring(ev.x, ev.y, ev.radius * 1.18, {
-          color: ev.mega ? '#c92a2a' : '#e8590c',
-          width: ev.mega ? 6 : 3.5,
-          max: ev.mega ? 0.62 : 0.4,
-        });
         this.shakeAmp = Math.min(
           CONFIG.feel.shakeMax * 1.8,
           this.shakeAmp + (ev.mega ? 22 : 9 * p),
