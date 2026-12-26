@@ -61,6 +61,8 @@ let lastMode = 'solo';
 let session = null;
 let lockEverAcquired = false;
 let lastBoomAt = 0;
+let lastFuseAt = 0;
+let lastDeniedAt = 0;
 let running = false;
 
 /* ------------------------------------------------------------------ */
@@ -174,6 +176,8 @@ function quitToMenu() {
 function onGameEnd(result) {
   input.setEnabled(false);
   input.releaseLock();
+  hud.setSpectator(false);
+  audio.stopTension();
   endScreen.show(result);
   if (result.kind === 'win') {
     audio.win();
@@ -194,7 +198,7 @@ function frame(now) {
   // dt clampé : les onglets en arrière-plan ne doivent pas casser la physique
   const dt = Math.min(0.05, Math.max(0.0001, rawDt));
 
-  if (game.state === STATE.PLAYING) {
+  if (game.state === STATE.PLAYING || game.state === STATE.SPECTATE) {
     game.update(dt, input);
     consumeEvents();
     if (session) session.tick(dt, game.human);
@@ -204,6 +208,7 @@ function frame(now) {
     // En pause, on fige les particules mais on garde l'image.
     renderer.render(game, game.state === STATE.PAUSED ? 0 : dt);
     hud.update(game, settings);
+    updateTensionAudio();
   }
 
   requestAnimationFrame(frame);
@@ -219,7 +224,56 @@ function consumeEvents() {
 
     switch (ev.type) {
       case 'beep':
-        audio.beep(3 - ev.step);
+        audio.beep(3 - ev.step, ev.mega);
+        break;
+
+      case 'fuse': {
+        // Grésillement throttlé : sinon 14 mèches saturent le mixage.
+        const tf = performance.now();
+        if (tf - lastFuseAt > 130) {
+          lastFuseAt = tf;
+          audio.fuse();
+        }
+        break;
+      }
+
+      case 'dash':
+        audio.dash();
+        break;
+
+      case 'dash-wall':
+        audio.denied();
+        break;
+
+      case 'dash-cooldown':
+        if (performance.now() - lastDeniedAt > 220) {
+          lastDeniedAt = performance.now();
+          audio.denied();
+        }
+        break;
+
+      case 'near-miss':
+        audio.nearMiss(ev.combo);
+        // Petit retour haptique sur mobile, si disponible.
+        if (navigator.vibrate && ev.combo >= 3) navigator.vibrate(12);
+        break;
+
+      case 'pickup':
+        audio.pickup(ev.kind);
+        if (ev.isHuman) ui.toast(ev.kind === 'shield' ? 'Bouclier +1' : 'Surcharge !', 'bonus');
+        break;
+
+      case 'shield-break':
+        audio.shieldBreak();
+        if (ev.isHuman) ui.toast('Bouclier encaissé', 'bonus');
+        break;
+
+      case 'arena-event':
+        audio.alert();
+        ui.toast(ev.label, 'event');
+        break;
+
+      case 'push':
         break;
 
       case 'boom': {
@@ -238,7 +292,7 @@ function consumeEvents() {
 
       case 'death':
         audio.elimination(!!ev.isHuman);
-        if (!ev.isHuman) ui.toast(`${ev.name} éliminé`, 'kill');
+        hud.pushKill(ev);
         break;
 
       case 'announce':
@@ -253,10 +307,28 @@ function consumeEvents() {
         onGameEnd(ev.result);
         break;
 
+      case 'start':
+        audio.startTension();
+        break;
+
       default:
         break;
     }
   }
+}
+
+/** Bourdon de tension : monte quand la zone se referme et quand on frôle le bord. */
+function updateTensionAudio() {
+  if (game.state !== STATE.PLAYING && game.state !== STATE.SPECTATE) return;
+  const zone = clamp01(game.zone.progress);
+  const edge = game.human && game.human.alive ? game.humanEdge : 999;
+  const peril = game.human && game.human.alive ? clamp01(1 - edge / 150) : 0;
+  const pressure = game.state === STATE.SPECTATE ? 0.3 : peril;
+  audio.setTension(Math.min(1, zone * 0.62 + pressure * 0.62));
+}
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 /* ------------------------------------------------------------------ */
@@ -303,6 +375,24 @@ input.onLockChange = (locked) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.state === STATE.PLAYING) pauseGame();
+});
+
+/* Mode spectateur : on continue la partie en observateur. */
+function spectateGame() {
+  if (!game.spectate()) return;
+  endScreen.hide();
+  hud.setSpectator(true);
+  audio.startTension();
+}
+
+document.getElementById('btn-spectate')?.addEventListener('click', spectateGame);
+document.getElementById('btn-spec-replay')?.addEventListener('click', () => {
+  hud.setSpectator(false);
+  startGame({ mode: lastMode, room: session?.room });
+});
+document.getElementById('btn-spec-menu')?.addEventListener('click', () => {
+  hud.setSpectator(false);
+  quitToMenu();
 });
 
 /* Boutons du HUD */

@@ -19,10 +19,18 @@ DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés 
 | **Zone** | Cercle pointillé qui se referme (600 → 88 px). Dehors = éliminé. |
 | **TNT** | AoE d'avertissement + décompte `3 · 2 · 1`, puis explosion. Dedans = éliminé. |
 | **Vent** | Rafales vectorielles qui dévient ton curseur : compense à la souris. |
-| **Progression** | La zone accélère, le vent forcit, les TNT s'enchaînent par motifs (grappe, ligne, couronne). |
+| **Dash** | Clic gauche : ruée + onde de choc. Esquive, ou projette les autres dans une TNT / hors zone. Cooldown en arc autour du curseur. |
+| **Motifs de TNT** | Simple, grappe, ligne traversante, croix, anneau (mini-zone sûre au centre), pluie en chaîne, méga-bombe. |
+| **Événements** | Annoncés en haut d'écran : Pluie de TNT, Bourrasque, Zone accélérée, Méga-bombe. |
+| **Bonus** | **Bouclier** (encaisse un coup) et **Surcharge** (cooldown divisé) — posés près du danger. |
+| **Frôlement** | Esquive à quelques pixels → pop `CHAUD !`, combo et score. |
+| **Progression** | La zone accélère, le vent forcit, les TNT s'enchaînent par motifs. |
 
 **Contrôles** — le pointeur est capturé (Pointer Lock API) : tu pilotes un curseur virtuel.
-`Échap` = pause · `M` = mute · `Espace` = rejouer depuis l'écran de fin.
+`Clic gauche` = dash · `Échap` = pause · `M` = mute · `Espace` = rejouer depuis l'écran de fin.
+
+**Après ta mort** : appuie sur `Espace` pour relancer en moins d'une seconde, ou sur
+`Voir la fin` pour continuer en **mode spectateur** et connaître le vainqueur.
 
 ---
 
@@ -132,6 +140,19 @@ Le serveur sert aussi les fichiers statiques : un seul process suffit.
   synchroniser les positions de curseurs, pas les dangers.
 - **Robustesse** : repli automatique si le Pointer Lock est refusé (iframe, mobile), et
   `localStorage` encapsulé (navigation privée).
+
+### Game feel
+
+Aucune image, aucun son importé : tout est calculé à la volée.
+
+| Système | Détail |
+| --- | --- |
+| **Anticipation TNT** | La caisse tremble, gonfle et rougit à mesure que la mèche descend ; décompte `3 · 2 · 1`, étincelles animées, bip qui accélère. |
+| **Onde de choc** | Anneau net qui dépasse le rayon de l'AoE + screen shake proportionnel + micro **hit-stop**. |
+| **Frôlement** | Détection de l'écart à l'AoE (≤ 48 px) et au bord de zone : mini-étincelle, pop `CHAUD !`, combo (fenêtre 4,5 s) et score. |
+| **Killfeed** | Compact, en bas à droite : `Aymeric → 💥` · `SQUIDUU poussé par Toi !`. |
+| **Audio** | Synthèse Web Audio : souffle de dash, bip de mèche, explosion (bruit filtré + sub), bourdon de tension quand la zone se referme, sons de niveau/défi/victoire. |
+| **Modèle de mouvement** | `base` (contrôle) + `offset` (vent, poussées) → `aim` → `pos` lissé : le vent se compense, une poussée déplace réellement. |
 
 ### Équilibrage
 

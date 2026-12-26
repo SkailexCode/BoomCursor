@@ -49,6 +49,13 @@ export const ICONS = {
   mouse: svg(
     '<rect x="6.6" y="2.6" width="10.8" height="18.8" rx="5.4"/><path d="M12 6.6v3.6"/>',
   ),
+  spark: svg(
+    '<path d="M12 2.8l2.1 5.9 5.9 2.1-5.9 2.1L12 18.8l-2.1-5.9L4 10.8l5.9-2.1Z" fill="currentColor" stroke-width="1.2"/>',
+  ),
+  bolt: svg('<path d="M13.4 2.6 6 13.4h4.6L9.4 21.4 18 10.2h-4.9z" fill="currentColor" stroke-width="1.6"/>'),
+  shield: svg('<path d="M12 3.2 19.4 6v6.2c0 4-3 7-7.4 8.6C7.6 19.2 4.6 16.2 4.6 12.2V6z"/>'),
+  flame: svg('<path d="M12 3.2c3.4 3.2 5.6 5.8 5.6 9a5.6 5.6 0 1 1-11.2 0c0-1.7.7-2.8 1.7-4 .3 1 .9 1.7 1.6 2 .1-2.6 1-4.6 2.3-7Z"/>'),
+  trophy: svg('<path d="M8 4h8v4.4a4 4 0 0 1-8 0z"/><path d="M8 5.4H5.4v1.8A3 3 0 0 0 8.4 10"/><path d="M16 5.4h2.6v1.8A3 3 0 0 1 15.6 10"/><path d="M12 12.6V16"/><path d="M8.6 20h6.8"/><path d="M9.8 16h4.4l.6 4H9.2z"/>'),
   copy: svg(
     '<rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M15 5.6H6.4A2 2 0 0 0 4.4 7.6V16"/>',
   ),

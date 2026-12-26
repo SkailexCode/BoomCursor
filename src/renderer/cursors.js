@@ -1,9 +1,9 @@
 /**
  * BoomCursor — renderer/cursors.js
  * -------------------------------------------------------------
- * Dessin des curseurs : flèche inclinée, contour noir, pilule de
- * pseudo, traînée qui s'estompe. Exporté pour être réutilisé par
- * l'aperçu de skin dans la modale « Skins ».
+ * Dessin des curseurs : flèche inclinée (3 formes), contour noir,
+ * pilule de pseudo, traînée (5 styles), jauge de dash et bouclier.
+ * Exporté pour être réutilisé par l'aperçu de la collection.
  */
 
 import { CONFIG } from '../config.js';
@@ -21,17 +21,19 @@ const ARROW = [
 ];
 const ARROW_H = 18.5;
 
+/** Déformation du polygone selon la forme choisie. */
+const FORM_SCALE = {
+  arrow: [1, 1],
+  needle: [0.66, 1.06],
+  chunky: [1.26, 0.96],
+};
+
 /**
  * Dessine la flèche de curseur.
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} x coin supérieur gauche (px écran)
- * @param {number} y
- * @param {number} size hauteur en px
- * @param {number} tilt rotation en radians
- * @param {string} color couleur de remplissage
  */
-export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, shadow = true } = {}) {
+export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, shadow = true, form = 'arrow' } = {}) {
   const s = size / ARROW_H;
+  const [fx, fy] = FORM_SCALE[form] || FORM_SCALE.arrow;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt ?? CONFIG.cursor.tilt);
@@ -39,8 +41,8 @@ export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, s
   const path = () => {
     ctx.beginPath();
     ARROW.forEach(([px, py], i) => {
-      const X = px * s;
-      const Y = py * s;
+      const X = (px - (12 - 12 * fx) / 2) * s * fx;
+      const Y = py * s * fy;
       if (i === 0) ctx.moveTo(X, Y);
       else ctx.lineTo(X, Y);
     });
@@ -57,8 +59,8 @@ export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, s
     ctx.restore();
   }
 
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = outline;
+  ctx.lineJoin = form === 'chunky' ? 'round' : 'round';
+  ctx.lineWidth = outline * (form === 'chunky' ? 1.15 : 1);
   ctx.strokeStyle = '#1b1712';
 
   path();
@@ -71,21 +73,18 @@ export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, s
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = outline * 0.55;
   ctx.beginPath();
-  ctx.moveTo(0.9 * s, 3.4 * s);
-  ctx.lineTo(0.9 * s, 11.5 * s);
+  ctx.moveTo(0.9 * s * fx, 3.4 * s);
+  ctx.lineTo(0.9 * s * fx, 11.5 * s);
   ctx.stroke();
   ctx.globalAlpha = 1;
 
   ctx.restore();
 }
 
-/**
- * Traînée du curseur.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Player} player
- * @param {(x:number,y:number)=>[number,number]} project
- * @param {number} scale
- */
+/* ============================================================== */
+/* Traînées                                                      */
+/* ============================================================== */
+
 export function drawTrail(ctx, player, project, scale) {
   const pts = player.trail;
   if (!pts || pts.length < 2) return;
@@ -118,9 +117,69 @@ export function drawTrail(ctx, player, project, scale) {
     return;
   }
 
-  // Style 'fade' : ruban continu qui s'amincit.
-  // On regroupe les points en 3 bandes d'opacité/épaisseur pour limiter
-  // les changements d'état du contexte (perf).
+  if (style === 'comet') {
+    // Comète : ruban qui s'affine et s'efface vers la queue.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const bands = 4;
+    const per = Math.max(1, Math.ceil((pts.length - 1) / bands));
+    for (let b = 0; b < bands; b++) {
+      const from = b * per;
+      const to = Math.min(pts.length - 1, from + per + 1);
+      if (to <= from) break;
+      const t = (b + 1) / bands; // 0 queue → 1 tête
+      ctx.globalAlpha = 0.1 + t * 0.45;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(0.8, (2 + t * 8) * scale * 1.5);
+      ctx.beginPath();
+      const [sx0, sy0] = project(pts[from].x, pts[from].y);
+      ctx.moveTo(sx0, sy0);
+      for (let i = from + 1; i <= to; i++) {
+        const [sx, sy] = project(pts[i].x, pts[i].y);
+        ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+    // cœur clair sur la moitié avant
+    ctx.globalAlpha = 0.4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(0.8, 2.4 * scale * 1.5);
+    ctx.beginPath();
+    const half = Math.floor(pts.length * 0.55);
+    const [hx, hy] = project(pts[half].x, pts[half].y);
+    ctx.moveTo(hx, hy);
+    for (let i = half + 1; i < pts.length; i++) {
+      const [sx, sy] = project(pts[i].x, pts[i].y);
+      ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  if (style === 'zigzag') {
+    // Éclair : polyline décalée perpendiculairement
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = Math.max(1, 2.6 * scale * 1.6);
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const [sx, sy] = project(p.x, p.y);
+      const jitter = Math.sin(i * 1.7 + p.age * 40) * 3.2 * scale * 2;
+      const X = sx + jitter;
+      const Y = sy + Math.cos(i * 2.1) * 2.4 * scale * 2;
+      if (i === 0) ctx.moveTo(X, Y);
+      else ctx.lineTo(X, Y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  // style 'fade' : ruban continu (3 bandes pour limiter les changements d'état)
   ctx.strokeStyle = color;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -144,9 +203,10 @@ export function drawTrail(ctx, player, project, scale) {
   ctx.globalAlpha = 1;
 }
 
-/**
- * Pilule de pseudo sous le curseur.
- */
+/* ============================================================== */
+/* Pilule de pseudo                                              */
+/* ============================================================== */
+
 export function drawNamePill(ctx, sx, sy, name, { isSelf = false } = {}) {
   const label = (name || '').slice(0, 12);
   ctx.save();
@@ -158,7 +218,6 @@ export function drawNamePill(ctx, sx, sy, name, { isSelf = false } = {}) {
   const x = sx - w / 2;
   const y = sy;
 
-  // ombre dure
   ctx.globalAlpha = 0.18;
   ctx.fillStyle = '#1b1712';
   roundRect(ctx, x + 1.5, y + 2, w, h, 8);
@@ -195,9 +254,54 @@ export function roundRect(ctx, x, y, w, h, r) {
 }
 
 /**
- * Dessine un curseur complet (traînée + flèche + pseudo).
+ * Jauge de dash dessinée en arc autour du curseur + état du bouclier.
  */
-export function drawPlayer(ctx, player, project, scale, { isSelf = false } = {}) {
+function drawStatusRings(ctx, sx, sy, radius, player, isSelf, time) {
+  const ready = player.dashReady;
+  const ratio = player.dashRatio;
+
+  // anneau de fond
+  ctx.save();
+  ctx.lineWidth = isSelf ? 3 : 2.2;
+  ctx.strokeStyle = 'rgba(27,23,18,0.16)';
+  ctx.beginPath();
+  ctx.arc(sx, sy, radius, 0, TAU);
+  ctx.stroke();
+
+  if (!ready) {
+    ctx.strokeStyle = 'rgba(27,23,18,0.5)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, radius, -Math.PI / 2, -Math.PI / 2 + TAU * ratio);
+    ctx.stroke();
+  } else {
+    // prêt : arc plein qui pulse
+    const pulse = 0.55 + 0.45 * Math.sin(time * 6);
+    ctx.globalAlpha = isSelf ? 0.55 + pulse * 0.45 : 0.35 + pulse * 0.3;
+    ctx.strokeStyle = player.overcharge > 0 ? '#f08c00' : player.color;
+    ctx.beginPath();
+    ctx.arc(sx, sy, radius, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // bouclier actif
+  if (player.shield > 0) {
+    ctx.save();
+    ctx.strokeStyle = '#1971c2';
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([4, 5]);
+    ctx.lineDashOffset = -time * 30;
+    ctx.beginPath();
+    ctx.arc(sx, sy, radius + 5, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/**
+ * Dessine un curseur complet (traînée + flèche + pseudo + jauge).
+ */
+export function drawPlayer(ctx, player, project, scale, { isSelf = false, time = 0, showName = true } = {}) {
   if (!player.alive) return;
   const [sx, sy] = project(player.pos.x, player.pos.y);
 
@@ -206,7 +310,7 @@ export function drawPlayer(ctx, player, project, scale, { isSelf = false } = {})
   const size = (isSelf ? CONFIG.cursor.size * 1.06 : CONFIG.cursor.size * 0.92) * scale * 1.18;
   const clampedSize = clamp(size, 14, 46);
 
-  // halo léger pour le joueur local (cercles plats : pas de dégradé à recréer)
+  // halo léger pour le joueur local
   if (isSelf) {
     ctx.save();
     ctx.globalAlpha = 0.16;
@@ -221,11 +325,32 @@ export function drawPlayer(ctx, player, project, scale, { isSelf = false } = {})
     ctx.restore();
   }
 
+  // traînée de dash (traits radiaux)
+  if (player.dashFlash > 0) {
+    ctx.save();
+    ctx.globalAlpha = player.dashFlash * 0.6;
+    ctx.strokeStyle = player.color;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i++) {
+      const a = Math.atan2(-player.dashVector.y, -player.dashVector.x) + i * 0.28;
+      const len = clampedSize * (1.6 + i * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(sx + Math.cos(a) * clampedSize * 0.4, sy + Math.sin(a) * clampedSize * 0.4);
+      ctx.lineTo(sx + Math.cos(a) * len, sy + Math.sin(a) * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawStatusRings(ctx, sx, sy, clampedSize * 1.05, player, isSelf, time);
+
   drawCursorShape(ctx, sx - clampedSize * 0.18, sy - clampedSize * 0.32, clampedSize, CONFIG.cursor.tilt, player.color, {
     outline: isSelf ? 2.4 : 2,
+    form: player.form,
   });
 
-  drawNamePill(ctx, sx, sy + clampedSize * 0.72, player.name, { isSelf });
+  if (showName) drawNamePill(ctx, sx, sy + clampedSize * 0.72, player.name, { isSelf });
 }
 
 /** #rrggbb + alpha → rgba(). */

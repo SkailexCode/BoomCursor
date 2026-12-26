@@ -534,6 +534,14 @@
   background: #ffeeee;
 }
 
+.rule-dash {
+  background: #fff6e6;
+}
+
+.rule-bonus {
+  background: #eef4fb;
+}
+
 .rule-list b {
   font-size: 13.5px;
   font-weight: 800;
@@ -887,7 +895,7 @@
 /* ---------------------------- Toasts ---------------------------- */
 .toast-stack {
   position: absolute;
-  top: 74px;
+  top: 108px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;

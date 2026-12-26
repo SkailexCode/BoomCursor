@@ -45,6 +45,7 @@ export class UI {
     hydrateIcons(document);
     this.#buildDecor();
     this.#bindHome();
+    this.#bindHover();
     this.#bindModals();
     this.#bindSettings();
     this.#bindSkins();
@@ -145,6 +146,24 @@ export class UI {
   /* Modales                                                       */
   /* ============================================================== */
 
+  /** Petit tick au survol : le jeu « répond » avant même le clic. */
+  #bindHover() {
+    let last = 0;
+    document.addEventListener(
+      'pointerover',
+      (e) => {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (!t.closest('button, .btn-primary, .btn-secondary, .chip-btn')) return;
+        const now = performance.now();
+        if (now - last < 55) return;
+        last = now;
+        this.audio.hover();
+      },
+      true,
+    );
+  }
+
   #bindModals() {
     document.querySelectorAll('[data-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -170,9 +189,11 @@ export class UI {
   openModal(id) {
     const target = this.modals.find((m) => m.getAttribute('data-modal-id') === id);
     if (!target) return;
+    const wasOpen = !!this.openModalId;
     this.modals.forEach((m) => (m.hidden = m !== target));
     this.modalRoot.hidden = false;
     this.openModalId = id;
+    if (!wasOpen) this.audio?.uiOpen();
     // petite animation d'entrée rejouée
     target.style.animation = 'none';
     void target.offsetHeight;
@@ -182,9 +203,11 @@ export class UI {
   }
 
   closeModals() {
+    const wasOpen = !!this.openModalId;
     this.modalRoot.hidden = true;
     this.openModalId = null;
     this.#stopPreview();
+    if (wasOpen) this.audio?.uiClose();
   }
 
   get hasModalOpen() {
@@ -572,9 +595,16 @@ export class UI {
     const el = document.createElement('div');
     el.className = 'toast';
     el.innerHTML = `<i></i><span>${text}</span>`;
-    if (kind === 'dead') el.style.background = '#ffe9e9';
-    if (kind === 'zone') el.style.background = '#fff1e8';
-    if (kind === 'warn') el.style.background = '#fff1e8';
+    const kindClass = {
+      dead: 'is-dead',
+      zone: 'is-warm',
+      warn: 'is-warm',
+      bonus: 'is-bonus',
+      event: 'is-event',
+      kill: 'is-kill',
+      start: 'is-event',
+    }[kind];
+    if (kindClass) el.classList.add(kindClass);
     this.toastStack.appendChild(el);
 
     const entry = { text, at: performance.now(), el };

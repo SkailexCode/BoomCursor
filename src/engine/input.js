@@ -30,6 +30,9 @@ export class Input {
     // Multiplicateurs appliqués côté jeu.
     this.sensitivity = 1;
 
+    // Clics / taps à consommer (dash).
+    this.clicks = 0;
+
     this.onLockChange = null;
     this._bound = false;
     this._lockPending = false;
@@ -59,6 +62,20 @@ export class Input {
       }
     };
 
+    this._onMouseDown = (e) => {
+      if (!this.enabled) return;
+      if (e.button !== 0) return;
+      // On ignore les clics sur l'interface (HUD, boutons, modales)
+      const t = e.target;
+      if (t && t.closest && t.closest('button, a, input, label, .modal-root, .overlay')) return;
+      this.clicks++;
+    };
+
+    this._onTouchStart = () => {
+      if (!this.enabled) return;
+      this.clicks++;
+    };
+
     this._onLockChange = () => {
       this.locked = document.pointerLockElement === this.canvas;
       this.mode = this.locked ? 'lock' : 'pointer';
@@ -81,6 +98,8 @@ export class Input {
     // Les listeners souris sont sur window : en pointer lock, les
     // événements continuent d'arriver même si le curseur sort du canvas.
     window.addEventListener('mousemove', this._onMouseMove);
+    window.addEventListener('mousedown', this._onMouseDown, true);
+    window.addEventListener('touchstart', this._onTouchStart, { passive: true });
     document.addEventListener('pointerlockchange', this._onLockChange);
     document.addEventListener('pointerlockerror', this._onLockError);
   }
@@ -88,6 +107,8 @@ export class Input {
   detach() {
     if (!this._bound) return;
     window.removeEventListener('mousemove', this._onMouseMove);
+    window.removeEventListener('mousedown', this._onMouseDown, true);
+    window.removeEventListener('touchstart', this._onTouchStart);
     document.removeEventListener('pointerlockchange', this._onLockChange);
     document.removeEventListener('pointerlockerror', this._onLockError);
     this._bound = false;
@@ -99,6 +120,7 @@ export class Input {
     if (!enabled) {
       this.dx = 0;
       this.dy = 0;
+      this.clicks = 0;
     }
   }
 
@@ -146,6 +168,13 @@ export class Input {
     }
     this.locked = false;
     this.mode = 'pointer';
+  }
+
+  /** Récupère le nombre de clics depuis la dernière frame. */
+  takeClicks() {
+    const c = this.clicks;
+    this.clicks = 0;
+    return c;
   }
 
   /** Récupère les deltas de la frame (remis à zéro). */

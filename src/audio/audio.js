@@ -140,18 +140,20 @@ export class AudioEngine {
   /* ------------------------------------------------------------ */
 
   /** Bip du décompte. `pitch` monte quand l'explosion approche. */
-  beep(step = 0) {
+  beep(step = 0, mega = false) {
     if (!this.#ready()) return;
     const t = this.now;
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     o.type = 'square';
-    const base = [740, 880, 1040][Math.min(step, 2)] || 880;
+    const base = mega
+      ? [300, 360, 440][Math.min(step, 2)] || 360
+      : [740, 880, 1040][Math.min(step, 2)] || 880;
     o.frequency.setValueAtTime(base, t);
-    this.#env(g, t, 0.004, 0.1, 0.14);
+    this.#env(g, t, 0.004, mega ? 0.18 : 0.1, mega ? 0.2 : 0.14);
     o.connect(g).connect(this.master);
     o.start(t);
-    o.stop(t + 0.13);
+    o.stop(t + (mega ? 0.22 : 0.13));
   }
 
   /** Grésillement de mèche (très court, appelé à intervalle). */
@@ -359,5 +361,240 @@ export class AudioEngine {
     o.connect(g).connect(this.master);
     o.start(t);
     o.stop(t + 0.3);
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Game feel (dash, frôlement, bonus)                           */
+  /* ------------------------------------------------------------ */
+
+  /** Dash : souffle descendant + petit claquement. */
+  dash() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const src = this.#noiseSource();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(2600, t);
+    bp.frequency.exponentialRampToValueAtTime(420, t + 0.22);
+    const g = this.ctx.createGain();
+    this.#env(g, t, 0.004, 0.22, 0.16);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t);
+    src.stop(t + 0.26);
+
+    const o = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(720, t);
+    o.frequency.exponentialRampToValueAtTime(240, t + 0.12);
+    this.#env(og, t, 0.003, 0.1, 0.09);
+    o.connect(og).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.14);
+  }
+
+  /** Cooldown de dash encore chaud. */
+  denied() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(180, t);
+    this.#env(g, t, 0.003, 0.07, 0.07);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.09);
+  }
+
+  /** Frôlement réussi : blip cristallin qui monte avec le combo. */
+  nearMiss(combo = 1) {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const base = 880 * Math.pow(1.12, Math.min(combo - 1, 7));
+    [0, 0.06].forEach((off, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(base * (i === 0 ? 1 : 1.5), t + off);
+      this.#env(g, t + off, 0.003, i === 0 ? 0.09 : 0.13, 0.1);
+      o.connect(g).connect(this.master);
+      o.start(t + off);
+      o.stop(t + off + 0.16);
+    });
+  }
+
+  /** Ramassage d'un bonus. */
+  pickup(kind = 'shield') {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const notes = kind === 'shield' ? [523.25, 783.99] : [659.25, 987.77];
+    notes.forEach((f, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, t + i * 0.07);
+      this.#env(g, t + i * 0.07, 0.005, 0.16, 0.12);
+      o.connect(g).connect(this.master);
+      o.start(t + i * 0.07);
+      o.stop(t + i * 0.07 + 0.2);
+    });
+  }
+
+  /** Bouclier qui encaisse : verre + note qui tombe. */
+  shieldBreak() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const src = this.#noiseSource();
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1800;
+    const g = this.ctx.createGain();
+    this.#env(g, t, 0.002, 0.28, 0.22);
+    src.connect(hp).connect(g).connect(this.master);
+    src.start(t);
+    src.stop(t + 0.32);
+
+    const o = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(880, t);
+    o.frequency.exponentialRampToValueAtTime(320, t + 0.3);
+    this.#env(og, t, 0.004, 0.3, 0.14);
+    o.connect(og).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.34);
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Progression (niveau, défi, victoire)                         */
+  /* ------------------------------------------------------------ */
+
+  /** Montée de niveau : arpège montant + scintillement. */
+  levelUp() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, t + i * 0.075);
+      this.#env(g, t + i * 0.075, 0.008, 0.34, 0.14);
+      o.connect(g).connect(this.master);
+      o.start(t + i * 0.075);
+      o.stop(t + i * 0.075 + 0.44);
+    });
+  }
+
+  /** Défi accompli : trois notes pétillantes. */
+  challenge() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    [783.99, 1046.5, 1318.5].forEach((f, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f, t + i * 0.09);
+      this.#env(g, t + i * 0.09, 0.006, 0.2, 0.1);
+      o.connect(g).connect(this.master);
+      o.start(t + i * 0.09);
+      o.stop(t + i * 0.09 + 0.26);
+    });
+  }
+
+  /** Alerte grave (méga-bombe, événement d'arène). */
+  megaAlert() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    [0, 0.18, 0.36].forEach((off, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(i % 2 ? 70 : 92, t + off);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 700;
+      this.#env(g, t + off, 0.01, 0.16, 0.14);
+      o.connect(lp).connect(g).connect(this.master);
+      o.start(t + off);
+      o.stop(t + off + 0.2);
+    });
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Tension de zone (bourdon continu)                            */
+  /* ------------------------------------------------------------ */
+
+  startTension() {
+    if (!this.#ready() || this._tension) return;
+    const t = this.now;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const lp = this.ctx.createBiquadFilter();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(52, t);
+    lp.type = 'lowpass';
+    lp.frequency.value = 400;
+    gain.gain.setValueAtTime(0.0001, t);
+    osc.connect(lp).connect(gain).connect(this.master);
+    osc.start(t);
+    this._tension = { osc, gain };
+  }
+
+  /** 0 → calme, 1 → la zone va craquer. */
+  setTension(v) {
+    if (!this._tension || !this.ctx) return;
+    const t = this.now;
+    const k = Math.max(0, Math.min(1, v));
+    this._tension.gain.gain.setTargetAtTime(0.0001 + k * 0.055, t, 0.25);
+    this._tension.osc.frequency.setTargetAtTime(52 + k * 34, t, 0.4);
+  }
+
+  stopTension() {
+    if (!this._tension || !this.ctx) return;
+    const { osc, gain } = this._tension;
+    const t = this.now;
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setTargetAtTime(0.0001, t, 0.12);
+    try {
+      osc.stop(t + 0.5);
+    } catch {
+      /* déjà arrêté */
+    }
+    this._tension = null;
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Modales                                                      */
+  /* ------------------------------------------------------------ */
+
+  uiOpen() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    [0, 0.05].forEach((off, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(i === 0 ? 420 : 630, t + off);
+      this.#env(g, t + off, 0.004, 0.1, 0.08);
+      o.connect(g).connect(this.master);
+      o.start(t + off);
+      o.stop(t + off + 0.14);
+    });
+  }
+
+  uiClose() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(560, t);
+    o.frequency.exponentialRampToValueAtTime(300, t + 0.1);
+    this.#env(g, t, 0.004, 0.1, 0.08);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.14);
   }
 }

@@ -15,11 +15,13 @@ export class Particles {
   constructor() {
     this.items = [];
     this.rings = [];
+    this.texts = [];
   }
 
   reset() {
     this.items.length = 0;
     this.rings.length = 0;
+    this.texts.length = 0;
   }
 
   get full() {
@@ -99,8 +101,41 @@ export class Particles {
     }
   }
 
-  /** Disparition d'un curseur (petit nuage de sa couleur). */
-  death(x, y, color) {
+  /** Onde de choc publique (dash, bouclier, événements). */
+  ring(x, y, rMax, { color = '#e8590c', width = 3, max = 0.5, from = 8 } = {}) {
+    this.rings.push({ x, y, r: from, rMax, life: 0, max, w: width, color });
+  }
+
+  /** Gerbe d'étincelles (frôlement réussi, ramassage). */
+  burst(x, y, color = '#e8590c', count = 10, spread = 220) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const sp = rnd(spread * 0.3, spread);
+      this.#push({
+        kind: 'spark',
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0,
+        max: rnd(0.18, 0.42),
+        size: rnd(1.8, 3.6),
+        color,
+      });
+    }
+  }
+
+  /**
+   * Texte flottant (pop de feedback) : « CHAUD ! », « +120 », « BOUCLIER »…
+   */
+  text(x, y, label, { color = '#1b1712', size = 15, life = 0.9, vy = -46, weight = 900 } = {}) {
+    // On limite le nombre de textes simultanés pour rester lisible.
+    if (this.texts.length > 14) this.texts.shift();
+    this.texts.push({ x, y, label, color, size, life: 0, max: life, vy, weight });
+  }
+
+  /** Disparition d'un curseur (style d'explosion du joueur). */
+  death(x, y, color, style = 'classic') {
     for (let i = 0; i < 14; i++) {
       const a = Math.random() * TAU;
       const sp = rnd(60, 260);
@@ -117,6 +152,61 @@ export class Particles {
       });
     }
     this.rings.push({ x, y, r: 6, rMax: 60, life: 0, max: 0.36, w: 2.2, color });
+
+    // Style d'explosion cosmétique (collection)
+    if (style === 'confetti') {
+      const palette = ['#e8590c', '#1971c2', '#2f9e44', '#c2255c', '#f08c00', '#7048e8'];
+      for (let i = 0; i < 22; i++) {
+        const a = Math.random() * TAU;
+        const sp = rnd(120, 520);
+        this.#push({
+          kind: 'debris',
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: 0,
+          max: rnd(0.5, 1),
+          size: rnd(3, 6),
+          rot: Math.random() * TAU,
+          vr: rnd(-16, 16),
+          color: palette[Math.floor(Math.random() * palette.length)],
+        });
+      }
+    } else if (style === 'ink') {
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * TAU;
+        const sp = rnd(40, 240);
+        this.#push({
+          kind: 'smoke',
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: 0,
+          max: rnd(0.6, 1.2),
+          size: rnd(8, 16),
+          grow: rnd(26, 60),
+          tone: 'ink',
+        });
+      }
+    } else if (style === 'star') {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + Math.random() * 0.2;
+        const sp = rnd(240, 460);
+        this.#push({
+          kind: 'spark',
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: 0,
+          max: rnd(0.4, 0.75),
+          size: rnd(3.4, 5),
+          color,
+        });
+      }
+    }
   }
 
   /** Bouffée de poussière quand une caisse de TNT apparaît. */
@@ -176,6 +266,14 @@ export class Particles {
       r.life += dt;
       if (r.life >= r.max) this.rings.splice(i, 1);
     }
+
+    for (let i = this.texts.length - 1; i >= 0; i--) {
+      const t = this.texts[i];
+      t.life += dt;
+      t.y += t.vy * dt;
+      t.vy *= Math.exp(-2.2 * dt);
+      if (t.life >= t.max) this.texts.splice(i, 1);
+    }
   }
 
   /* ------------------------------------------------------------ */
@@ -210,9 +308,9 @@ export class Particles {
       const size = Math.max(0.6, p.size * scale);
 
       if (p.kind === 'smoke') {
-        const a = (1 - t) * (p.tone === 'warm' ? 0.2 : 0.16);
+        const a = (1 - t) * (p.tone === 'warm' ? 0.2 : p.tone === 'ink' ? 0.5 : 0.16);
         ctx.globalAlpha = a;
-        ctx.fillStyle = p.tone === 'warm' ? '#c9b39c' : '#9c9384';
+        ctx.fillStyle = p.tone === 'warm' ? '#c9b39c' : p.tone === 'ink' ? '#1b1712' : '#9c9384';
         ctx.beginPath();
         ctx.arc(sx, sy, size, 0, TAU);
         ctx.fill();
@@ -221,7 +319,7 @@ export class Particles {
         ctx.globalAlpha = 1 - t * t;
         ctx.translate(sx, sy);
         ctx.rotate(p.rot);
-        ctx.fillStyle = '#1b1712';
+        ctx.fillStyle = p.color || '#1b1712';
         ctx.fillRect(-size * 0.5, -size * 0.35, size, size * 0.7);
         ctx.restore();
       } else {
@@ -233,5 +331,25 @@ export class Particles {
       }
     }
     ctx.globalAlpha = 1;
+
+    // --- textes flottants ---
+    for (const t of this.texts) {
+      const k = t.life / t.max;
+      const [sx, sy] = project(t.x, t.y);
+      const pop = 1 + Math.max(0, 0.35 - k * 1.2);
+      ctx.save();
+      ctx.globalAlpha = k < 0.15 ? k / 0.15 : 1 - Math.pow(k, 2.4);
+      ctx.translate(sx, sy);
+      ctx.scale(pop, pop);
+      ctx.font = `900 ${t.size}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#f2ede3';
+      ctx.strokeText(t.label, 0, 0);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.label, 0, 0);
+      ctx.restore();
+    }
   }
 }

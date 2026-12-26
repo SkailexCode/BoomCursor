@@ -1,0 +1,109 @@
+/**
+ * BoomCursor — engine/pickups.js
+ * -------------------------------------------------------------
+ * Bonus rares — le risque fait la récompense : ils apparaissent
+ * plutôt dans la moitié extérieure de l'arène (donc près du danger
+ * ou des AoE), ce qui récompense les joueurs qui bougent.
+ *
+ *   shield     → absorbe un coup (TNT ou sortie de zone)
+ *   overcharge → cooldown de dash divisé par deux pendant 13 s
+ */
+
+import { CONFIG } from '../config.js';
+import { TAU, clamp, lerp } from '../utils/math.js';
+
+export class PickupField {
+  constructor(rng, cfg = CONFIG) {
+    this.rng = rng;
+    this.cfg = cfg.pickups;
+    this.list = [];
+    this.timer = this.cfg.intervalFrom * 0.6;
+    this.seq = 0;
+  }
+
+  reset() {
+    this.list.length = 0;
+    this.timer = this.cfg.intervalFrom * 0.6;
+    this.seq = 0;
+  }
+
+  #pickType() {
+    const types = this.cfg.types;
+    const total = types.reduce((s, t) => s + t.weight, 0);
+    let r = this.rng() * total;
+    for (const t of types) {
+      if (r < t.weight) return t;
+      r -= t.weight;
+    }
+    return types[0];
+  }
+
+  /**
+   * @returns liste d'événements de ramassage
+   */
+  update(dt, ctx) {
+    const { zone, players, events } = ctx;
+    const k = clamp(zone.progress, 0, 1);
+
+    // --- apparition ---
+    this.timer -= dt;
+    if (this.timer <= 0 && this.list.length < this.cfg.maxOnField && ctx.time > 6) {
+      const interval = lerp(this.cfg.intervalFrom, this.cfg.intervalTo, k);
+      this.timer = interval * this.rng.range(0.85, 1.2);
+
+      const type = this.#pickType();
+      // Position : moitié extérieure de la zone (risque / récompense)
+      const r = zone.radius * this.rng.range(0.55, 0.3 + this.cfg.edgeBias * 1.15);
+      const a = this.rng() * TAU;
+      this.list.push({
+        id: `pk${++this.seq}`,
+        type: type.id,
+        x: Math.cos(a) * r,
+        y: Math.sin(a) * r,
+        life: 0,
+        max: this.cfg.life,
+      });
+      events.push({ type: 'pickup-spawn', kind: type.id, x: Math.cos(a) * r, y: Math.sin(a) * r });
+    }
+
+    // --- expiration ---
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const p = this.list[i];
+      p.life += dt;
+      if (p.life > p.max) {
+        this.list.splice(i, 1);
+        events.push({ type: 'pickup-expire', x: p.x, y: p.y, kind: p.type });
+      }
+    }
+
+    // --- ramassage ---
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const p = this.list[i];
+      for (const pl of players) {
+        if (!pl.alive) continue;
+        const d = Math.hypot(pl.pos.x - p.x, pl.pos.y - p.y);
+        if (d < this.cfg.radius + 14) {
+          this.list.splice(i, 1);
+          if (p.type === 'shield') {
+            pl.shield = Math.min(1, pl.shield + 1);
+          } else if (p.type === 'overcharge') {
+            pl.overcharge = this.cfg.overchargeDuration;
+          }
+          events.push({
+            type: 'pickup',
+            kind: p.type,
+            x: p.x,
+            y: p.y,
+            playerId: pl.id,
+            name: pl.name,
+            isHuman: !pl.isBot && !pl.isRemote,
+            color: pl.color,
+          });
+          break;
+        }
+      }
+    }
+
+    return this.list;
+  }
+}

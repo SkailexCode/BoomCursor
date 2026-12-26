@@ -211,10 +211,21 @@
               <span class="chip-label">Zone</span>
               <span class="chip-value" id="hud-zone">—</span>
             </div>
+            <div class="chip chip-near" id="hud-near" title="Frôlements">
+              <span class="chip-ico" data-icon="spark"></span>
+              <span class="chip-value" id="hud-near-value">0</span>
+            </div>
           </div>
 
           <div class="hud-center">
             <div class="timer" id="hud-timer">00:00</div>
+            <div class="arc-strip" id="hud-event">
+              <div class="arc-line">
+                <span class="arc-ico" id="hud-event-ico" data-icon="info"></span>
+                <span class="arc-label" id="hud-event-label">Zone stable</span>
+              </div>
+              <div class="arc-track"><i class="arc-fill" id="hud-event-fill"></i></div>
+            </div>
           </div>
 
           <div class="hud-right">
@@ -233,6 +244,20 @@
 
         <!-- Bandeau d'annonce (vagues, morts…) -->
         <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+        <!-- Killfeed compact -->
+        <div class="killfeed" id="killfeed" aria-live="polite"></div>
+
+        <!-- Barre spectateur -->
+        <div class="spectator-bar" id="spectator-bar" hidden>
+          <span class="spec-dot" aria-hidden="true"></span>
+          <span class="spec-label">Spectateur</span>
+          <button class="spec-btn" id="btn-spec-replay" type="button">
+            <span class="btn-ico" data-icon="replay"></span>
+            <span>Rejouer</span>
+          </button>
+          <button class="spec-btn" id="btn-spec-menu" type="button">Menu</button>
+        </div>
 
         <!-- Pause -->
         <div class="overlay" id="overlay-pause" hidden>
@@ -284,6 +309,10 @@
                 <span class="btn-ico" data-icon="replay"></span>
                 <span class="btn-label">Rejouer</span>
               </button>
+              <button class="btn-secondary btn-compact" id="btn-spectate" type="button">
+                <span class="btn-ico" data-icon="users"></span>
+                <span class="btn-label">Voir la fin</span>
+              </button>
               <button class="btn-secondary btn-compact" id="btn-menu" type="button">
                 <span class="btn-ico" data-icon="home"></span>
                 <span class="btn-label">Menu</span>
@@ -332,10 +361,24 @@
               </div>
             </li>
             <li>
+              <span class="rule-ico rule-dash" data-icon="bolt"></span>
+              <div>
+                <b>Dash (clic gauche)</b>
+                <p>Une ruée qui esquive et projette les autres. Le cooldown se lit en arc autour de ton curseur. Pousser quelqu'un dans une TNT ou hors zone = <b>KO crédité</b>.</p>
+              </div>
+            </li>
+            <li>
+              <span class="rule-ico rule-bonus" data-icon="shield"></span>
+              <div>
+                <b>Bonus</b>
+                <p><b>Bouclier</b> encaisse un coup, <b>Surcharge</b> divise ton cooldown. Ils traînent près du danger.</p>
+              </div>
+            </li>
+            <li>
               <span class="rule-ico rule-lock" data-icon="mouse"></span>
               <div>
                 <b>Contrôle</b>
-                <p>Le pointeur est capturé : tu pilotes un curseur virtuel. <b>Échap</b> met en pause.</p>
+                <p>Le pointeur est capturé : tu pilotes un curseur virtuel. <b>Échap</b> met en pause · <b>Espace</b> rejoue.</p>
               </div>
             </li>
           </ul>
