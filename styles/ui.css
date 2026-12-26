@@ -64,10 +64,12 @@
 
 .brand-mark {
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
+  /* l'icône de la planche occupe ~80 % de son viewBox : on la laisse respirer */
+  filter: drop-shadow(1.5px 2px 0 rgba(27, 23, 18, 0.14));
 }
 
 .brand-mark svg {

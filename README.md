@@ -94,6 +94,10 @@ Le serveur sert aussi les fichiers statiques : un seul process suffit.
 ```
 .
 ├── index.html                 # markup des écrans + modales (aucun framework)
+├── assets/                    # identité visuelle (SVG vectoriels, aucun raster)
+│   ├── logo-mark.svg          # icône app / favicon (carré orange)
+│   ├── logo-signature.svg     # icône héro (arène, étoile, curseur)
+│   └── logo-wordmark.svg      # lockup complet + baseline
 ├── styles/
 │   ├── tokens.css             # palette, ombres dures, décor flottant
 │   ├── ui.css                 # accueil, boutons, cartes, modales
@@ -133,6 +137,21 @@ Le serveur sert aussi les fichiers statiques : un seul process suffit.
 ```
 
 ---
+
+## 🎨 Identité visuelle
+
+Trois déclinaisons vectorielles, toutes dessinées en SVG inline — aucune image, aucune
+police téléchargée :
+
+| Fichier | Usage |
+| --- | --- |
+| `assets/logo-mark.svg` | Icône app : carré orange, bombe crème, curseur. **Inlinée dans l'en-tête de l'accueil et dans l'écran de fin**, et utilisée comme favicon en `data:` URI. |
+| `assets/logo-signature.svg` | Version aérée (cercles pointillés, étoile, particules) pour les visuels de communication. |
+| `assets/logo-wordmark.svg` | Lockup horizontal `BOOM` / `CURSOR` + pilule *BATTLE ROYALE* + baseline « Esquive · Pousse · Survis ». |
+
+Palette : `#F2EDE3` papier · `#E7DFCF` carte · `#E8590C` orange · `#1B1712` encre · `#FFFFFF`.
+Le mot-symbole affiché dans l'interface reste du **texte HTML** (le SVG `logo-wordmark.svg`
+sert aux exports), pour rester net, sélectionnable et accessible.
 
 ## 🧠 Choix techniques
 

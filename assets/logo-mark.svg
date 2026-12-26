@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 224" width="224" height="224" role="img" aria-label="BoomCursor">
+  <title>BoomCursor — icône</title>
+  <defs>
+    <clipPath id="appClip"><rect x="26" y="22" width="180" height="180" rx="44"/></clipPath>
+  </defs>
+  <rect x="35" y="31" width="180" height="180" rx="44" fill="#1b1712"/>
+  <rect x="26" y="22" width="180" height="180" rx="44" fill="#e8590c" stroke="#1b1712" stroke-width="6"/>
+    <g clip-path="url(#appClip)">
+      <circle cx="116" cy="112" r="78" fill="none" stroke="#f2ede3" stroke-width="2.5" stroke-dasharray="7 6" opacity="0.38"/>
+      <circle cx="152" cy="70" r="46" fill="none" stroke="#1b1712" stroke-width="2" stroke-dasharray="5 5" opacity="0.18"/>
+    </g>
+    <path d="M132 79c6-15 20-21 30-17" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round"/>
+    <g transform="translate(128 86) rotate(32)">
+      <rect x="-17" y="-11" width="34" height="20" rx="6" fill="#1b1712"/>
+    </g>
+    <circle cx="109" cy="133" r="50" fill="#1b1712"/>
+    <circle cx="104" cy="127" r="49" fill="#f2ede3" stroke="#1b1712" stroke-width="6"/>
+    <path d="M70 116a36 36 0 0 1 25-23" fill="none" stroke="#e8590c" stroke-width="6" stroke-linecap="round" opacity="0.28"/>
+    <polygon points="181.7,58.7 171.8,63.4 178.4,72.2 168.5,67.4 165.8,78.0 163.3,67.4 153.3,71.8 160.1,63.2 150.5,58.2 161.4,58.2 159.3,47.5 166.1,56.0 173.2,47.7 170.7,58.3" fill="#f2ede3" stroke="#1b1712" stroke-width="3.2" stroke-linejoin="round"/>
+    <circle cx="166" cy="62" r="3" fill="#e8590c"/>
+    <g transform="translate(94 113) rotate(-6) scale(0.95)">
+      <path d="M0 0v72l19-18 12 25 13-6-12-25h22Z" fill="#1b1712" stroke="#f2ede3" stroke-width="6" stroke-linejoin="round"/>
+    </g>
+</svg>
