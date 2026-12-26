@@ -133,36 +133,39 @@ friend.on('match:snap', (s) => { lastSnap = s; });
 friend.on('match:dash', (d) => { if (d.id === friend.id) dashEvents.push(d); });
 friend.on('match:pickup-spawn', (d) => pickupSpawns.push(d));
 friend.on('match:event', (d) => arenaEvents.push(d));
-await sleep(1200);
+// Fenêtre courte : on valide l'anti-triche AVANT la première TNT
+// (fusion >= 2,2 s) pour que le « friend » soit garantit vivant.
+await sleep(700);
 check('snapshots reçus', !!lastSnap && Array.isArray(lastSnap.p) && lastSnap.p.length === 8);
 check('snapshot expose pickups + event', Array.isArray(lastSnap.pickups) && !!lastSnap.event);
 
 /* --- anti-téléportage : comme un vrai client (pos à 20 Hz), un saut
        brutal entre deux messages est ramené à la distance plausible --- */
-for (let i = 0; i < 10; i++) {
+for (let i = 0; i < 6; i++) {
   friend.emit('pos', { x: myStart.x, y: myStart.y });
-  await sleep(50);
+  await sleep(40);
 }
 friend.emit('pos', { x: 900, y: 900 });
-await sleep(400);
+await sleep(350);
 const selfRow = lastSnap?.p?.find((r) => r[0] === friend.id);
 const distSpawn = selfRow ? Math.hypot(selfRow[1] - myStart.x, selfRow[2] - myStart.y) : Infinity;
 check('téléportage refusé (position toujours près du spawn)', distSpawn < 350, `déplacement=${Math.round(distSpawn)} px vivant=${selfRow?.[3]}`);
 
 /* --- anti-spam dash : deux dashs immédiats = un seul accepté --- */
-for (let i = 0; i < 6; i++) {
+for (let i = 0; i < 4; i++) {
   friend.emit('pos', { x: myStart.x, y: myStart.y });
-  await sleep(50);
+  await sleep(40);
 }
 friend.emit('dash', { x: myStart.x, y: myStart.y, dx: 1, dy: 0 });
-await sleep(120);
+await sleep(100);
 friend.emit('dash', { x: myStart.x, y: myStart.y, dx: 1, dy: 0 });
-await sleep(600);
+await sleep(400);
 check('cooldown dash serveur respecté (1 dash accepté)', dashEvents.length === 1, `dashs=${dashEvents.length}`);
 
-/* --- bonus autoritaires : un pickup finit par apparaître --- */
+/* --- bonus autoritaires : un pickup finit par apparaître (fenêtre
+       élargie : intervalle serveur 7,5–13 s, hors de la zone à risque) --- */
 {
-  const deadline = Date.now() + 16000;
+  const deadline = Date.now() + 20000;
   let seen = false;
   while (Date.now() < deadline && !seen) {
     if (lastSnap?.pickups?.length > 0 || pickupSpawns.length > 0) seen = true;
