@@ -9,7 +9,7 @@
  */
 
 import { CONFIG, SKIN_BY_ID } from '../config.js';
-import { TAU, clamp, lerp, makeRng, normalize } from '../utils/math.js';
+import { TAU, clamp, makeRng, normalize } from '../utils/math.js';
 import { Player, createHumanPlayer } from './player.js';
 import { Zone } from './zone.js';
 import { TntField, WindSystem } from './hazards.js';
@@ -62,6 +62,14 @@ export class Game {
     this.pickupCount = 0;
     this.lastZoneNearMiss = -99;
     this.spectating = false;
+
+    /* réseau : quand `online` est vrai, la zone, les TNT, le vent et
+       les éliminations viennent du serveur (voir network/net.js). */
+    this.online = false;
+    this.myId = null;
+    this.matchId = null;
+    this.serverRank = null;
+    this._netTnt = new Map();
   }
 
   /* ------------------------------------------------------------ */
@@ -69,25 +77,13 @@ export class Game {
   /* ------------------------------------------------------------ */
 
   start({ name = 'Curseur', skin = 'orange', trail = 'fade', form = 'arrow', blast = 'classic', seed = Date.now(), mode = 'solo' } = {}) {
+    this.#resetRun();
     this.seed = seed >>> 0;
     this.rng = makeRng(this.seed);
     this.mode = mode;
-    this.time = 0;
-    this.events.length = 0;
-    this.result = null;
-    this.shake = 0;
-    this.hitStop = 0;
-    this.phaseSeen = 0;
-    this.inputGrace = 0.22;
-    this.score = 0;
-    this.combo = 0;
-    this.comboTimer = 0;
-    this.bestCombo = 0;
-    this.kills = 0;
-    this.nearMisses = 0;
-    this.pickupCount = 0;
-    this.lastZoneNearMiss = -99;
-    this.spectating = false;
+    this.online = false;
+    this.myId = null;
+    this.matchId = null;
 
     const skinDef = SKIN_BY_ID[skin] || SKIN_BY_ID.orange;
     this.players = [];
@@ -147,6 +143,86 @@ export class Game {
     return this.human;
   }
 
+  /**
+   * Démarre une partie en ligne : la liste des curseurs vient du
+   * serveur, on ne simule que notre propre curseur (et les bonus).
+   */
+  startOnline({ roster = [], myId, seed = 1, matchId = null, mode = 'public', profile = {} } = {}) {
+    this.#resetRun();
+    this.online = true;
+    this.myId = myId;
+    this.matchId = matchId;
+    this.mode = mode === 'private' ? 'private' : 'online';
+    this.seed = seed >>> 0;
+    this.rng = makeRng(this.seed);
+
+    const me = roster.find((r) => r.id === myId) || null;
+    const skinDef = SKIN_BY_ID[profile.skin] || SKIN_BY_ID.orange;
+    const human = createHumanPlayer({
+      name: (me?.name || profile.name || 'Curseur').slice(0, 12),
+      skin: skinDef.id,
+      color: skinDef.color,
+      trail: me?.trail || profile.trail || skinDef.trail,
+      form: profile.form || 'arrow',
+      blast: profile.blast || 'classic',
+    });
+    human.id = myId || 'you';
+    human.reset(me?.x || 0, me?.y || 0);
+    this.human = human;
+    this.players = [human];
+
+    for (const r of roster) {
+      if (r.id === human.id) continue;
+      const p = new Player({
+        name: r.name,
+        isBot: !!r.bot,
+        color: r.color,
+        trail: r.trail,
+        form: r.form,
+        blast: r.blast,
+        x: r.x,
+        y: r.y,
+      });
+      p.id = r.id;
+      p.isRemote = true;
+      p.netTarget = { x: r.x, y: r.y };
+      this.players.push(p);
+    }
+
+    // les systèmes purement locaux (bonus) restent semés par le serveur
+    this.pickups.rng = this.rng;
+    this.pickups.reset();
+    this.tnt.list.length = 0;
+    this._netTnt.clear();
+
+    this.lastAliveCount = this.players.length;
+    this.state = STATE.PLAYING;
+    this.emit({ type: 'start', players: this.players.length });
+    this.emit({ type: 'announce', text: 'Survis', kind: 'start' });
+    return this.human;
+  }
+
+  /** Réinitialise l'état d'une manche (commun solo / en ligne). */
+  #resetRun() {
+    this.time = 0;
+    this.events.length = 0;
+    this.result = null;
+    this.shake = 0;
+    this.hitStop = 0;
+    this.phaseSeen = 0;
+    this.inputGrace = 0.22;
+    this.score = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.bestCombo = 0;
+    this.kills = 0;
+    this.nearMisses = 0;
+    this.pickupCount = 0;
+    this.lastZoneNearMiss = -99;
+    this.spectating = false;
+    this.serverRank = null;
+  }
+
   pause() {
     if (this.state === STATE.PLAYING || this.state === STATE.SPECTATE) this.state = STATE.PAUSED;
   }
@@ -198,7 +274,7 @@ export class Game {
       events: this.events,
     };
 
-    this.zone.update(dt);
+    if (!this.online) this.zone.update(dt);
     if (this.zone.phase !== this.phaseSeen) {
       this.phaseSeen = this.zone.phase;
       if (this.zone.phase > 1) {
@@ -206,11 +282,15 @@ export class Game {
       }
     }
 
-    const booms = this.tnt.update(dt, ctx);
-    this.wind.update(dt, ctx);
-    this.director.update(dt, ctx);
+    // En ligne : TNT, vent et événements viennent du serveur (netApply).
+    const booms = this.online ? [] : this.tnt.update(dt, ctx);
+    if (!this.online) {
+      this.wind.update(dt, ctx);
+      this.director.update(dt, ctx);
+    }
 
     /* ---------- 3. Physique des curseurs ---------- */
+    if (this.online) this.#interpolateRemotes(dt);
     const sharpness = this.#sharpness();
     const wvx = this.wind.vx;
     const wvy = this.wind.vy;
@@ -246,7 +326,7 @@ export class Game {
     for (const b of booms) this.#explode(b);
 
     /* ---------- 6. Sortie de zone ---------- */
-    if (this.time > 0.5) {
+    if (!this.online && this.time > 0.5) {
       for (const p of this.players) {
         if (!p.alive || p.isRemote) continue;
         if (this.zone.isOutside(p.pos.x, p.pos.y, CONFIG.arena.killTolerance)) {
@@ -277,7 +357,9 @@ export class Game {
     const alive = this.players.filter((p) => p.alive);
     this.lastAliveCount = alive.length;
 
-    if (this.state === STATE.PLAYING && !this.human.alive) {
+    if (this.online) {
+      // la mort du joueur arrive du serveur (netKillHuman)
+    } else if (this.state === STATE.PLAYING && !this.human.alive) {
       this.#end('dead');
     } else if (alive.length <= 1 && this.players.length > 1) {
       this.#end(this.human.alive ? 'win' : 'over');
@@ -518,8 +600,9 @@ export class Game {
       return 'shielded';
     }
 
+    // p vient de mourir : il se classe juste derrière ceux qui restent.
     const aliveCount = this.players.filter((x) => x.alive).length;
-    p.rank = Math.max(1, aliveCount);
+    p.rank = aliveCount + 1;
 
     // Crédit du KO si la victime vient d'être poussée par un dash
     let killer = null;
@@ -550,7 +633,7 @@ export class Game {
       killed: !!killer,
       killerName: killer ? killer.name : null,
       killerIsHuman: killer === this.human,
-      alive: aliveCount - 1,
+      alive: aliveCount,
     });
 
     if (p === this.human) {
@@ -577,7 +660,9 @@ export class Game {
     const survived = human.alive ? this.time : human.deathTime;
     const ranking = this.buildRanking();
     const survie = this.mode === 'survie';
-    const rank = survie ? null : human.alive ? 1 : human.rank || ranking.find((r) => r.isHuman)?.rank || 11;
+    const rank = survie
+      ? null
+      : this.serverRank || (human.alive ? 1 : human.rank || ranking.find((r) => r.isHuman)?.rank || this.players.length);
 
     this.result = {
       kind, // 'win' | 'dead' | 'over'
@@ -586,6 +671,7 @@ export class Game {
       cause: human.deathCause,
       rank,
       total: this.players.length,
+      online: this.online,
       ranking,
       wave: this.tnt.wave,
       time: this.time,
@@ -634,38 +720,207 @@ export class Game {
     return rows;
   }
 
+
   /* ------------------------------------------------------------ */
-  /* Réseau (prêt à brancher)                                     */
+  /* Réseau : état autoritatif envoyé par le serveur               */
   /* ------------------------------------------------------------ */
 
-  applyRemoteState(msg) {
-    if (!msg || !msg.id || msg.id === 'you') return;
-    let p = this.players.find((x) => x.id === msg.id);
-    if (!p) {
-      p = new Player({
-        name: msg.name || 'Joueur',
-        isBot: false,
-        color: msg.color || '#1971c2',
-        trail: msg.trail || 'fade',
-      });
-      p.id = msg.id;
-      p.isRemote = true;
-      this.players.push(p);
+  /** Lisse la position des curseurs distants entre deux snapshots. */
+  #interpolateRemotes(dt) {
+    const k = 1 - Math.exp(-16 * dt);
+    for (const p of this.players) {
+      if (p === this.human || !p.netTarget) continue;
+      p.base.x += (p.netTarget.x - p.base.x) * k;
+      p.base.y += (p.netTarget.y - p.base.y) * k;
+      p.pos.x = p.base.x;
+      p.pos.y = p.base.y;
+      p.aim.x = p.base.x;
+      p.aim.y = p.base.y;
     }
-    p.name = msg.name || p.name;
-    p.color = msg.color || p.color;
-    p.base.x = msg.x;
-    p.base.y = msg.y;
-    p.pos.x = msg.x;
-    p.pos.y = msg.y;
-    p.aim.x = msg.x;
-    p.aim.y = msg.y;
-    if (msg.alive === false && p.alive) p.kill(msg.cause || 'tnt', this.time);
   }
 
-  removeRemote(id) {
-    const i = this.players.findIndex((p) => p.id === id);
-    if (i >= 0) this.players.splice(i, 1);
+  /**
+   * Applique un snapshot serveur : zone, TNT, vent et positions.
+   * C'est le seul point d'entrée réseau de la simulation locale.
+   */
+  netApply(snap) {
+    if (!snap || !this.online) return;
+
+    /* --- horloge : on recale sans à-coup --- */
+    const t = Number(snap.t) || 0;
+    if (Math.abs(t - this.time) > 0.25) this.time = t;
+
+    /* --- zone --- */
+    if (snap.zone) {
+      const z = this.zone;
+      z.prevRadius = z.radius;
+      z.radius = snap.zone.r;
+      z.time = t;
+      z.phase = snap.zone.phase || 0;
+      z.shrinkSpeed = (z.prevRadius - z.radius) / 0.1;
+      z.shrinking = z.shrinkSpeed > 6;
+    }
+
+    /* --- vent --- */
+    if (snap.wind) {
+      const w = this.wind;
+      w.vx = snap.wind.vx || 0;
+      w.vy = snap.wind.vy || 0;
+      const mag = Math.hypot(w.vx, w.vy);
+      w.strength = mag;
+      w.envelope = mag > 1 ? 1 : 0;
+      w.active = mag > 1;
+    }
+
+    /* --- TNT : on réutilise les entrées connues pour les bips --- */
+    if (Array.isArray(snap.tnt)) {
+      const seen = new Set();
+      for (const raw of snap.tnt) {
+        seen.add(raw.id);
+        let tnt = this._netTnt.get(raw.id);
+        if (!tnt) {
+          tnt = {
+            id: raw.id,
+            x: raw.x,
+            y: raw.y,
+            radius: raw.r,
+            fuse: raw.fuse,
+            duration: raw.d,
+            wave: raw.w,
+            mega: !!raw.mega,
+            lastBeep: 99,
+            crackle: 0,
+          };
+          this._netTnt.set(raw.id, tnt);
+        } else {
+          tnt.x = raw.x;
+          tnt.y = raw.y;
+          tnt.radius = raw.r;
+          tnt.fuse = raw.fuse;
+          tnt.duration = raw.d;
+        }
+        // bips 3 · 2 · 1 comme en solo
+        const step = Math.ceil(tnt.duration - tnt.fuse);
+        if (step <= 3 && step >= 1 && step !== tnt.lastBeep) {
+          tnt.lastBeep = step;
+          this.emit({ type: 'beep', x: tnt.x, y: tnt.y, step, mega: tnt.mega });
+        }
+      }
+      // disparues = explosées : on rejoue l'explosion localement
+      for (const [id, tnt] of this._netTnt) {
+        if (seen.has(id)) continue;
+        this._netTnt.delete(id);
+        this.emit({
+          type: 'boom',
+          x: tnt.x,
+          y: tnt.y,
+          radius: tnt.radius,
+          wave: tnt.wave,
+          power: tnt.mega ? 1.5 : tnt.radius / CONFIG.tnt.radiusTo,
+          mega: tnt.mega,
+        });
+      }
+      this.tnt.list = [...this._netTnt.values()];
+      this.tnt.wave = snap.tnt.reduce((m, x) => Math.max(m, x.w || 0), this.tnt.wave);
+    }
+
+    /* --- positions --- */
+    if (Array.isArray(snap.p)) {
+      for (const row of snap.p) {
+        const [id, x, y, alive] = row;
+        const p = this.players.find((o) => o.id === id);
+        if (!p) continue;
+        if (p !== this.human) {
+          p.netTarget.x = x;
+          p.netTarget.y = y;
+        }
+        if (alive === 0 && p.alive && p !== this.human) {
+          // l'événement détaillé arrive par `netRemoteDead`
+          p.alive = false;
+        } else if (alive === 1 && !p.alive) {
+          p.alive = true;
+          p.pos.x = x;
+          p.pos.y = y;
+          if (p.netTarget) {
+            p.netTarget.x = x;
+            p.netTarget.y = y;
+          }
+        }
+      }
+    }
+  }
+
+  /** Mort d'un autre curseur, annoncée par le serveur. */
+  netRemoteDead({ id, name, cause }) {
+    const p = this.players.find((o) => o.id === id);
+    if (!p || !p.alive) return;
+    const aliveCount = this.players.filter((x) => x.alive).length;
+    p.alive = false;
+    p.deathCause = cause || 'zone';
+    p.deathTime = this.time;
+    p.rank = Math.max(1, aliveCount);
+    this.emit({
+      type: 'death',
+      id,
+      name: name || p.name,
+      cause: p.deathCause,
+      x: p.pos.x,
+      y: p.pos.y,
+      color: p.color,
+      blast: p.blast,
+      isHuman: false,
+      killed: false,
+      killerName: null,
+      killerIsHuman: false,
+      alive: aliveCount - 1,
+    });
+  }
+
+  /** Le serveur nous élimine : on clôt la manche avec son rang. */
+  netKillHuman({ cause = 'zone', rank = null } = {}) {
+    const h = this.human;
+    if (!h || !h.alive) return;
+    h.alive = false;
+    h.deathCause = cause;
+    h.deathTime = this.time;
+    h.rank = rank || h.rank;
+    this.serverRank = rank || null;
+    this.emit({
+      type: 'death',
+      id: h.id,
+      name: h.name,
+      cause,
+      x: h.pos.x,
+      y: h.pos.y,
+      color: h.color,
+      blast: h.blast,
+      isHuman: true,
+      killed: false,
+      killerName: null,
+      killerIsHuman: false,
+      alive: this.players.filter((p) => p.alive).length,
+    });
+    this.emit({
+      type: 'announce',
+      text: cause === 'tnt' ? 'Éliminé par la TNT' : cause === 'left' ? 'Déconnecté' : 'Sorti de la zone',
+      kind: 'dead',
+    });
+    if (this.state === STATE.PLAYING || this.state === STATE.PAUSED) this.#end('dead');
+  }
+
+  /** Fin de match décidée par le serveur (classement final). */
+  netMatchEnd(ranking) {
+    if (!Array.isArray(ranking)) return;
+    this.netRanking = ranking;
+    for (const row of ranking) {
+      const p = this.players.find((o) => o.id === row.id);
+      if (!p) continue;
+      if (!row.alive && p.alive && p !== this.human) p.alive = false;
+      p.rank = row.rank || p.rank;
+    }
+    if (this.state === STATE.PLAYING || this.state === STATE.PAUSED) {
+      this.#end(this.human.alive ? 'win' : 'over');
+    }
   }
 
   /* ------------------------------------------------------------ */

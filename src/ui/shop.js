@@ -2,11 +2,11 @@
  * BoomCursor — ui/shop.js
  * -------------------------------------------------------------
  * Collection : curseurs, traînées, formes de curseur, styles
- * d'explosion. Déblocages par pièces (gagnées en jouant) ou par
- * exploits précis (« survivre 1 min 30 »…), avec aperçu animé.
+ * d'explosion. Tout est disponible : le tiroir sert à choisir, avec
+ * un aperçu animé.
  *
- * Le Shop ne calcule aucun prix : il lit `profile.itemState()` et
- * délègue l'achat à `profile.selectItem()`.
+ * Le Shop ne calcule rien : il lit `profile.itemState()` et délègue
+ * l'équipement à `profile.selectItem()`.
  */
 
 import { CONFIG } from '../config.js';
@@ -19,7 +19,7 @@ const TABS = [
   { id: 'skin', label: 'Curseurs', list: () => CONFIG.skins },
   { id: 'trail', label: 'Traînées', list: () => CONFIG.trails },
   { id: 'form', label: 'Formes', list: () => CONFIG.forms },
-  { id: 'blast', label: 'Explosions', list: () => CONFIG.blasts },
+  { id: 'blast', label: 'Booms', list: () => CONFIG.blasts },
 ];
 
 /** Petits pictogrammes de carte (SVG inline, aucune requête réseau). */
@@ -54,7 +54,6 @@ export class Shop {
     this.modal = document.querySelector('[data-modal-id="skins"]');
     this.grid = document.getElementById('shop-grid');
     this.tabsEl = document.getElementById('shop-tabs');
-    this.coinsEl = document.getElementById('shop-coins');
     this.canvas = document.getElementById('shop-preview');
     this.noteEl = document.getElementById('shop-note');
 
@@ -95,14 +94,13 @@ export class Shop {
     this.#paintTabs();
     this.#paintGrid();
     this.#startPreview();
-    this.profile.markSeen('shop');
   }
 
   unmount() {
     this.#stopPreview();
   }
 
-  /** Rafraîchit (après un achat, un gain de pièces…). */
+  /** Rafraîchit (après un changement d'équipement). */
   refresh() {
     if (!this.modal || this.modal.hidden) return;
     this.#paintGrid();
@@ -126,17 +124,15 @@ export class Shop {
     const list = tab.list();
     this.grid.innerHTML = '';
 
-    if (this.coinsEl) this.coinsEl.textContent = String(this.profile.coins);
-
     for (const item of list) {
       const state = this.profile.itemState(tab.id, item);
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'shop-card';
       if (state.equipped) card.classList.add('is-equipped');
-      if (!state.owned) card.classList.add('is-locked');
       card.dataset.type = tab.id;
       card.dataset.id = item.id;
+      card.setAttribute('aria-pressed', String(state.equipped));
 
       // visuel
       if (tab.id === 'skin') {
@@ -156,69 +152,35 @@ export class Shop {
       name.textContent = item.name;
       card.appendChild(name);
 
-      // état / prix / condition
       const tag = document.createElement('span');
       tag.className = 'sc-tag';
       if (state.equipped) {
         tag.classList.add('is-equipped');
         tag.textContent = 'Équipé';
-      } else if (state.owned) {
-        tag.textContent = 'Choisir';
-      } else if (state.unlock.kind === 'coins') {
-        tag.classList.add('is-price');
-        tag.innerHTML = `<span class="sc-ico">${iconMarkup('coin')}</span>${state.unlock.coins}`;
-        if (!state.canBuy) tag.style.opacity = '0.55';
       } else {
-        tag.textContent = state.unlock.label || 'À débloquer';
-        tag.style.whiteSpace = 'normal';
-        tag.style.lineHeight = '1.15';
-        tag.style.textAlign = 'center';
+        tag.textContent = 'Choisir';
       }
       card.appendChild(tag);
-
-      // progression des déblocages par exploit
-      if (!state.owned && state.progress) {
-        const bar = document.createElement('span');
-        bar.className = 'sc-progress';
-        const fill = document.createElement('i');
-        fill.style.width = `${Math.min(100, (state.progress.value / state.progress.target) * 100)}%`;
-        bar.appendChild(fill);
-        card.appendChild(bar);
-      }
-
-      if (!state.owned) {
-        const lock = document.createElement('span');
-        lock.className = 'sc-lock';
-        lock.innerHTML = iconMarkup('lock');
-        card.appendChild(lock);
-      }
 
       card.addEventListener('click', () => this.#onPick(tab.id, item, state));
       this.grid.appendChild(card);
     }
 
     if (this.noteEl) {
-      this.noteEl.textContent =
-        this.tab === 'skin'
-          ? 'Les curseurs « exploit » se débloquent en jouant, les autres avec des pièces.'
-          : 'Déblocages permanents sur cet appareil · les pièces se gagnent en jouant.';
+      this.noteEl.textContent = 'Tout est disponible : choisis ton style, il est gardé sur cet appareil.';
     }
 
     this.#syncGhost();
   }
 
   #onPick(type, item, state) {
-    if (!state.owned && state.unlock.kind !== 'coins') {
-      this.audio?.denied();
+    if (state.equipped) {
+      this.audio?.click();
       return;
     }
     const res = this.profile.selectItem(type, item);
-    if (!res.ok) {
-      this.audio?.denied();
-      return;
-    }
-    if (res.bought) this.audio?.levelUp();
-    else this.audio?.click();
+    if (!res.ok) return;
+    this.audio?.click();
     this.#paintGrid();
     this.#syncGhost();
     this.onEquip?.(this.profile);
@@ -264,7 +226,7 @@ export class Shop {
       const t = now / 1000;
 
       // amplitude bornée : dans un tiroir large, le curseur ne doit pas se perdre
-      const swing = Math.min(w * 0.28, h * 1.15);
+      const swing = Math.min(w * 0.3, h * 0.95);
       const px = w / 2 + Math.sin(t * 1.15) * swing + Math.sin(t * 0.47) * swing * 0.22;
       const py = h * 0.56 + Math.sin(t * 1.7 + 1.2) * h * 0.24;
 
@@ -282,7 +244,7 @@ export class Shop {
       ctx.lineWidth = 1.6;
       ctx.setLineDash([4, 5]);
       ctx.beginPath();
-      ctx.ellipse(w / 2, h / 2, Math.min(w * 0.42, h * 0.9), h * 0.42, 0, 0, TAU);
+      ctx.ellipse(w / 2, h / 2, Math.min(w * 0.3, h * 0.86), h * 0.38, 0, 0, TAU);
       ctx.stroke();
       ctx.restore();
 

@@ -219,79 +219,40 @@ export const CONFIG = {
   /* Collection (couleurs, traînées, explosions, formes)         */
   /* ---------------------------------------------------------- */
   skins: [
-    { id: 'orange', name: 'Boom', color: '#e8590c', trail: 'fade', unlock: { kind: 'free' } },
-    { id: 'ink', name: 'Encre', color: '#1b1712', trail: 'fade', unlock: { kind: 'coins', coins: 80 } },
-    { id: 'green', name: 'Menthe', color: '#2f9e44', trail: 'dots', unlock: { kind: 'coins', coins: 120 } },
-    { id: 'blue', name: 'Océan', color: '#1971c2', trail: 'fade', unlock: { kind: 'coins', coins: 160 } },
-    { id: 'pink', name: 'Bonbon', color: '#c2255c', trail: 'dots', unlock: { kind: 'coins', coins: 200 } },
-    { id: 'purple', name: 'Violette', color: '#7048e8', trail: 'spark', unlock: { kind: 'coins', coins: 260 } },
-    { id: 'yellow', name: 'Miel', color: '#f08c00', trail: 'spark', unlock: { kind: 'coins', coins: 320 } },
-    { id: 'teal', name: 'Lagune', color: '#0ca678', trail: 'fade', unlock: { kind: 'coins', coins: 380 } },
-    {
-      id: 'gold', name: 'Or massif', color: '#d9a400', trail: 'comet',
-      unlock: { kind: 'stat', stat: 'level', value: 6, label: 'Atteindre le niveau 6' },
-    },
-    {
-      id: 'chrome', name: 'Chrome', color: '#7a8290', trail: 'comet',
-      unlock: { kind: 'stat', stat: 'wins', value: 3, label: 'Gagner 3 parties' },
-    },
-    {
-      id: 'blood', name: 'Sang', color: '#b02020', trail: 'zigzag',
-      unlock: { kind: 'stat', stat: 'kills', value: 15, label: '15 KO au dash' },
-    },
-    {
-      id: 'neon', name: 'Néon', color: '#74b816', trail: 'zigzag',
-      unlock: { kind: 'stat', stat: 'streakBest', value: 5, label: 'Série de 5 jours' },
-    },
+    { id: 'orange', name: 'Boom', color: '#e8590c', trail: 'fade' },
+    { id: 'ink', name: 'Encre', color: '#1b1712', trail: 'fade' },
+    { id: 'green', name: 'Menthe', color: '#2f9e44', trail: 'dots' },
+    { id: 'blue', name: 'Océan', color: '#1971c2', trail: 'fade' },
+    { id: 'pink', name: 'Bonbon', color: '#c2255c', trail: 'dots' },
+    { id: 'purple', name: 'Violette', color: '#7048e8', trail: 'spark' },
+    { id: 'yellow', name: 'Miel', color: '#f08c00', trail: 'spark' },
+    { id: 'teal', name: 'Lagune', color: '#0ca678', trail: 'fade' },
+    { id: 'gold', name: 'Or massif', color: '#d9a400', trail: 'comet' },
+    { id: 'chrome', name: 'Chrome', color: '#7a8290', trail: 'comet' },
+    { id: 'blood', name: 'Sang', color: '#b02020', trail: 'zigzag' },
+    { id: 'neon', name: 'Néon', color: '#74b816', trail: 'zigzag' },
   ],
 
   trails: [
-    { id: 'fade', name: 'Fondu', unlock: { kind: 'free' } },
-    { id: 'dots', name: 'Pointillés', unlock: { kind: 'coins', coins: 60 } },
-    { id: 'spark', name: 'Étincelles', unlock: { kind: 'coins', coins: 90 } },
-    { id: 'comet', name: 'Comète', unlock: { kind: 'coins', coins: 150 } },
-    { id: 'zigzag', name: 'Éclair', unlock: { kind: 'stat', stat: 'nearMisses', value: 25, label: '25 frôlements' } },
+    { id: 'fade', name: 'Fondu' },
+    { id: 'dots', name: 'Pointillés' },
+    { id: 'spark', name: 'Étincelles' },
+    { id: 'comet', name: 'Comète' },
+    { id: 'zigzag', name: 'Éclair' },
   ],
 
   blasts: [
-    { id: 'classic', name: 'Classique', unlock: { kind: 'free' } },
-    { id: 'confetti', name: 'Confettis', unlock: { kind: 'coins', coins: 140 } },
-    { id: 'star', name: 'Étoiles', unlock: { kind: 'coins', coins: 220 } },
-    { id: 'ink', name: 'Tache d\'encre', unlock: { kind: 'stat', stat: 'bestTime', value: 90, label: 'Survivre 1 min 30' } },
+    { id: 'classic', name: 'Classique' },
+    { id: 'confetti', name: 'Confettis' },
+    { id: 'star', name: 'Étoiles' },
+    { id: 'ink', name: "Tache d'encre" },
   ],
 
   forms: [
-    { id: 'arrow', name: 'Flèche', unlock: { kind: 'free' } },
-    { id: 'needle', name: 'Aiguille', unlock: { kind: 'coins', coins: 70 } },
-    { id: 'chunky', name: 'Pépère', unlock: { kind: 'stat', stat: 'games', value: 5, label: 'Jouer 5 parties' } },
+    { id: 'arrow', name: 'Flèche' },
+    { id: 'needle', name: 'Aiguille' },
+    { id: 'chunky', name: 'Pépère' },
   ],
-
-  /* ---------------------------------------------------------- */
-  /* Progression & récompenses                                  */
-  /* ---------------------------------------------------------- */
-  progression: {
-    // XP nécessaire pour passer du niveau n à n+1 : base + (n-1) * step
-    xpBase: 180,
-    xpStep: 120,
-    // XP de fin de partie
-    xp: {
-      participation: 20,
-      win: 130,
-      top1: 130,
-      top3: 70,
-      top5: 45,
-      perSecond: 0.6,
-      perNearMiss: 6,
-      perKill: 28,
-      perChallenge: 90,
-    },
-    coins: {
-      perXpRatio: 0.2, // pièces = xp * ratio
-      perNearMiss: 1,
-      perKill: 3,
-      levelUp: 40,
-    },
-  },
 
   /* ---------------------------------------------------------- */
   /* Audio                                                      */
@@ -301,12 +262,14 @@ export const CONFIG = {
   },
 
   /* ---------------------------------------------------------- */
-  /* Réseau (parties privées)                                   */
+  /* Réseau (file publique + salons)                            */
   /* ---------------------------------------------------------- */
   network: {
+    // '' = même origine que la page (le serveur Node sert aussi le jeu).
     url: '',
     sendRate: 20,
-    pingRate: 1,
+    // places dans une partie
+    maxPlayers: 15,
   },
 
   /* ---------------------------------------------------------- */

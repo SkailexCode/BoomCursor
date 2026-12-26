@@ -14,6 +14,11 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     strictPort: false,
+    // en dev, le serveur de jeu (Socket.io) tourne à côté : on proxifie
+    proxy: {
+      '/health': 'http://127.0.0.1:8080',
+      '/socket.io': { target: 'http://127.0.0.1:8080', ws: true },
+    },
   },
   build: {
     outDir: 'dist',

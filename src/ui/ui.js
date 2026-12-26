@@ -9,9 +9,9 @@
  */
 
 import { CONFIG } from '../config.js';
-import { makeRoomCode, clamp } from '../utils/math.js';
+import { clamp } from '../utils/math.js';
 import { DEFAULT_SETTINGS, saveSettings, setUrlParam } from '../utils/storage.js';
-import { hydrateIcons, iconMarkup, setIcon } from './icons.js';
+import { hydrateIcons, iconMarkup } from './icons.js';
 
 export class UI {
   /**
@@ -114,37 +114,30 @@ export class UI {
 
   #bindHome() {
     const pseudo = document.getElementById('pseudo');
+    const capsName = document.getElementById('caps-name');
+    const paintName = () => {
+      if (capsName) capsName.textContent = this.profile.pseudo || 'Curseur';
+    };
     if (pseudo) {
       pseudo.value = this.profile.pseudo || '';
       pseudo.addEventListener('input', () => {
         this.profile.pseudo = pseudo.value.trim().slice(0, 12);
         this.profile.save?.();
+        paintName();
       });
       pseudo.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          this.play();
+          pseudo.blur();
+          this.toggleQueue();
         }
       });
     }
+    paintName();
 
-    document.getElementById('btn-play')?.addEventListener('click', () => this.play());
-    document.getElementById('btn-play-main')?.addEventListener('click', () => this.play());
-
-    /* --- sélecteur de mode --- */
-    this.mode = 'solo';
-    const opts = Array.from(document.querySelectorAll('.mode-opt'));
-    opts.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.audio.click();
-        this.mode = btn.dataset.mode || 'solo';
-        opts.forEach((b) => {
-          const on = b === btn;
-          b.classList.toggle('is-active', on);
-          b.setAttribute('aria-selected', String(on));
-        });
-      });
-    });
+    /* --- l'arène cliquable met en file d'attente --- */
+    document.getElementById('btn-queue')?.addEventListener('click', () => this.toggleQueue());
+    document.getElementById('btn-play')?.addEventListener('click', () => this.toggleQueue());
 
     /* --- raccourci son --- */
     const sound = document.getElementById('btn-sound');
@@ -196,11 +189,59 @@ export class UI {
     if (!silent) this.actions.onTheme?.(name);
   }
 
-  /** Lance une partie avec le mode choisi sur l'accueil. */
-  play() {
+  /** Entre ou sort de la file d'attente de l'arène publique. */
+  toggleQueue() {
     this.audio.unlock();
     this.audio.click();
-    this.actions.onPlay?.({ mode: this.mode || 'solo' });
+    this.actions.onQueueToggle?.(this.queueProfile());
+  }
+
+  /** Portrait envoyé au serveur (pseudo + équipement). */
+  queueProfile() {
+    const skin = this.currentSkin();
+    return {
+      name: this.getPseudo(),
+      color: skin.color,
+      skin: skin.id,
+      trail: this.currentTrail(),
+      form: this.profile.form,
+      blast: this.profile.blast,
+    };
+  }
+
+  /**
+   * Peint l'arène cliquable.
+   * @param {{count:number, need:number, you:boolean, online:boolean, busy:boolean}} state
+   */
+  setQueue(state) {
+    this.queue = { need: 15, ...state };
+    const count = this.queue.count || 0;
+    const need = this.queue.need || 15;
+    const you = !!this.queue.you;
+    const online = this.queue.online !== false;
+
+    const countEl = document.getElementById('queue-count');
+    const cta = document.getElementById('queue-cta');
+    const kicker = document.getElementById('queue-kicker');
+    const card = document.getElementById('btn-queue');
+
+    if (countEl) countEl.innerHTML = `${count}<span class="ac-sep">/</span>${need}`;
+    if (card) {
+      card.classList.toggle('is-queued', you);
+      card.classList.toggle('is-offline', !online);
+      card.setAttribute('aria-pressed', String(you));
+      card.style.setProperty('--queue-ratio', String(Math.min(1, count / need)));
+    }
+    if (kicker) {
+      kicker.textContent = online ? (you ? 'TU ES DANS LA FILE' : 'ARÈNE PUBLIQUE') : 'SERVEUR HORS LIGNE';
+    }
+    if (cta) {
+      if (!online) cta.textContent = 'JOUER EN LOCAL (BOTS)';
+      else if (you) cta.textContent = 'CLIQUE POUR ANNULER';
+      else cta.textContent = count > 0 ? 'REJOINDRE LA FILE' : 'CLIQUE POUR JOUER';
+    }
+    const rail = document.querySelector('.rail-play .rail-label');
+    if (rail) rail.textContent = you ? 'Annuler' : 'Jouer';
   }
 
   /* ============================================================== */
@@ -265,9 +306,7 @@ export class UI {
     target.style.animation = '';
     if (id === 'skins' && this.shop) this.shop.mount();
     else if (this.shop) this.shop.unmount();
-    if (id === 'daily' && this.challenges) this.challenges.mount();
-    if (id === 'stats' && this.challenges) this.challenges.render();
-    this.refreshBadges();
+    if (id === 'private') this.actions.onPrivateOpen?.();
   }
 
   /** Met le bouton du rail correspondant en surbrillance. */
@@ -288,7 +327,6 @@ export class UI {
     this.#paintRail(null);
     if (this.shop) this.shop.unmount();
     if (wasOpen) this.audio?.uiClose();
-    this.refreshBadges();
   }
 
   get hasModalOpen() {
@@ -389,20 +427,25 @@ export class UI {
   /* ============================================================== */
 
   #bindPrivate() {
+    this.el = this.el || {};
     const codeInput = document.getElementById('room-code');
-    const result = document.getElementById('room-result');
+    const entry = document.getElementById('private-entry');
+    const lobby = document.getElementById('private-lobby');
     const codeOut = document.getElementById('room-code-out');
     const copyBtn = document.getElementById('btn-copy');
     const copyLabel = document.getElementById('copy-label');
     const note = document.getElementById('private-note');
+    const startBtn = document.getElementById('btn-start-room');
+    const listEl = document.getElementById('lobby-list');
+    const countEl = document.getElementById('lobby-count');
 
-    const normalize = (v) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+    const normalize = (v) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 
-    codeInput.addEventListener('input', () => {
+    codeInput?.addEventListener('input', () => {
       codeInput.value = normalize(codeInput.value);
     });
 
-    // Salon présent dans l'URL (?room=XXXXX)
+    // Salon présent dans l'URL (?room=XXXX)
     try {
       const fromUrl = new URL(window.location.href).searchParams.get('room');
       if (fromUrl) codeInput.value = normalize(fromUrl);
@@ -410,34 +453,74 @@ export class UI {
       /* noop */
     }
 
-    const revealRoom = (code) => {
-      this.roomCode = code;
-      codeOut.textContent = code;
-      result.hidden = false;
-      setUrlParam('room', code);
-      note.textContent = CONFIG.network.url
-        ? 'Partage le lien : les joueurs rejoignent ton salon automatiquement.'
-        : 'Aucun serveur configuré : la partie se lance en local avec des bots, mais le code et le lien fonctionnent déjà.';
+    this.showLobby = (room) => {
+      if (!entry || !lobby) return;
+      if (!room) {
+        entry.hidden = false;
+        lobby.hidden = true;
+        this.roomCode = null;
+        return;
+      }
+      this.roomCode = room.code;
+      entry.hidden = true;
+      lobby.hidden = false;
+      codeOut.textContent = room.code;
+      setUrlParam('room', room.code);
+      note.textContent = 'Partage le lien : tes amis arrivent directement dans ce salon.';
+
+      const players = room.players || [];
+      if (countEl) countEl.textContent = String(players.length);
+      if (listEl) {
+        listEl.innerHTML = '';
+        for (const p of players) {
+          const li = document.createElement('li');
+          li.className = 'lobby-row';
+          const dot = document.createElement('span');
+          dot.className = 'lobby-dot';
+          dot.style.background = p.color || '#e8590c';
+          const name = document.createElement('span');
+          name.className = 'lobby-name';
+          name.textContent = p.name;
+          li.append(dot, name);
+          if (p.host) {
+            const tag = document.createElement('span');
+            tag.className = 'lobby-tag';
+            tag.textContent = 'HÔTE';
+            li.appendChild(tag);
+          }
+          if (p.id === room.you) li.classList.add('is-me');
+          listEl.appendChild(li);
+        }
+      }
+      const isHost = room.hostId === room.you;
+      if (startBtn) {
+        startBtn.hidden = !isHost;
+        startBtn.disabled = players.length < 1;
+      }
     };
 
-    document.getElementById('btn-create').addEventListener('click', () => {
+    document.getElementById('btn-create')?.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.click();
-      revealRoom(makeRoomCode());
+      this.actions.onRoomCreate?.(this.queueProfile());
     });
 
-    document.getElementById('btn-join').addEventListener('click', () => {
+    document.getElementById('btn-join')?.addEventListener('click', () => {
       const code = normalize(codeInput.value);
-      if (code.length < 5) {
-        this.audio.error();
-        this.toast('Code invalide (5 caractères)', 'warn');
+      if (code.length < 4) {
+        this.audio.error?.();
+        this.toast('Code à 4 caractères', 'warn');
         return;
       }
       this.audio.click();
-      revealRoom(code);
+      this.actions.onRoomJoin?.(code, this.queueProfile());
     });
 
-    copyBtn.addEventListener('click', async () => {
+    codeInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btn-join')?.click();
+    });
+
+    copyBtn?.addEventListener('click', async () => {
       const code = this.roomCode || normalize(codeInput.value);
       if (!code) return;
       let link = '';
@@ -451,7 +534,6 @@ export class UI {
       try {
         await navigator.clipboard.writeText(link);
       } catch {
-        // repli : champ temporaire
         const tmp = document.createElement('input');
         tmp.value = link;
         document.body.appendChild(tmp);
@@ -464,17 +546,24 @@ export class UI {
         tmp.remove();
       }
       this.audio.click();
-      copyLabel.textContent = 'Lien copié !';
-      copyBtn.querySelector('span[data-icon]').innerHTML = iconMarkup('check');
+      if (copyLabel) copyLabel.textContent = 'Lien copié !';
+      const ico = copyBtn.querySelector('span[data-icon]');
+      if (ico) ico.innerHTML = iconMarkup('check');
       setTimeout(() => {
-        copyLabel.textContent = 'Copier le lien d’invitation';
-        copyBtn.querySelector('span[data-icon]').innerHTML = iconMarkup('link');
+        if (copyLabel) copyLabel.textContent = "Copier le lien d'invitation";
+        if (ico) ico.innerHTML = iconMarkup('link');
       }, 1800);
     });
 
-    document.getElementById('btn-start-room').addEventListener('click', () => {
+    startBtn?.addEventListener('click', () => {
       this.audio.click();
-      this.actions.onPlay?.({ mode: 'private', room: this.roomCode || normalize(codeInput.value) });
+      this.actions.onRoomStart?.();
+    });
+
+    document.getElementById('btn-leave-room')?.addEventListener('click', () => {
+      this.audio.click();
+      this.actions.onRoomLeave?.();
+      this.showLobby(null);
     });
   }
 
@@ -496,7 +585,20 @@ export class UI {
     });
   }
 
-  showPause() {
+  showPause(online = false) {
+    // en ligne, la partie continue côté serveur : on le dit franchement
+    const title = document.getElementById('pause-title');
+    const sub = document.getElementById('pause-sub');
+    const note = document.getElementById('pause-note');
+    if (title && sub && note) {
+      title.textContent = online ? 'En ligne' : 'Pause';
+      sub.textContent = online
+        ? "La partie continue sans toi. Reprends vite, ou quitte le match."
+        : 'Le pointeur est libéré. Clique pour reprendre.';
+      note.textContent = online
+        ? 'Échap pour reprendre'
+        : 'Échap pour reprendre · réglages dans le menu';
+    }
     this.pauseOverlay.hidden = false;
   }
 
@@ -574,33 +676,12 @@ export class UI {
 
   refreshSettingsUI() {
     this.paintSettings?.();
-    this.refreshBadges();
+    this.paintSound?.();
   }
 
-  /** Attache les modules Collection / Défis (instanciés par main.js). */
-  attachExtras({ shop, challenges, hub } = {}) {
+  /** Attache la collection (instanciée par main.js). */
+  attachExtras({ shop } = {}) {
     this.shop = shop;
-    this.challenges = challenges;
-    this.hub = hub;
-    this.refreshBadges();
-  }
-
-  /** Badges discrets + valeurs de l'accueil (niveau, pièces, défi). */
-  refreshBadges() {
-    const profile = this.profile;
-    if (!profile) return;
-    const daily = document.getElementById('badge-daily');
-    const skins = document.getElementById('badge-skins');
-    // pastille numérotée : nombre de récompenses qui attendent d'être récupérées
-    const pending = profile.claimableChallenges.length;
-    if (daily) {
-      daily.hidden = pending === 0;
-      daily.textContent = pending ? String(pending) : '';
-      daily.classList.remove('is-dot');
-    }
-    if (skins) skins.hidden = !profile.shopBadge;
-
-    this.hub?.render();
     this.paintSound?.();
   }
 }

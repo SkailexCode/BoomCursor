@@ -67,14 +67,6 @@ export function hashString(str) {
   return h >>> 0;
 }
 
-/** Code de salon 5 caractères sans ambiguïté (pas de O/0, I/1). */
-export function makeRoomCode(rng = Math.random) {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 5; i++) out += alphabet[Math.floor(rng() * alphabet.length)];
-  return out;
-}
-
 /** Formate un temps en mm:ss. */
 export function formatTime(seconds) {
   const s = Math.max(0, seconds);

@@ -358,15 +358,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.stat-sm {
-  font-size: 14px;
-  font-weight: 800;
+.rank-me[hidden] {
+  display: none;
 }
 
-.stat-of {
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 700;
+.rank-me .rank-row {
+  box-shadow: var(--shadow-sm);
 }
 
 .rank-list {
@@ -879,114 +876,6 @@
   50% { transform: rotate(2deg) scale(1.06); }
 }
 
-/* --- barre d'XP --- */
-.xp-block {
-  margin-top: 12px;
-  padding: 9px 11px 10px;
-  border: var(--bd-thin);
-  border-radius: var(--r);
-  background: #fff;
-  box-shadow: var(--shadow-sm);
-  text-align: left;
-}
-
-.xp-head,
-.xp-foot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.xp-head {
-  font-size: 11.5px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.xp-level b {
-  font-size: 14px;
-  font-weight: 880;
-  color: var(--orange-deep);
-}
-
-.xp-gain {
-  font-size: 12px;
-  font-weight: 850;
-  color: var(--orange-deep);
-  font-variant-numeric: tabular-nums;
-}
-
-.xp-track {
-  margin: 6px 0 5px;
-  height: 10px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  background: #eae3d5;
-  overflow: hidden;
-}
-
-.xp-fill {
-  display: block;
-  height: 100%;
-  width: 100%;
-  transform: scaleX(0);
-  transform-origin: left center;
-  background: linear-gradient(90deg, var(--orange) 0%, #f08c00 100%);
-  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.xp-foot {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--muted-2);
-  font-variant-numeric: tabular-nums;
-}
-
-/* --- récompenses (défis + déblocages) --- */
-.end-rewards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  justify-content: center;
-  margin-top: 10px;
-}
-
-.end-rewards:empty {
-  display: none;
-}
-
-.reward-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border: 2px solid var(--ink);
-  border-radius: var(--r-pill);
-  background: #fff6e6;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  animation: rewardIn 340ms var(--ease) both;
-}
-
-.reward-chip .r-ico {
-  display: inline-flex;
-  width: 12px;
-  height: 12px;
-}
-
-.reward-chip .r-ico svg {
-  width: 100%;
-  height: 100%;
-}
-
-.reward-chip.is-unlock {
-  background: var(--ink);
-  color: var(--cream);
-}
-
 @keyframes rewardIn {
   from { opacity: 0; transform: translateY(6px) scale(0.94); }
 }
@@ -1036,6 +925,14 @@
 }
 
 /* le classement reste consultable mais ne pousse plus les boutons */
+.rank-me[hidden] {
+  display: none;
+}
+
+.rank-me .rank-row {
+  box-shadow: var(--shadow-sm);
+}
+
 .rank-list {
   margin-top: 12px;
   max-height: 140px;
@@ -1047,7 +944,15 @@
     height: 52px;
     font-size: 15px;
   }
-  .rank-list {
+  .rank-me[hidden] {
+  display: none;
+}
+
+.rank-me .rank-row {
+  box-shadow: var(--shadow-sm);
+}
+
+.rank-list {
     max-height: 108px;
   }
 }

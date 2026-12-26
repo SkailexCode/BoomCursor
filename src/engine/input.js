@@ -89,6 +89,11 @@ export class Input {
     };
 
     this._onLockError = () => {
+      // L'erreur d'une tentative refusée (option `unadjustedMovement` non
+      // supportée) peut arriver APRÈS le succès de la tentative suivante :
+      // si le pointeur est capturé ou qu'un essai est en cours, on l'ignore,
+      // sinon la partie se mettait en pause toute seule au lancement.
+      if (this._lockPending || document.pointerLockElement === this.canvas) return;
       this._lockPending = false;
       this.mode = 'pointer';
       this.locked = false;
