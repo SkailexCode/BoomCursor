@@ -1,22 +1,23 @@
-# Déploiement optionnel du serveur de jeu sur Cloudflare Workers
-# (Durable Object) depuis GitHub — déclenchement MANUEL uniquement.
+# Déploiement du serveur de jeu sur Cloudflare Workers (Durable Object)
+# depuis GitHub — déclenchement MANUEL uniquement.
+#
+# Alternative 100 % cloud, sans terminal : la voie la plus simple est
+# Workers Builds dans le dashboard Cloudflare (repo connecté, déploiement
+# automatique à chaque push — voir README, section Cloudflare). Ce
+# workflow GitHub est l'autre voie 100 % cloud, si vous préférez un token.
 #
 # Prérequis (une fois) :
-#   1. Déployez d'abord le Worker en local (`npx wrangler login` +
-#      `npm run cf:deploy`) pour créer le Worker `boomcursor`.
-#   2. Créez un token API Cloudflare (My Profile → API Tokens → Create
+#   1. Créez un token API Cloudflare (My Profile → API Tokens → Create
 #      Token depuis le modèle « Edit Cloudflare Workers », limité au
-#      compte) et relevez l'Account ID (colonne droite du dashboard
-#      Workers & Pages).
-#   3. Settings → Secrets and variables → Actions → Secrets : ajoutez
+#      compte) et relevez l'Account ID (vue d'ensemble Workers & Pages).
+#   2. Settings → Secrets and variables → Actions → Secrets : ajoutez
 #      CLOUDFLARE_API_TOKEN et CLOUDFLARE_ACCOUNT_ID.
 #      ⚠️ Jamais ces valeurs dans le code ou un chat.
-#   4. Renseignez ensuite la variable (onglet Variables, pas Secrets)
+#   3. Actions → Deploy Worker → Run workflow : le Worker `boomcursor`
+#      est créé puis déployé, l'URL workers.dev s'affiche dans le log.
+#   4. Renseignez ensuite la variable (onglet Variables)
 #      VITE_GAME_SERVER_URL=https://boomcursor.<compte>.workers.dev
 #      pour que la page GitHub Pages se connecte à ce Worker.
-#
-# Sans ces secrets, ce workflow ne sert à rien : `npm run cf:deploy`
-# en local reste la voie simple.
 name: Deploy Worker
 
 on:
@@ -38,8 +39,7 @@ jobs:
       - name: Build du front (assets du Worker)
         run: npm run build
       - name: Déployer le Worker + Durable Object
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

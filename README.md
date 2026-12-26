@@ -186,8 +186,8 @@ garder allumée :
 
 ```bash
 npm run cf:dev         # dev local : wrangler dev sur :8787 (DO locale)
-npx wrangler login     # une seule fois (autorisation navigateur)
-npm run cf:deploy      # build + déploiement, URL workers.dev affichée
+# déploiement production : dashboard Cloudflare (*Workers Builds*, voir
+# ci-dessous) — ou, en local uniquement : npx wrangler login && npm run cf:deploy
 ```
 
 Les quotas gratuits suffisent pour jouer entre amis (100 000 requêtes/jour,
@@ -203,19 +203,38 @@ dans le Durable Object Cloudflare. GitHub ne peut pas exécuter le serveur
 WebSocket en continu (Pages = statique, Actions = éphémère) : il héberge
 le code, la CI et la page ; Cloudflare exécute les parties.
 
-Déploiement du Worker : une fois avec `npx wrangler login` +
-`npm run cf:deploy` sur votre machine, ou automatiquement depuis GitHub
-via le workflow **Deploy Worker** (`.github/workflows/deploy-worker.yml`,
-déclenchement manuel : *Actions → Deploy Worker → Run workflow*) après
-avoir créé les secrets `CLOUDFLARE_API_TOKEN` (permission *Workers Scripts
-Edit* sur votre compte) et `CLOUDFLARE_ACCOUNT_ID` dans
-*Settings → Secrets and variables → Actions → Secrets* — jamais ces
-valeurs dans un chat ou dans le code. Le `/health` du Worker répond avec
-les en-têtes CORS nécessaires pour être lu depuis la page GitHub Pages ;
-le WebSocket cross-origin est accepté sans restriction.
+**100 % cloud — rien à installer sur votre PC (recommandé).** Déployez le
+Worker depuis le tableau de bord Cloudflare, qui se connectera directement
+à ce dépôt GitHub (*Workers Builds*, gratuit) :
 
-**Pages seul** (sans tunnel ni Worker) = front statique gratuit illimité
-en lecture, mais solo/bots uniquement : aucun serveur temps réel possible.
+1. Mergez d'abord cette branche dans `main` (bouton GitHub).
+2. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages**
+   → **Create** → **Import a repository** / **Connect to GitHub** →
+   autorisez l'appli Cloudflare sur le repo `BoomCursor`, branche `main`.
+3. Commandes : build `npm ci && npm run build`, déploiement
+   `npx wrangler deploy`. Cliquez **Deploy** : l'URL publique s'affiche
+   (`https://boomcursor.<compte>.workers.dev`).
+4. Renseignez la variable `VITE_GAME_SERVER_URL` (section GitHub Pages)
+   avec cette URL, puis relancez le workflow Pages
+   (*Actions → Deploy to GitHub Pages → Run workflow*).
+
+Chaque push sur `main` redéploie alors le Worker automatiquement — tout
+se passe dans le cloud, aucun terminal n'est requis. Alternative via
+GitHub Actions : secrets `CLOUDFLARE_API_TOKEN` (permission *Workers
+Scripts Edit*, créée dans *My Profile → API Tokens*) et
+`CLOUDFLARE_ACCOUNT_ID` (vue d'ensemble Workers & Pages), puis *Actions →
+Deploy Worker → Run workflow* (`.github/workflows/deploy-worker.yml`) —
+**jamais ces valeurs dans un chat ou dans le code**.
+
+Pour les développeurs uniquement : déploiement en local possible avec
+`npx wrangler login` + `npm run cf:deploy`. Le `/health` du Worker répond
+avec les en-têtes CORS nécessaires pour être lu depuis la page GitHub
+Pages ; le WebSocket cross-origin est accepté sans restriction.
+
+**Pages seul** (sans Worker ni tunnel associé) = front statique gratuit
+illimité en lecture, mais solo/bots uniquement : aucun serveur temps réel
+possible. Avec `VITE_GAME_SERVER_URL` pointant sur le Worker, la même
+page GitHub Pages devient le point d'entrée du multijoueur.
 
 ---
 
