@@ -47,6 +47,29 @@ export const CONFIG = {
     { t: 174, r: 88 },
   ],
 
+  /**
+   * Fin de partie mobile (zoneEndgame). Après les paliers
+   * classiques, quand le rayon sûr devient <= mobileStartRadius,
+   * la zone se DÉPLACE vers un nouveau centre (moves fois),
+   * puis se referme jusqu'à finalRadius. Tous les réglages de
+   * fin de partie vivent ici : durées, rayons, distance des
+   * destinations et vitesse (durée des déplacements).
+   * Astuce test rapide : mobileStartRadius = 600 + durées réduites.
+   */
+  zoneEndgame: {
+    enable: true,
+    mobileStartRadius: 180, // seuil (px) d'entrée en fin de partie mobile
+    moves: 3, // nombre de déplacements A -> B
+    moveWarnDuration: 2.5, // s de pause ciblée (prochaine zone pointillée visible) avant chaque déplacement
+    moveDuration: 8, // durée (s) de chaque déplacement continu
+    moveRadiusFactor: 0.85, // rayon visé à l'issue d'un déplacement = rayon actuel x ce facteur
+    targetDistanceMin: 260, // distance (px) entre centre actuel et destination tirée au sort
+    targetDistanceMax: 460,
+    boundsMargin: 40, // la cible reste à cette distance du bord de la carte (worldRadius)
+    finalDuration: 10, // s de fermeture complète (accélération douce)
+    finalRadius: 0, // rayon final (0 = les derniers survivants sont éliminés)
+  },
+
   /* ---------------------------------------------------------- */
   /* Curseur du joueur                                          */
   /* ---------------------------------------------------------- */

@@ -49,10 +49,10 @@ export class TntField {
     return 'single';
   }
 
-  #pointInZone(zoneR, margin = 1.28) {
+  #pointInZone(zoneR, margin = 1.28, cx = 0, cy = 0) {
     const r = Math.sqrt(this.rng()) * Math.max(60, zoneR - margin * 40);
     const a = this.rng() * TAU;
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+    return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
   }
 
   /**
@@ -129,6 +129,14 @@ export class TntField {
     const baseDuration = lerp(this.cfg.fuseFrom, this.cfg.fuseTo, k);
     const baseRadius = lerp(this.cfg.radiusFrom, this.cfg.radiusTo, k);
     const zoneR = zone.radius;
+    // Ancrage mobile : les motifs se posent dans la zone active
+    // (centre courant, ou sur sa trajectoire A -> B en fin de partie).
+    const anchor = zone.spawnAnchor
+      ? zone.spawnAnchor(this.rng())
+      : { x: zone.x || 0, y: zone.y || 0, r: zoneR };
+    const ax = anchor.x;
+    const ay = anchor.y;
+    const aR = Math.max(40, anchor.r);
 
     // --- Adaptation à l'espace disponible ---
     const spaceScale = Math.min(1, 0.42 + 0.58 * (zoneR / CONFIG.arena.startRadius));
@@ -141,15 +149,15 @@ export class TntField {
         ? { x: human.pos.x, y: human.pos.y }
         : alive.length
           ? { x: this.rng.pick(alive).pos.x, y: this.rng.pick(alive).pos.y }
-          : { x: 0, y: 0 };
+          : { x: ax, y: ay };
 
     const push = (x, y, radiusScale = 1, durationScale = 1) => {
       const r = effRadius * radiusScale * this.rng.range(0.88, 1.12);
-      const d = Math.hypot(x, y);
-      const maxD = Math.max(30, zoneR - r * 0.35);
-      if (d > maxD) {
-        x = (x / d) * maxD;
-        y = (y / d) * maxD;
+      const d = Math.hypot(x - ax, y - ay);
+      const maxD = Math.max(30, aR - r * 0.35);
+      if (d > maxD && d > 0) {
+        x = ax + ((x - ax) / d) * maxD;
+        y = ay + ((y - ay) / d) * maxD;
       }
       this.list.push({
         id: `t${this.wave}_${this.list.length}_${Math.floor(this.rng() * 1e6)}`,
@@ -183,18 +191,18 @@ export class TntField {
         const cy = Math.sin(a);
         for (let i = 0; i < n; i++) {
           const off = (i - (n - 1) / 2) * step;
-          push(-cy * off, cx * off, 0.92, 1);
+          push(ax - cy * off, ay + cx * off, 0.92, 1);
         }
         break;
       }
       case 'cross': {
         // Croix qui laisse des quadrants sûrs : lisible et exigeant.
         const step = effRadius * 1.35;
-        push(0, 0, 1, 1.05);
-        push(step, 0, 0.9, 1);
-        push(-step, 0, 0.9, 1);
-        push(0, step, 0.9, 1);
-        push(0, -step, 0.9, 1);
+        push(ax, ay, 1, 1.05);
+        push(ax + step, ay, 0.9, 1);
+        push(ax - step, ay, 0.9, 1);
+        push(ax, ay + step, 0.9, 1);
+        push(ax, ay - step, 0.9, 1);
         break;
       }
       case 'ring': {
@@ -204,14 +212,14 @@ export class TntField {
         // mini zone sûre au centre : c'est le trou de l'anneau
         for (let i = 0; i < n; i++) {
           const a = phase + (i / n) * TAU;
-          push(Math.cos(a) * ringR, Math.sin(a) * ringR, 0.95, 1);
+          push(ax + Math.cos(a) * ringR, ay + Math.sin(a) * ringR, 0.95, 1);
         }
         break;
       }
       case 'single':
       default: {
         for (let i = 0; i < count; i++) {
-          const target = this.rng() < 0.5 ? aimAtHuman : this.#pointInZone(zoneR);
+          const target = this.rng() < 0.5 ? aimAtHuman : this.#pointInZone(zoneR, 1.28, ax, ay);
           push(target.x + this.rng.signed() * 60, target.y + this.rng.signed() * 60, 1, 1);
         }
         break;
@@ -235,14 +243,26 @@ export class TntField {
         ? { x: human.pos.x, y: human.pos.y }
         : alive.length
           ? { x: this.rng.pick(alive).pos.x, y: this.rng.pick(alive).pos.y }
-          : { x: 0, y: 0 };
-    // On la pose un peu à côté pour laisser une chance de fuir.
+          : { x: zone.x || 0, y: zone.y || 0 };
+    // On la pose un peu à côté pour laisser une chance de fuir,
+    // puis on la rabat dans la zone active (centre mobile inclus).
     const a = this.rng() * TAU;
     const d = Math.min(zone.radius * 0.35, 120);
+    const anch = zone.spawnAnchor
+      ? zone.spawnAnchor(0.5)
+      : { x: zone.x || 0, y: zone.y || 0, r: zone.radius };
+    let mx = target.x + Math.cos(a) * d;
+    let my = target.y + Math.sin(a) * d;
+    const md = Math.hypot(mx - anch.x, my - anch.y);
+    const mMax = Math.max(24, anch.r - r * 0.3);
+    if (md > mMax && md > 0) {
+      mx = anch.x + ((mx - anch.x) / md) * mMax;
+      my = anch.y + ((my - anch.y) / md) * mMax;
+    }
     this.list.push({
       id: `mega_${this.wave}`,
-      x: target.x + Math.cos(a) * d,
-      y: target.y + Math.sin(a) * d,
+      x: mx,
+      y: my,
       radius: r,
       fuse: 0,
       duration: m.duration,

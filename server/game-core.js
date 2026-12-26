@@ -261,6 +261,7 @@ class Match {
         p.body.alive = true;
       }
     }
+    this.zone.rng = this.rng;
     this.zone.reset();
     this.tnt.rng = this.rng;
     this.tnt.reset();
@@ -429,10 +430,12 @@ class Match {
       let bx = p.x;
       let by = p.y;
       if (cause === 'zone') {
-        const d = Math.hypot(p.x, p.y) || 1;
+        const dx = p.x - this.zone.x;
+        const dy = p.y - this.zone.y;
+        const d = Math.hypot(dx, dy) || 1;
         const r = Math.max(20, this.zone.radius - 60);
-        bx = (p.x / d) * r;
-        by = (p.y / d) * r;
+        bx = this.zone.x + (dx / d) * r;
+        by = this.zone.y + (dy / d) * r;
         p.x = bx;
         p.y = by;
         p._jumpUntil = Date.now() + JUMP_WINDOW_MS;
@@ -693,7 +696,7 @@ class Match {
         const hw = (CONFIG.laser.halfWidth || 5) + 3;
         for (const p of this.players.values()) {
           if (!p.alive) continue;
-          if (laserHit(p.x, p.y, this.laser.angle, len, hw)) this.kill(p, 'laser');
+          if (laserHit(p.x, p.y, this.laser.angle, len, hw, this.zone.x, this.zone.y)) this.kill(p, 'laser');
         }
       }
     }
@@ -721,6 +724,15 @@ class Match {
         shrinkSpeed: Math.round(this.zone.shrinkSpeed * 10) / 10,
         shrinking: !!this.zone.shrinking,
         nextShrinkIn: Math.round((this.zone.nextShrinkIn || 0) * 10) / 10,
+        // Fin de partie mobile : centre courant + prochaine zone sûre
+        // (le client interpole et dessine les pointillés à destination).
+        x: Math.round(this.zone.x),
+        y: Math.round(this.zone.y),
+        tx: Math.round(this.zone.targetX),
+        ty: Math.round(this.zone.targetY),
+        tr: Math.round(this.zone.targetRadius * 10) / 10,
+        state: this.zone.state,
+        moves: this.zone.movesDone,
       },
       wind: {
         vx: Math.round(this.wind.vx),

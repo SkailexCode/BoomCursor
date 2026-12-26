@@ -62,18 +62,25 @@ export class PickupField {
       this.timer = interval * this.rng.range(0.85, 1.2);
 
       const type = this.#pickType();
-      // Position : moitié extérieure de la zone (risque / récompense)
-      const r = zone.radius * this.rng.range(0.55, 0.3 + this.cfg.edgeBias * 1.15);
+      // Position : moitié extérieure de la zone active (risque /
+      // récompense), ancrée sur le centre courant — ou sur la
+      // trajectoire A -> B pendant un déplacement de la zone.
+      const anch = zone.spawnAnchor
+        ? zone.spawnAnchor(this.rng())
+        : { x: zone.x || 0, y: zone.y || 0, r: zone.radius };
+      const r = anch.r * this.rng.range(0.55, 0.3 + this.cfg.edgeBias * 1.15);
       const a = this.rng() * TAU;
+      const sx = anch.x + Math.cos(a) * r;
+      const sy = anch.y + Math.sin(a) * r;
       this.list.push({
         id: `pk${++this.seq}`,
         type: type.id,
-        x: Math.cos(a) * r,
-        y: Math.sin(a) * r,
+        x: sx,
+        y: sy,
         life: 0,
         max: this.cfg.life,
       });
-      events.push({ type: 'pickup-spawn', kind: type.id, x: Math.cos(a) * r, y: Math.sin(a) * r });
+      events.push({ type: 'pickup-spawn', kind: type.id, x: sx, y: sy });
     }
 
     // --- expiration ---
