@@ -43,9 +43,11 @@ export class Net {
     this.loading = false;
     this.queue = { count: 0, need: 15, you: false, since: 0 };
     this.room = null;
+    this.roomState = null;
     this.profile = null;
     this._posAcc = 0;
     this._lastSent = { x: 0, y: 0 };
+    this._pending = [];
   }
 
   get available() {
@@ -79,11 +81,11 @@ export class Net {
   #open() {
     if (this.socket) this.socket.close();
     const socket = io(this.url, {
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
       reconnection: true,
-      reconnectionDelay: 700,
-      reconnectionDelayMax: 4000,
-      timeout: 6000,
+      reconnectionDelay: 600,
+      reconnectionDelayMax: 3500,
+      timeout: 7000,
     });
     this.socket = socket;
 
@@ -92,8 +94,13 @@ export class Net {
       failures = 0;
       this.connected = true;
       this.handlers.onOpen?.();
+      // Vide les actions en attente (création / jonction de salon, etc.)
+      const queued = this._pending.splice(0, this._pending.length);
+      for (const fn of queued) fn();
       if (this.queue.you) socket.emit('queue:join', this.profile);
-      if (this.room) socket.emit('room:join', { code: this.room, profile: this.profile });
+      else if (this.room && !queued.length) {
+        socket.emit('room:join', { code: this.room, profile: this.profile });
+      }
     });
 
     socket.on('disconnect', () => {
@@ -104,10 +111,9 @@ export class Net {
 
     socket.on('connect_error', () => {
       this.handlers.onOffline?.();
-      // Jamais connecté après plusieurs essais : on arrête de solliciter l'hôte.
-      // Le prochain clic (file / salon) relancera une tentative via connect().
       failures += 1;
       if (!this.connected && failures >= 4 && this.socket === socket) {
+        this._pending.length = 0;
         socket.close();
         this.socket = null;
       }
@@ -116,13 +122,19 @@ export class Net {
     socket.on('queue:count', (payload) => {
       const count = Number(payload?.count) || 0;
       if (!this.queue.you) this.queue.count = count;
-      this.handlers.onQueue?.({ ...this.queue, count: this.queue.count, need: payload?.need || 15 });
+      this.handlers.onQueue?.({
+        ...this.queue,
+        count: this.queue.count,
+        need: payload?.need || 15,
+        wait: Number(payload?.wait) || 18000,
+      });
     });
 
     socket.on('queue:state', (payload) => {
       this.queue = {
         count: Number(payload?.count) || 0,
         need: Number(payload?.need) || 15,
+        wait: Number(payload?.wait) || 18000,
         you: !!payload?.you,
         since: Number(payload?.since) || 0,
       };
@@ -131,17 +143,31 @@ export class Net {
 
     socket.on('room:state', (payload) => {
       this.room = payload?.code || this.room;
+      this.roomState = payload || null;
       this.handlers.onRoom?.(payload);
     });
 
-    socket.on('room:error', (payload) => this.handlers.onRoomError?.(payload?.message || 'Erreur salon'));
+    socket.on('room:error', (payload) => {
+      this.room = null;
+      this.roomState = null;
+      this.handlers.onRoomError?.(payload?.message || 'Erreur salon');
+    });
 
     socket.on('match:start', (payload) => {
       this.queue = { ...this.queue, you: false };
+      this._lastSent = { x: NaN, y: NaN };
       this.handlers.onMatchStart?.(payload);
     });
 
     socket.on('match:snap', (payload) => this.handlers.onSnapshot?.(payload));
+
+    socket.on('match:booms', (payload) => this.handlers.onBooms?.(payload));
+
+    socket.on('match:wind', (payload) => this.handlers.onWind?.(payload));
+
+    socket.on('match:dash', (payload) => this.handlers.onDash?.(payload));
+
+    socket.on('match:pushed', (payload) => this.handlers.onPushed?.(payload));
 
     socket.on('match:dead', (payload) => this.handlers.onDead?.(payload));
 
@@ -201,6 +227,7 @@ export class Net {
   leaveRoom() {
     this.socket?.emit('room:leave');
     this.room = null;
+    this.roomState = null;
     this.handlers.onRoom?.(null);
   }
 
@@ -223,22 +250,33 @@ export class Net {
     this.socket.emit('pos', { x, y });
   }
 
+  /** Signale un dash / onde de choc au serveur. */
+  sendDash(x, y, dx, dy) {
+    if (!this.connected) return;
+    this.socket.emit('dash', { x: Math.round(x), y: Math.round(y), dx, dy });
+  }
+
   leaveMatch() {
     this.socket?.emit('leave-match');
   }
 
   ensure(fn) {
-    if (this.connected) {
+    if (this.connected && this.socket?.connected) {
       fn();
       return;
     }
+    this._pending.push(fn);
+    if (this.socket && !this.connected) {
+      // Déjà en train de se connecter : le handler 'connect' exécutera _pending.
+      return;
+    }
     this.connect(this.profile).then((ok) => {
-      if (ok) {
-        setTimeout(fn, 60);
-        return;
+      if (!ok) {
+        this._pending.length = 0;
+        this.room = null;
+        this.roomState = null;
+        this.handlers.onRoomError?.('Serveur de jeu injoignable : les salons ne sont pas disponibles');
       }
-      this.room = null;
-      this.handlers.onRoomError?.('Serveur de jeu injoignable : les salons ne sont pas disponibles');
     });
   }
 

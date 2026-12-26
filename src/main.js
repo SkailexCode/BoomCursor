@@ -79,7 +79,7 @@ const ui = new UI({
 const shop = new Shop({
   profile,
   audio,
-  onEquip: () => {},
+  onEquip: () => ui.paintCursorSwatches(),
 });
 
 /* ------------------------------------------------------------------ */
@@ -118,6 +118,18 @@ const net = new Net({
     onSnapshot: (snap) => {
       if (game.online) game.netApply(snap);
     },
+    onBooms: (booms) => {
+      if (game.online) game.netApplyBooms(booms);
+    },
+    onWind: (wind) => {
+      if (game.online) game.netApplyWind(wind);
+    },
+    onDash: (dash) => {
+      if (game.online) game.netRemoteDash(dash);
+    },
+    onPushed: (push) => {
+      if (game.online) game.netApplyPush(push);
+    },
     onDead: (dead) => {
       if (dead.id !== net.id && game.online) game.netRemoteDead(dead);
     },
@@ -138,11 +150,18 @@ const net = new Net({
 
 ui.init();
 ui.attachExtras({ shop });
-ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false });
+ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false, connecting: true });
 game.settings = settings;
 
 const homeLive = new HomeLive('home-live');
 homeLive.start();
+
+// Met à jour le compte à rebours de la file publique chaque seconde.
+setInterval(() => {
+  if (game.state === STATE.MENU && serverOnline && net.queue.you) {
+    ui.setQueue({ ...net.queue, online: true });
+  }
+}, 500);
 
 // Connexion silencieuse : si aucun serveur ne répond, l'accueil le signale.
 net.connect(ui.queueProfile());
@@ -223,8 +242,12 @@ ui.actions.onQueueToggle = (payload) => {
 
 function replay() {
   endScreen.hide();
+  const returnToRoom = lastMode === 'online' && lastRoom && net.roomState && serverOnline;
   quitToMenu();
-  if (serverOnline) {
+  if (returnToRoom) {
+    ui.openModal('private');
+    ui.showLobby?.(net.roomState);
+  } else if (serverOnline) {
     net.joinQueue(ui.queueProfile());
   } else {
     // hors ligne, il n'y a pas de file : on relance directement l'arène locale
@@ -369,6 +392,10 @@ function consumeEvents() {
 
       case 'dash':
         audio.dash();
+        break;
+
+      case 'net-dash':
+        if (game.online) net.sendDash(ev.x, ev.y, ev.dx, ev.dy);
         break;
 
       case 'dash-wall':

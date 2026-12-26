@@ -69,7 +69,9 @@ export class Game {
     this.myId = null;
     this.matchId = null;
     this.serverRank = null;
+    this.netRanking = null;
     this._netTnt = new Map();
+    this._explodedIds = new Set();
   }
 
   /* ------------------------------------------------------------ */
@@ -194,6 +196,8 @@ export class Game {
     this.pickups.reset();
     this.tnt.list.length = 0;
     this._netTnt.clear();
+    this._explodedIds.clear();
+    this.netRanking = null;
 
     this.lastAliveCount = this.players.length;
     this.state = STATE.PLAYING;
@@ -441,6 +445,9 @@ export class Game {
     this.#keepInZone(p);
     this.#shockwave(p, ox, oy);
     this.emit({ type: 'dash', x: p.pos.x, y: p.pos.y, color: p.color });
+    if (this.online && p === this.human) {
+      this.emit({ type: 'net-dash', x: ox, y: oy, dx: p.dashVector.x, dy: p.dashVector.y });
+    }
   }
 
   /**
@@ -658,11 +665,20 @@ export class Game {
 
     const human = this.human;
     const survived = human.alive ? this.time : human.deathTime;
-    const ranking = this.buildRanking();
+    const localRanking = this.buildRanking();
+    const ranking =
+      this.online && Array.isArray(this.netRanking) && this.netRanking.length
+        ? this.netRanking.map((r) => ({
+            ...r,
+            isHuman: r.id === human.id,
+          }))
+        : localRanking;
     const survie = this.mode === 'survie';
     const rank = survie
       ? null
-      : this.serverRank || (human.alive ? 1 : human.rank || ranking.find((r) => r.isHuman)?.rank || this.players.length);
+      : this.serverRank ||
+        ranking.find((r) => r.isHuman)?.rank ||
+        (human.alive ? 1 : human.rank || this.players.length);
 
     this.result = {
       kind, // 'win' | 'dead' | 'over'
@@ -755,10 +771,11 @@ export class Game {
       const z = this.zone;
       z.prevRadius = z.radius;
       z.radius = snap.zone.r;
-      z.time = t;
+      z.time = typeof snap.zone.t === 'number' ? snap.zone.t : t;
       z.phase = snap.zone.phase || 0;
-      z.shrinkSpeed = (z.prevRadius - z.radius) / 0.1;
-      z.shrinking = z.shrinkSpeed > 6;
+      z.shrinkSpeed = typeof snap.zone.shrinkSpeed === 'number' ? snap.zone.shrinkSpeed : (z.prevRadius - z.radius) / 0.1;
+      z.shrinking = typeof snap.zone.shrinking === 'boolean' ? snap.zone.shrinking : z.shrinkSpeed > 6;
+      if (typeof snap.zone.nextShrinkIn === 'number') z.nextShrinkIn = snap.zone.nextShrinkIn;
     }
 
     /* --- vent --- */
@@ -767,15 +784,20 @@ export class Game {
       w.vx = snap.wind.vx || 0;
       w.vy = snap.wind.vy || 0;
       const mag = Math.hypot(w.vx, w.vy);
+      if (typeof snap.wind.dirX === 'number') w.dirX = snap.wind.dirX;
+      else if (mag > 1) w.dirX = w.vx / mag;
+      if (typeof snap.wind.dirY === 'number') w.dirY = snap.wind.dirY;
+      else if (mag > 1) w.dirY = w.vy / mag;
       w.strength = mag;
       w.envelope = mag > 1 ? 1 : 0;
-      w.active = mag > 1;
+      w.active = typeof snap.wind.active === 'boolean' ? snap.wind.active : mag > 1;
     }
 
     /* --- TNT : on réutilise les entrées connues pour les bips --- */
     if (Array.isArray(snap.tnt)) {
       const seen = new Set();
       for (const raw of snap.tnt) {
+        if (this._explodedIds.has(raw.id)) continue;
         seen.add(raw.id);
         let tnt = this._netTnt.get(raw.id);
         if (!tnt) {
@@ -806,22 +828,29 @@ export class Game {
           this.emit({ type: 'beep', x: tnt.x, y: tnt.y, step, mega: tnt.mega });
         }
       }
-      // disparues = explosées : on rejoue l'explosion localement
+      // disparues = explosées (repli si match:booms n'est pas arrivé avant)
       for (const [id, tnt] of this._netTnt) {
         if (seen.has(id)) continue;
         this._netTnt.delete(id);
-        this.emit({
-          type: 'boom',
-          x: tnt.x,
-          y: tnt.y,
-          radius: tnt.radius,
-          wave: tnt.wave,
-          power: tnt.mega ? 1.5 : tnt.radius / CONFIG.tnt.radiusTo,
-          mega: tnt.mega,
-        });
+        if (!this._explodedIds.has(id)) {
+          this._explodedIds.add(id);
+          this.#playNetBoom({
+            x: tnt.x,
+            y: tnt.y,
+            radius: tnt.radius,
+            wave: tnt.wave,
+            power: tnt.mega ? 1.5 : tnt.radius / CONFIG.tnt.radiusTo,
+            mega: tnt.mega,
+          });
+        }
       }
       this.tnt.list = [...this._netTnt.values()];
       this.tnt.wave = snap.tnt.reduce((m, x) => Math.max(m, x.w || 0), this.tnt.wave);
+      // Garde le set borné
+      if (this._explodedIds.size > 160) {
+        const keep = [...this._explodedIds].slice(-80);
+        this._explodedIds = new Set(keep);
+      }
     }
 
     /* --- positions --- */
@@ -848,6 +877,94 @@ export class Game {
         }
       }
     }
+  }
+
+  /** Effets locaux d'une explosion serveur (particules, shake, frôlements). */
+  #playNetBoom(b) {
+    const power = clamp(b.power ?? 1, 0.4, 1.6);
+    this.shake = Math.min(CONFIG.feel.shakeMax, this.shake + (b.mega ? 16 : 7 * power + 3));
+    this.hitStop = CONFIG.feel.hitStopBoom * (b.mega ? 2 : 1);
+    this.emit({
+      type: 'boom',
+      x: b.x,
+      y: b.y,
+      radius: b.radius,
+      wave: b.wave,
+      power,
+      mega: !!b.mega,
+    });
+    const h = this.human;
+    if (h && h.alive) {
+      const d = Math.hypot(h.pos.x - b.x, h.pos.y - b.y);
+      const gap = d - b.radius;
+      if (gap > 0 && gap <= CONFIG.nearMiss.gap) {
+        h.nearMisses++;
+        this.#nearMiss(gap, h.pos.x, h.pos.y, 'tnt');
+      }
+    }
+  }
+
+  /** Reçoit immédiatement les explosions serveur (avant le snapshot suivant). */
+  netApplyBooms(booms) {
+    if (!this.online || !Array.isArray(booms)) return;
+    for (const b of booms) {
+      if (b.id) {
+        if (this._explodedIds.has(b.id)) continue;
+        this._explodedIds.add(b.id);
+        this._netTnt.delete(b.id);
+      }
+      this.#playNetBoom({
+        x: b.x,
+        y: b.y,
+        radius: b.r ?? b.radius,
+        wave: b.wave,
+        power: b.power,
+        mega: !!b.mega,
+      });
+    }
+    this.tnt.list = [...this._netTnt.values()];
+  }
+
+  /** Reçoit une rafale de vent du serveur (son + direction synchronisés). */
+  netApplyWind(payload) {
+    if (!this.online || !payload) return;
+    this.wind.dirX = payload.dirX ?? this.wind.dirX;
+    this.wind.dirY = payload.dirY ?? this.wind.dirY;
+    this.wind.strength = payload.strength ?? this.wind.strength;
+    this.wind.duration = payload.duration ?? 1.2;
+    this.wind.active = true;
+    this.emit({
+      type: 'wind',
+      dirX: this.wind.dirX,
+      dirY: this.wind.dirY,
+      strength: this.wind.strength,
+      duration: this.wind.duration,
+      squall: !!payload.squall,
+    });
+  }
+
+  /** Reçoit le dash d'un autre joueur (onde de choc visuelle). */
+  netRemoteDash({ id, x, y, color, radius }) {
+    if (!this.online || id === this.human?.id) return;
+    this.emit({
+      type: 'shockwave',
+      x,
+      y,
+      radius: radius || CONFIG.dash.radius,
+      color: color || '#e8590c',
+      isHuman: false,
+    });
+    this.shake = Math.min(CONFIG.feel.shakeMax, this.shake + 1.2);
+  }
+
+  /** Reçoit une poussée d'onde de choc infligée par un adversaire. */
+  netApplyPush({ dx, dy, strength, byId, byName }) {
+    if (!this.online || !this.human || !this.human.alive) return;
+    this.human.push(dx, dy, strength || 180);
+    this.human.hurtFlash = 0.65;
+    this.human.pushedBy = { id: byId, name: byName || 'Adversaire', t0: this.time };
+    this.shake = Math.min(CONFIG.feel.shakeMax, this.shake + 4);
+    this.emit({ type: 'push', x: this.human.pos.x, y: this.human.pos.y, byId, isBot: false });
   }
 
   /** Mort d'un autre curseur, annoncée par le serveur. */

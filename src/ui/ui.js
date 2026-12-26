@@ -218,6 +218,7 @@ export class UI {
     const count = this.queue.count || 0;
     const need = this.queue.need || 15;
     const you = !!this.queue.you;
+    const connecting = !!this.queue.connecting;
     const online = this.queue.online !== false;
 
     const countEl = document.getElementById('queue-count');
@@ -228,17 +229,27 @@ export class UI {
     if (countEl) countEl.innerHTML = `${count}<span class="ac-sep">/</span>${need}`;
     if (card) {
       card.classList.toggle('is-queued', you);
-      card.classList.toggle('is-offline', !online);
+      card.classList.toggle('is-offline', !online && !connecting);
       card.setAttribute('aria-pressed', String(you));
       card.style.setProperty('--queue-ratio', String(Math.min(1, count / need)));
     }
     if (kicker) {
-      kicker.textContent = online ? (you ? 'TU ES DANS LA FILE' : 'ARÈNE PUBLIQUE') : 'SERVEUR HORS LIGNE';
+      if (connecting) kicker.textContent = 'CONNEXION AU SERVEUR…';
+      else kicker.textContent = online ? (you ? 'TU ES DANS LA FILE' : 'ARÈNE PUBLIQUE') : 'SERVEUR HORS LIGNE';
     }
     if (cta) {
-      if (!online) cta.textContent = 'JOUER EN LOCAL (BOTS)';
-      else if (you) cta.textContent = 'CLIQUE POUR ANNULER';
-      else cta.textContent = count > 0 ? 'REJOINDRE LA FILE' : 'CLIQUE POUR JOUER';
+      if (connecting) {
+        cta.textContent = 'CHARGEMENT…';
+      } else if (!online) {
+        cta.textContent = 'JOUER EN LOCAL (BOTS)';
+      } else if (you) {
+        const waitMs = Number(this.queue.wait) || 18000;
+        const since = Number(this.queue.since) || 0;
+        const left = since ? Math.max(0, Math.ceil((waitMs - (Date.now() - since)) / 1000)) : null;
+        cta.textContent = left !== null ? `DÉPART DANS ${left}s · ANNULER` : 'CLIQUE POUR ANNULER';
+      } else {
+        cta.textContent = count > 0 ? 'REJOINDRE LA FILE' : 'CLIQUE POUR JOUER';
+      }
     }
     const rail = document.querySelector('.rail-play .rail-label');
     if (rail) rail.textContent = you ? 'Annuler' : 'Jouer';
@@ -422,6 +433,14 @@ export class UI {
     return CONFIG.skins.find((s) => s.id === this.profile.skin) || CONFIG.skins[0];
   }
 
+  /** Met à jour la couleur des petits curseurs de l'accueil (capsule + champ pseudo). */
+  paintCursorSwatches() {
+    const color = this.currentSkin().color;
+    document.querySelectorAll('.caps-cursor, .name-cursor').forEach((path) => {
+      path.setAttribute('fill', color);
+    });
+  }
+
   /* ============================================================== */
   /* Partie privée                                                 */
   /* ============================================================== */
@@ -432,7 +451,7 @@ export class UI {
     const entry = document.getElementById('private-entry');
     const lobby = document.getElementById('private-lobby');
     const codeOut = document.getElementById('room-code-out');
-    const copyBtn = document.getElementById('btn-copy');
+    const copyBtn = document.getElementById('btn-copy-room');
     const copyLabel = document.getElementById('copy-label');
     const note = document.getElementById('private-note');
     const startBtn = document.getElementById('btn-start-room');
@@ -459,6 +478,10 @@ export class UI {
         entry.hidden = false;
         lobby.hidden = true;
         this.roomCode = null;
+        setUrlParam('room', null);
+        if (note) {
+          note.textContent = 'Le salon se joue en ligne : le créateur lance la partie quand tout le monde est là.';
+        }
         return;
       }
       this.roomCode = room.code;
@@ -634,7 +657,10 @@ export class UI {
 
     const el = document.createElement('div');
     el.className = 'toast';
-    el.innerHTML = `<i></i><span>${text}</span>`;
+    const dot = document.createElement('i');
+    const label = document.createElement('span');
+    label.textContent = String(text);
+    el.append(dot, label);
     const kindClass = {
       dead: 'is-dead',
       zone: 'is-warm',
@@ -683,5 +709,6 @@ export class UI {
   attachExtras({ shop } = {}) {
     this.shop = shop;
     this.paintSound?.();
+    this.paintCursorSwatches();
   }
 }

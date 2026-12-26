@@ -248,6 +248,23 @@
   animation: fadeIn 160ms var(--ease);
 }
 
+[data-theme='dark'] .overlay {
+  background: rgba(23, 19, 15, 0.62);
+}
+
+[data-theme='dark'] .overlay .modal {
+  background-color: #f2ede3;
+  color: #1b1712;
+  --cream: #f2ede3;
+  --ink: #1b1712;
+  --card: #f7f3ea;
+  --white: #ffffff;
+  --thumb: #e7dfcf;
+  --muted: #a39a89;
+  --muted-2: #6e6659;
+  --dot: #d8cfbd;
+}
+
 /* ---------------------------- Écran de fin ---------------------------- */
 .modal-end {
   width: min(430px, 100%);

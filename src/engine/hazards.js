@@ -86,7 +86,7 @@ export class TntField {
       if (t.fuse >= t.duration) {
         this.list.splice(i, 1);
         const power = t.mega ? 1.5 : t.radius / this.cfg.radiusTo;
-        booms.push({ x: t.x, y: t.y, radius: t.radius, wave: t.wave, power, mega: !!t.mega });
+        booms.push({ id: t.id, x: t.x, y: t.y, radius: t.radius, wave: t.wave, power, mega: !!t.mega });
         ctx.events.push({
           type: 'boom',
           x: t.x,
