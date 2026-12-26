@@ -13,7 +13,7 @@
  */
 
 import { CONFIG } from '../config.js';
-import { TAU, clamp } from '../utils/math.js';
+import { TAU, clamp, clampZoom, damp, zoomFactorFromWheel } from '../utils/math.js';
 import { drawArena } from './arena.js';
 import { drawPlayer } from './cursors.js';
 import { drawTnt, drawMine, drawPickup, WindVisuals, drawLaser } from './hazards.js';
@@ -37,6 +37,13 @@ export class Renderer {
     this.scale = 1;
     this.cx = 0;
     this.cy = 0;
+
+    /* --- zoom carte (molette/clavier, CONFIG.camera) --- */
+    this.baseScale = 1; // échelle de cadrage "vue complète" (resize)
+    this.zoom = 1; // facteur utilisateur courant (lissé)
+    this.zoomTarget = 1; // facteur visé
+    this.camX = 0; // décentrage caméra en unités monde (suivi du joueur)
+    this.camY = 0;
 
     this.shakeX = 0;
     this.shakeY = 0;
@@ -75,8 +82,9 @@ export class Renderer {
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
 
-    // On cadre le disque complet de l'arène
-    this.scale = Math.min(w, h) / (2 * CONFIG.arena.worldRadius * 1.03);
+    // On cadre le disque complet de l'arène (puis zoom utilisateur)
+    this.baseScale = Math.min(w, h) / (2 * CONFIG.arena.worldRadius * 1.03);
+    this.scale = this.baseScale * this.zoom;
     this.cx = w / 2;
     this.cy = h / 2;
   }
@@ -87,13 +95,41 @@ export class Renderer {
 
   screenToWorld(px, py) {
     return {
-      x: (px - this.cx) / this.scale,
-      y: (py - this.cy) / this.scale,
+      x: (px - this.cx) / this.scale + this.camX,
+      y: (py - this.cy) / this.scale + this.camY,
     };
   }
 
   worldToScreen(x, y) {
-    return [this.cx + x * this.scale + this.shakeX, this.cy + y * this.scale + this.shakeY];
+    return [
+      this.cx + (x - this.camX) * this.scale + this.shakeX,
+      this.cy + (y - this.camY) * this.scale + this.shakeY,
+    ];
+  }
+
+  /* ------------------------------------------------------------ */
+  /* Zoom carte : molette / clavier, borné par CONFIG.camera     */
+  /* ------------------------------------------------------------ */
+
+  /** Molette : deltaY > 0 (bas) dézoome, deltaY < 0 (haut) zoome. */
+  zoomByWheel(deltaY) {
+    if (!Number.isFinite(deltaY) || !deltaY) return;
+    this.zoomTarget = clampZoom(this.zoomTarget * zoomFactorFromWheel(deltaY, CONFIG.camera), CONFIG.camera);
+  }
+
+  /** Pas de zoom clavier (± ×1,18). */
+  zoomStep(dir) {
+    this.zoomTarget = clampZoom(this.zoomTarget * (dir > 0 ? 1.18 : 1 / 1.18), CONFIG.camera);
+  }
+
+  /** Retour à la vue complète (×1). */
+  resetZoom() {
+    this.zoomTarget = 1;
+  }
+
+  /** Pourcentage de zoom visé (100 = neutre), pour affichage éventuel. */
+  get zoomPercent() {
+    return Math.round(this.zoomTarget * 100);
   }
 
   /* ------------------------------------------------------------ */
@@ -249,6 +285,23 @@ export class Renderer {
     this.shakeX = Math.sin(this.time * 61.7) * amp * 0.9 + Math.sin(this.time * 23.1) * amp * 0.4;
     this.shakeY = Math.cos(this.time * 53.3) * amp * 0.9 + Math.cos(this.time * 31.7) * amp * 0.4;
 
+    // --- zoom lissé + suivi doux du joueur (bornés CONFIG.camera) ---
+    // Le zoom change l'échelle effective : tout le monde (curseurs,
+    // TNT, mines, particules) suit via `scale`/`project`, avec les
+    // tailles écran déjà bornées côté rendu.
+    const camCfg = CONFIG.camera;
+    if (dt > 0) {
+      this.zoom += (this.zoomTarget - this.zoom) * damp(camCfg.smoothRate, dt);
+      const follow = clamp((this.zoom - 1) * camCfg.followGain, 0, camCfg.followMax);
+      const hum = game.human && game.human.alive ? game.human : null;
+      const tx = hum ? hum.pos.x * follow : 0;
+      const ty = hum ? hum.pos.y * follow : 0;
+      const kf = damp(camCfg.followRate, dt);
+      this.camX += (tx - this.camX) * kf;
+      this.camY += (ty - this.camY) * kf;
+    }
+    this.scale = this.baseScale * this.zoom;
+
     // --- flash DOM (gratuit, au-dessus du canvas) ---
     if (this.flashEl) {
       this.flashAmount = Math.max(0, this.flashAmount - dt * 6);
@@ -265,7 +318,7 @@ export class Renderer {
 
     /* ---------- 1. Arène (espace monde) ---------- */
     ctx.save();
-    ctx.translate(this.cx + this.shakeX, this.cy + this.shakeY);
+    ctx.translate(this.cx + this.shakeX - this.camX * this.scale, this.cy + this.shakeY - this.camY * this.scale);
     ctx.scale(this.scale, this.scale);
     drawArena(ctx, { zone: game.zone, time: this.time, scale: this.scale });
     const laserState = game.getLaserState?.();

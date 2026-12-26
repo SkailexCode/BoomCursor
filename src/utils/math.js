@@ -35,6 +35,24 @@ export function normalize(x, y) {
 /** Suivi exponentiel indépendant du framerate : 0 → jamais, 1 → instantané. */
 export const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
+/** Borne un facteur de zoom carte (CONFIG.camera), NaN → 1 (vue neutre). */
+export function clampZoom(z, cfg) {
+  if (!Number.isFinite(z)) return 1;
+  const mn = cfg?.minZoom ?? 0.55;
+  const mx = cfg?.maxZoom ?? 2.2;
+  return Math.min(mx, Math.max(mn, z));
+}
+
+/**
+ * Facteur multiplicatif d'un cran de molette : deltaY < 0 (haut) zoome,
+ * deltaY > 0 (bas) dézoome. Exponentiel → sensation constante par cran.
+ */
+export function zoomFactorFromWheel(deltaY, cfg) {
+  const speed = cfg?.wheelSpeed ?? 0.0012;
+  if (!Number.isFinite(deltaY)) return 1;
+  return Math.exp(-deltaY * speed);
+}
+
 /** Angle → vecteur unitaire. */
 export const fromAngle = (a, len = 1) => [Math.cos(a) * len, Math.sin(a) * len];
 export const angleTo = (ax, ay, bx, by) => Math.atan2(by - ay, bx - ax);

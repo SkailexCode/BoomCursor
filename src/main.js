@@ -41,6 +41,29 @@ const input = new Input(canvas);
 input.attach();
 game.camera = renderer;
 
+/* --- Zoom carte : molette (bornée, non passive pour empêcher le
+   zoom du navigateur), clavier +/−/0, double-clic = recentrage --- */
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (game.state !== STATE.PLAYING && game.state !== STATE.SPECTATE) return;
+    e.preventDefault();
+    renderer.zoomByWheel(e.deltaY);
+  },
+  { passive: false },
+);
+window.addEventListener('dblclick', (e) => {
+  if (e.target === canvas) renderer.resetZoom();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  const t = e.target;
+  if (t && t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
+  if (e.code === 'Equal' || e.code === 'NumpadAdd') renderer.zoomStep(1);
+  else if (e.code === 'Minus' || e.code === 'NumpadSubtract') renderer.zoomStep(-1);
+  else if (e.code === 'Digit0' || e.code === 'Numpad0') renderer.resetZoom();
+});
+
 const hud = new HUD(document);
 const endScreen = new EndScreen(document, {
   onReplay: () => replay(),
