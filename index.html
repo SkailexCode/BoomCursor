@@ -14,9 +14,9 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f2ede3'/%3E%3Ccircle cx='30' cy='38' r='16' fill='%231b1712'/%3E%3Crect x='25' y='19' width='10' height='7' rx='2' fill='%231b1712'/%3E%3Cpath d='M30 20c0-6 6-8 10-13' stroke='%231b1712' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='43' cy='5' r='4' fill='%23e8590c'/%3E%3C/svg%3E"
     />
-    <link rel="stylesheet" href="./styles/tokens.css" />
-    <link rel="stylesheet" href="./styles/ui.css" />
-    <link rel="stylesheet" href="./styles/game.css" />
+    <link rel="stylesheet" href="./styles/tokens.css?v=0.3" />
+    <link rel="stylesheet" href="./styles/ui.css?v=0.3" />
+    <link rel="stylesheet" href="./styles/game.css?v=0.3" />
   </head>
   <body>
     <div id="app">
@@ -25,142 +25,192 @@
 
       <!-- ============================ ACCUEIL ============================ -->
       <section id="screen-home" class="screen is-active" aria-label="Accueil">
-        <header class="home-top">
-          <button class="pill" data-modal="help" type="button">
-            <span class="pill-ico" data-icon="info"></span>
-            <span>Aide</span>
-          </button>
-          <button class="pill" data-modal="daily" type="button">
-            <span class="pill-ico" data-icon="flame"></span>
-            <span>Défis</span>
-            <i class="pill-badge" id="badge-daily" hidden aria-hidden="true"></i>
-          </button>
-          <button class="pill" data-modal="skins" type="button">
-            <span class="pill-ico" data-icon="palette"></span>
-            <span>Skins</span>
-            <i class="pill-badge" id="badge-skins" hidden aria-hidden="true"></i>
-          </button>
-        </header>
+        <div class="hub">
+          <!-- ---------------- Barre haute : identité + navigation ---------------- -->
+          <header class="hub-bar">
+            <div class="brand">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 44 44" role="img">
+                  <circle cx="19" cy="28" r="13" fill="#1b1712" />
+                  <circle cx="24" cy="33" r="13" fill="#cfc5b2" opacity="0.55" />
+                  <rect x="16.4" y="13.4" width="5.4" height="4.6" rx="1.4" fill="#1b1712" />
+                  <path d="M19 14c0-5.4 4.6-6.6 8-10" stroke="#1b1712" stroke-width="2.6" stroke-linecap="round" fill="none" />
+                  <path d="M30.3 1.6l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#e8590c" />
+                  <g transform="translate(24.4,17.6) rotate(-34) scale(0.86)">
+                    <path d="M0 0L0 16l4.5-4 2.9 6.5 2.7-1.1-2.9-6.5 5-0.5z" fill="#ffffff" stroke="#1b1712" stroke-width="2.6" stroke-linejoin="round" />
+                  </g>
+                </svg>
+              </span>
+              <span class="brand-text">
+                <b>BoomCursor</b>
+                <i>battle royale de curseurs</i>
+              </span>
+            </div>
 
-        <div class="home-center">
-          <!-- Logo : bombe + curseur -->
-          <div class="logo" aria-label="BoomCursor">
-            <svg viewBox="0 0 200 184" role="img" aria-hidden="true">
-              <!-- cercle pointillé orange très doux derrière l'étincelle -->
-              <circle
-                cx="126"
-                cy="34"
-                r="26"
-                fill="none"
-                stroke="#e8590c"
-                stroke-opacity="0.32"
-                stroke-width="2.6"
-                stroke-dasharray="3 7.5"
-              />
-              <!-- ombre portée grise décalée -->
-              <circle cx="86" cy="122" r="45" fill="#cfc5b2" opacity="0.85" />
-              <!-- corps de la bombe -->
-              <circle cx="82" cy="116" r="45" fill="#1b1712" />
-              <!-- reflet discret -->
-              <path
-                d="M56 98a35 35 0 0 1 21-20"
-                stroke="#3a332a"
-                stroke-width="5"
-                stroke-linecap="round"
-                fill="none"
-                opacity="0.9"
-              />
-              <!-- col de la bombe -->
-              <rect x="73" y="66" width="17" height="14" rx="3" fill="#1b1712" />
-              <!-- mèche -->
-              <path
-                d="M82 70c0-17 14-21 24-32"
-                stroke="#1b1712"
-                stroke-width="7"
-                stroke-linecap="round"
-                fill="none"
-              />
-              <!-- étincelle -->
-              <path
-                d="M118 18l3.6 8.6 8.6 3.6-8.6 3.6-3.6 8.6-3.6-8.6-8.6-3.6 8.6-3.6z"
-                fill="#e8590c"
-              />
-              <!-- curseur flèche blanc/noir traversant la bombe, pointé vers la mèche -->
-              <g transform="translate(99,60) rotate(-36) scale(1.9)">
-                <path
-                  d="M0 0L0 16l4.5-4 2.9 6.5 2.7-1.1-2.9-6.5 5-0.5z"
-                  fill="#ffffff"
-                  stroke="#1b1712"
-                  stroke-width="2.6"
-                  stroke-linejoin="round"
+            <div class="hub-id">
+              <label class="id-name">
+                <span class="sr-only">Ton pseudo</span>
+                <input
+                  id="pseudo"
+                  class="field field-inline"
+                  type="text"
+                  placeholder="Curseur"
+                  maxlength="12"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  aria-label="Ton pseudo"
                 />
-              </g>
-            </svg>
+              </label>
+
+              <span class="id-level" id="hub-level" title="Niveau et progression">
+                <b id="hub-level-value">Niv. 1</b>
+                <span class="lvl-bar"><i id="hub-xp-fill"></i></span>
+              </span>
+
+              <span class="id-coins" id="hub-coins" title="Pièces">
+                <span class="coin-ico" data-icon="coin"></span>
+                <b id="hub-coins-value">0</b>
+              </span>
+            </div>
+
+            <div class="hub-nav">
+              <button class="icon-btn" data-modal="help" type="button" aria-label="Aide" title="Aide">
+                <span data-icon="info"></span>
+              </button>
+              <button class="icon-btn" data-modal="settings" type="button" aria-label="Paramètres" title="Paramètres">
+                <span data-icon="gear"></span>
+              </button>
+            </div>
+          </header>
+
+          <!-- ---------------- Grille : héros + colonne + actions ---------------- -->
+          <div class="hub-grid">
+            <!-- Héros : la partie solo, cliquable de partout -->
+            <button id="btn-play" class="hub-hero" type="button" aria-label="Jouer une partie solo">
+              <canvas id="home-live" class="hero-canvas" aria-hidden="true"></canvas>
+              <span class="hero-veil" aria-hidden="true"></span>
+
+              <span class="hero-top">
+                <span class="hero-tag">Arène &middot; SOLO</span>
+                <span class="hero-live"><i></i>11 curseurs</span>
+              </span>
+
+              <span class="hero-bottom">
+                <span class="hero-title">Entre dans l'arène</span>
+                <span class="hero-sub">10 bots · zone qui se referme · une seule vie</span>
+                <span class="hero-cta">
+                  <span class="cta-main">
+                    <span class="btn-ico" data-icon="play"></span>
+                    <span>JOUER</span>
+                  </span>
+                  <span class="cta-hint">Clic</span>
+                </span>
+              </span>
+            </button>
+
+            <!-- Colonne de droite : défi du jour + record -->
+            <div class="hub-side">
+              <button class="side-card" id="card-daily" data-modal="daily" type="button">
+                <span class="side-head">
+                  <span class="side-ico" data-icon="flame"></span>
+                  <span>Défi du jour</span>
+                  <i class="pill-badge" id="badge-daily" hidden aria-hidden="true"></i>
+                </span>
+                <b class="side-title" id="hub-daily-label">Chargement…</b>
+                <span class="side-bar"><i id="hub-daily-fill"></i></span>
+                <span class="side-list" id="hub-daily-list"></span>
+                <span class="side-foot">
+                  <span id="hub-daily-progress">0 / 1</span>
+                  <span class="side-reward" id="hub-daily-reward">+0 xp</span>
+                </span>
+              </button>
+
+              <div class="side-card side-card-static" id="card-record">
+                <span class="side-head">
+                  <span class="side-ico" data-icon="trophy"></span>
+                  <span>Ton meilleur</span>
+                </span>
+                <span class="rec-main">
+                  <b id="hub-best-time">—</b>
+                  <span>de survie</span>
+                </span>
+                <span class="rec-mini" id="hub-record-mini"></span>
+                <span class="side-foot">
+                  <span id="hub-record-extra">Joue ta première partie</span>
+                </span>
+              </div>
+
+              <button class="side-card side-card-arena" data-modal="arena" type="button">
+                <span class="side-head">
+                  <span class="side-ico" data-icon="target"></span>
+                  <span>L'arène</span>
+                </span>
+                <span class="side-list side-list-static">
+                  <span class="side-row"><i></i><b>Zone qui se referme</b><em>600 → 86</em></span>
+                  <span class="side-row"><i></i><b>TNT à retardement</b><em>3,2 → 2,0 s</em></span>
+                  <span class="side-row"><i></i><b>Vent qui pousse</b><em>150 → 430</em></span>
+                </span>
+
+                <span class="side-figure" aria-hidden="true">
+                  <svg viewBox="0 0 300 108" fill="none">
+                    <circle cx="150" cy="54" r="50" stroke="#e8590c" stroke-width="7" stroke-opacity="0.12" />
+                    <circle cx="150" cy="54" r="50" stroke="#c92a2a" stroke-width="2" />
+                    <circle cx="150" cy="54" r="35" stroke="#1b1712" stroke-width="1.6" stroke-dasharray="4 5" />
+                    <circle cx="150" cy="54" r="17" stroke="#1b1712" stroke-width="1.4" stroke-dasharray="2.5 4" stroke-opacity="0.55" />
+                    <circle cx="150" cy="54" r="5" fill="#e8590c" stroke="#1b1712" stroke-width="1.6" />
+                    <circle cx="114" cy="32" r="4.2" fill="#1971c2" stroke="#1b1712" stroke-width="1.4" />
+                    <circle cx="189" cy="39" r="4.2" fill="#2f9e44" stroke="#1b1712" stroke-width="1.4" />
+                    <circle cx="176" cy="85" r="4.2" fill="#c2255c" stroke="#1b1712" stroke-width="1.4" />
+                    <circle cx="122" cy="78" r="4.2" fill="#7048e8" stroke="#1b1712" stroke-width="1.4" />
+                    <rect x="158" y="8" width="9" height="9" rx="2" fill="#c92a2a" stroke="#1b1712" stroke-width="1.4" />
+                    <circle cx="162.5" cy="12.5" r="15" stroke="#c92a2a" stroke-width="1.2" stroke-dasharray="3 4" stroke-opacity="0.5" />
+                    <path d="M36 54h14M43 47v14M258 30h12M264 24v12" stroke="#1b1712" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.25" />
+                  </svg>
+                </span>
+                <span class="side-foot">
+                  <span>11 curseurs · 1 vie</span>
+                  <span class="side-reward">Détails</span>
+                </span>
+              </button>
+            </div>
+
+            <!-- Rangée d'actions -->
+            <div class="hub-actions">
+              <button class="act-card" id="btn-private" data-modal="private" type="button">
+                <span class="act-ico" data-icon="users"></span>
+                <span class="act-text">
+                  <b>Partie privée</b>
+                  <i>avec tes amis</i>
+                </span>
+              </button>
+
+              <button class="act-card" data-modal="skins" type="button">
+                <span class="act-ico" data-icon="palette"></span>
+                <span class="act-text">
+                  <b>Collection</b>
+                  <i>curseurs &amp; traînées</i>
+                </span>
+                <i class="pill-badge" id="badge-skins" hidden aria-hidden="true"></i>
+              </button>
+
+              <button class="act-card" data-modal="daily" type="button">
+                <span class="act-ico" data-icon="spark"></span>
+                <span class="act-text">
+                  <b>Défis</b>
+                  <i>3 objectifs du jour</i>
+                </span>
+              </button>
+            </div>
           </div>
 
-          <!-- Pseudo -->
-          <label class="field-wrap">
-            <span class="sr-only">Ton pseudo</span>
-            <input
-              id="pseudo"
-              class="field"
-              type="text"
-              placeholder="Curseur"
-              maxlength="12"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              inputmode="text"
-            />
-          </label>
-
-          <!-- Carte arène -->
-          <button class="arena-card" type="button" data-modal="arena" aria-label="L'Arène, mode SOLO, 11 joueurs">
-            <span class="thumb" aria-hidden="true">
-              <canvas id="home-live" width="156" height="156"></canvas>
-            </span>
-
-            <span class="arena-info">
-              <span class="eyebrow">Champ de bataille</span>
-              <span class="arena-title">
-                <span class="arena-name">L'Arène</span>
-                <span class="tag">SOLO</span>
-              </span>
-              <span class="arena-players">
-                <span class="ico-users" data-icon="users"></span>
-                <b>11</b>
-                <span class="soft">joueurs</span>
-              </span>
-              <span class="arena-sub">10 bots · zone qui se referme</span>
-            </span>
-          </button>
-
-          <!-- Jouer -->
-          <button id="btn-play" class="btn-primary" type="button">
-            <span class="btn-ico" data-icon="play"></span>
-            <span class="btn-label">Jouer</span>
-            <span class="btn-badge">SOLO</span>
-          </button>
-
-          <!-- Partie privée -->
-          <button id="btn-private" class="btn-secondary" type="button" data-modal="private">
-            <span class="btn-ico" data-icon="users"></span>
-            <span class="btn-label">Partie privée</span>
-            <span class="btn-hint">avec tes amis</span>
-          </button>
-
-          <!-- Rappel discret : niveau, record, série -->
-          <p class="home-meta" id="home-meta" hidden></p>
+          <!-- ---------------- Pied ---------------- -->
+          <footer class="hub-foot">
+            <span class="foot-meta" id="home-meta" hidden></span>
+            <span class="foot-note">Une partie dure ~3 minutes &middot; sois prêt</span>
+            <span class="foot-ver">v0.3</span>
+          </footer>
         </div>
-
-        <footer class="home-bottom">
-          <button class="pill" data-modal="settings" type="button">
-            <span class="pill-ico" data-icon="gear"></span>
-            <span>Paramètres</span>
-          </button>
-          <p class="footer-note">Une partie dure ~3 minutes · Sois prêt</p>
-          <div class="bottom-spacer" aria-hidden="true"></div>
-        </footer>
       </section>
 
       <!-- ============================ JEU ============================ -->

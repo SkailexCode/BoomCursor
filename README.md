@@ -123,7 +123,8 @@ Le serveur sert aussi les fichiers statiques : un seul process suffit.
 │   │   ├── endscreen.js       # TOP 1·3 / stats / XP / récompenses / rejeu
 │   │   ├── shop.js            # collection + aperçu animé
 │   │   ├── challenges.js      # défis du jour + stats de carrière
-│   │   ├── homelive.js        # miniature d'arène animée de l'accueil
+│   │   ├── homelive.js        # arène animée du héros d'accueil
+│   │   ├── homehub.js         # valeurs du hub (niveau, pièces, défi, record)
 │   │   └── icons.js           # icônes SVG inline (aucun asset externe)
 │   ├── audio/audio.js         # synthèse Web Audio (clics, mèche, BOOM, vent…)
 │   ├── network/session.js     # couche abstraite WebSocket + session locale
@@ -164,7 +165,7 @@ Aucune image, aucun son importé : tout est calculé à la volée.
 
 | Élément | Détail |
 | --- | --- |
-| **Accueil vivant** | Miniature d'arène animée (zone qui se referme, curseurs, TNT), badges discrets sur `Défis` / `Skins`, rappel `Niv. · Record · Série`, zoom vers l'arène au lancement. |
+| **Accueil « hub »** | Barre d'identité (pseudo, niveau + barre d'XP, pièces, aide/paramètres), grande carte héros cliquable avec arène animée (zone qui se referme, curseurs, TNT) et zoom vers la partie au lancement, colonne `Défi du jour` (3 objectifs) / `Ton meilleur` (record + 6 stats) / `L'arène` (règles + schéma), rangée d'actions `Partie privée` / `Collection` / `Défis`, badges discrets de nouveauté. |
 | **HUD** | Joueurs, zone, frôlements + combo, chrono, bandeau « prochain événement » avec barre de tension, cooldown en arc autour du curseur, alerte rouge en périphérie près du bord, killfeed. |
 | **Écran de fin** | Badge `TOP 1` / `TOP 3` / `ÉLIMINÉ`, cartes Temps · Frôlements · KO, barre d'XP animée, récompenses (défis, déblocages, records), bouton `REJOUER` massif, `Copier mon score` (format Discord), accès `Collection`. |
 | **Profil** | XP = classement + temps + frôlements + KO ; niveaux à courbe douce ; pièces ; série de jours ; stats de carrière (victoires, meilleur temps, KO, frôlements, parties). |

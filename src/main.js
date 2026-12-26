@@ -20,6 +20,7 @@ import { createSession } from './network/session.js';
 import { Shop } from './ui/shop.js';
 import { Challenges } from './ui/challenges.js';
 import { HomeLive } from './ui/homelive.js';
+import { HomeHub } from './ui/homehub.js';
 
 /* ------------------------------------------------------------------ */
 /* 1. État applicatif                                                  */
@@ -76,8 +77,9 @@ const shop = new Shop({
 });
 const challenges = new Challenges({ profile, audio });
 
+const hub = new HomeHub(profile);
 ui.init();
-ui.attachExtras({ shop, challenges });
+ui.attachExtras({ shop, challenges, hub });
 game.settings = settings;
 
 const homeLive = new HomeLive('home-live');

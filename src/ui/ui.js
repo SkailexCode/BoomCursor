@@ -9,7 +9,7 @@
  */
 
 import { CONFIG } from '../config.js';
-import { makeRoomCode, clamp, formatTime } from '../utils/math.js';
+import { makeRoomCode, clamp } from '../utils/math.js';
 import { DEFAULT_SETTINGS, saveSettings, setUrlParam } from '../utils/storage.js';
 import { hydrateIcons, iconMarkup, setIcon } from './icons.js';
 
@@ -130,12 +130,6 @@ export class UI {
       this.audio.unlock();
       this.audio.click();
       this.actions.onPlay?.({ mode: 'solo' });
-    });
-
-    document.getElementById('btn-private').addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.click();
-      this.openModal('private');
     });
   }
 
@@ -497,13 +491,14 @@ export class UI {
   }
 
   /** Attache les modules Collection / Défis (instanciés par main.js). */
-  attachExtras({ shop, challenges } = {}) {
+  attachExtras({ shop, challenges, hub } = {}) {
     this.shop = shop;
     this.challenges = challenges;
+    this.hub = hub;
     this.refreshBadges();
   }
 
-  /** Badges discrets + rappel de progression sur l'accueil. */
+  /** Badges discrets + valeurs du hub (niveau, pièces, défi, record). */
   refreshBadges() {
     const profile = this.profile;
     if (!profile) return;
@@ -512,17 +507,6 @@ export class UI {
     if (daily) daily.hidden = !profile.dailyBadge;
     if (skins) skins.hidden = !profile.shopBadge;
 
-    const meta = document.getElementById('home-meta');
-    if (!meta) return;
-    const s = profile.stats;
-    if (!s.games) {
-      meta.hidden = true;
-      return;
-    }
-    const parts = [`Niv. <b>${s.level}</b>`];
-    if (s.bestTime > 0) parts.push(`record <b>${formatTime(s.bestTime)}</b>`);
-    if (s.streak > 1) parts.push(`série <b>${s.streak} j</b>`);
-    meta.innerHTML = parts.join('<span class="dot">·</span>');
-    meta.hidden = false;
+    this.hub?.render();
   }
 }
