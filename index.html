@@ -30,9 +30,15 @@
             <span class="pill-ico" data-icon="info"></span>
             <span>Aide</span>
           </button>
+          <button class="pill" data-modal="daily" type="button">
+            <span class="pill-ico" data-icon="flame"></span>
+            <span>Défis</span>
+            <i class="pill-badge" id="badge-daily" hidden aria-hidden="true"></i>
+          </button>
           <button class="pill" data-modal="skins" type="button">
             <span class="pill-ico" data-icon="palette"></span>
             <span>Skins</span>
+            <i class="pill-badge" id="badge-skins" hidden aria-hidden="true"></i>
           </button>
         </header>
 
@@ -111,45 +117,7 @@
           <!-- Carte arène -->
           <button class="arena-card" type="button" data-modal="arena" aria-label="L'Arène, mode SOLO, 11 joueurs">
             <span class="thumb" aria-hidden="true">
-              <svg viewBox="0 0 120 120">
-                <defs>
-                  <clipPath id="thumbClip">
-                    <rect width="120" height="120" rx="0" />
-                  </clipPath>
-                </defs>
-                <g clip-path="url(#thumbClip)">
-                  <!-- hachures extérieures -->
-                  <g stroke="#c9b99a" stroke-width="1.5" opacity="0.85">
-                    <line x1="-10" y1="30" x2="40" y2="-20" />
-                    <line x1="0" y1="60" x2="60" y2="0" />
-                    <line x1="10" y1="92" x2="92" y2="10" />
-                    <line x1="34" y1="118" x2="118" y2="34" />
-                    <line x1="70" y1="132" x2="132" y2="70" />
-                    <line x1="104" y1="140" x2="140" y2="104" />
-                  </g>
-                  <!-- arène -->
-                  <circle cx="60" cy="60" r="40" fill="#f2ede3" stroke="#1b1712" stroke-width="2.5" />
-                  <circle
-                    cx="60"
-                    cy="60"
-                    r="30"
-                    fill="none"
-                    stroke="#e8590c"
-                    stroke-width="1.6"
-                    stroke-dasharray="3 4"
-                    opacity="0.85"
-                  />
-                  <circle cx="60" cy="60" r="11" fill="none" stroke="#1b1712" stroke-width="1" stroke-dasharray="2 4" opacity="0.35" />
-                  <!-- curseurs -->
-                  <g stroke="#1b1712" stroke-width="1.2">
-                    <circle cx="46" cy="44" r="3.4" fill="#e8590c" />
-                    <circle cx="74" cy="50" r="3" fill="#1971c2" />
-                    <circle cx="66" cy="76" r="3" fill="#2f9e44" />
-                    <circle cx="42" cy="70" r="2.6" fill="#c2255c" />
-                    <circle cx="82" cy="66" r="2.6" fill="#7048e8" />
-                  </g>
-                </g>
-              </svg>
+              <canvas id="home-live" width="156" height="156"></canvas>
             </span>
 
             <span class="arena-info">
@@ -180,6 +148,9 @@
             <span class="btn-label">Partie privée</span>
             <span class="btn-hint">avec tes amis</span>
           </button>
+
+          <!-- Rappel discret : niveau, record, série -->
+          <p class="home-meta" id="home-meta" hidden></p>
         </div>
 
         <footer class="home-bottom">
@@ -282,36 +253,62 @@
         <div class="overlay" id="overlay-end" hidden>
           <div class="modal modal-end">
             <div class="end-head">
-              <span class="end-badge" id="end-badge">Éliminé</span>
+              <div class="end-badges">
+                <span class="end-badge" id="end-badge">ÉLIMINÉ</span>
+                <span class="end-new" id="end-new" hidden>NOUVEAU !</span>
+              </div>
               <h2 class="end-title" id="end-title">Éliminé !</h2>
               <p class="end-sub" id="end-sub">TNT · vague 4</p>
             </div>
 
             <div class="end-stats">
               <div class="stat">
-                <span class="stat-label">Survie</span>
+                <span class="stat-label">Temps</span>
                 <span class="stat-value" id="end-time">00:42</span>
               </div>
               <div class="stat">
-                <span class="stat-label">Classement</span>
-                <span class="stat-value" id="end-rank">#7<span class="stat-of">/11</span></span>
+                <span class="stat-label">Frôlements</span>
+                <span class="stat-value" id="end-near">0</span>
               </div>
               <div class="stat">
-                <span class="stat-label">Cause</span>
-                <span class="stat-value stat-sm" id="end-cause">TNT</span>
+                <span class="stat-label">KO</span>
+                <span class="stat-value" id="end-kills">0</span>
               </div>
             </div>
 
+            <div class="xp-block">
+              <div class="xp-head">
+                <span class="xp-level">Niveau <b id="end-level">1</b></span>
+                <span class="xp-gain" id="end-xp-gain">+0 XP</span>
+              </div>
+              <div class="xp-track"><i class="xp-fill" id="end-xp-fill"></i></div>
+              <div class="xp-foot">
+                <span id="end-xp-text">0 / 180 XP</span>
+                <span id="end-coins">+0 pièces</span>
+              </div>
+            </div>
+
+            <div class="end-rewards" id="end-rewards"></div>
+
             <ol class="rank-list" id="end-ranks"></ol>
 
-            <div class="modal-actions">
-              <button class="btn-primary btn-compact" id="btn-replay" type="button">
-                <span class="btn-ico" data-icon="replay"></span>
-                <span class="btn-label">Rejouer</span>
+            <button class="btn-primary btn-huge" id="btn-replay" type="button">
+              <span class="btn-ico" data-icon="replay"></span>
+              <span class="btn-label">REJOUER</span>
+            </button>
+
+            <div class="end-actions">
+              <button class="btn-secondary btn-compact" id="btn-copy" type="button">
+                <span class="btn-ico" data-icon="copy"></span>
+                <span class="btn-label">Copier mon score</span>
               </button>
               <button class="btn-secondary btn-compact" id="btn-spectate" type="button">
                 <span class="btn-ico" data-icon="users"></span>
                 <span class="btn-label">Voir la fin</span>
+              </button>
+              <button class="btn-secondary btn-compact" id="btn-skins-end" type="button" hidden>
+                <span class="btn-ico" data-icon="palette"></span>
+                <span class="btn-label">Collection</span>
               </button>
               <button class="btn-secondary btn-compact" id="btn-menu" type="button">
                 <span class="btn-ico" data-icon="home"></span>
@@ -386,25 +383,54 @@
         </div>
 
         <!-- Skins -->
-        <div class="modal" data-modal-id="skins" hidden>
+        <div class="modal modal-shop" data-modal-id="skins" hidden>
           <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
             <span data-icon="close"></span>
           </button>
-          <span class="eyebrow">Personnalisation</span>
-          <h2 class="modal-title">Ton curseur</h2>
-          <p class="modal-sub">Une couleur, une traînée. Le reste, c'est du talent.</p>
-
-          <div class="skin-preview">
-            <div class="skin-preview-stage" id="skin-preview-stage"></div>
+          <div class="shop-head">
+            <div>
+              <span class="eyebrow">Collection</span>
+              <h2 class="modal-title">Ton curseur</h2>
+            </div>
+            <span class="coin-chip" title="Pièces gagnées en jouant">
+              <span class="coin-ico" data-icon="coin"></span>
+              <b id="shop-coins">0</b>
+            </span>
           </div>
 
-          <div class="field-label">Couleur</div>
-          <div class="swatch-grid" id="skin-swatches"></div>
+          <div class="skin-preview">
+            <canvas id="shop-preview"></canvas>
+          </div>
 
-          <div class="field-label">Traînée</div>
-          <div class="trail-grid" id="trail-options"></div>
+          <div class="shop-tabs" id="shop-tabs" role="tablist">
+            <button type="button" data-tab="skin" class="is-active" role="tab">Curseurs</button>
+            <button type="button" data-tab="trail" role="tab">Traînées</button>
+            <button type="button" data-tab="form" role="tab">Formes</button>
+            <button type="button" data-tab="blast" role="tab">Explosions</button>
+          </div>
 
-          <p class="modal-note">Sauvegardé automatiquement sur cet appareil.</p>
+          <div class="shop-grid" id="shop-grid"></div>
+
+          <p class="modal-note" id="shop-note">Déblocages permanents sur cet appareil.</p>
+        </div>
+
+        <!-- Défis du jour + stats perso -->
+        <div class="modal" data-modal-id="daily" hidden>
+          <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
+            <span data-icon="close"></span>
+          </button>
+          <span class="eyebrow">Aujourd'hui</span>
+          <h2 class="modal-title">Défis du jour</h2>
+          <p class="modal-sub" id="daily-sub">Trois objectifs, renouvelés à minuit.</p>
+
+          <div class="daily-list" id="daily-list"></div>
+
+          <div class="field-label">Ta carrière</div>
+          <div class="daily-stats" id="daily-stats"></div>
+
+          <p class="modal-note">
+            Série de <b id="daily-streak">1</b> jour(s) · reviens demain pour la prolonger
+          </p>
         </div>
 
         <!-- Paramètres -->

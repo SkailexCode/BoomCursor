@@ -59,6 +59,7 @@ export class Game {
     this.bestCombo = 0;
     this.kills = 0;
     this.nearMisses = 0;
+    this.pickupCount = 0;
     this.lastZoneNearMiss = -99;
     this.spectating = false;
   }
@@ -84,6 +85,7 @@ export class Game {
     this.bestCombo = 0;
     this.kills = 0;
     this.nearMisses = 0;
+    this.pickupCount = 0;
     this.lastZoneNearMiss = -99;
     this.spectating = false;
 
@@ -586,6 +588,7 @@ export class Game {
       // stats de la partie
       nearMisses: this.nearMisses,
       kills: this.kills,
+      pickups: this.human?.pickupsTaken || 0,
       bestCombo: this.bestCombo,
       score: Math.round(this.score + survived * 2 + this.kills * 150),
       events: this.director.count,

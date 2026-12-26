@@ -7,7 +7,8 @@
  */
 
 import { CONFIG } from './config.js';
-import { loadSettings, loadProfile, saveSettings } from './utils/storage.js';
+import { loadSettings, saveSettings } from './utils/storage.js';
+import { Profile } from './profile/profile.js';
 import { Game, STATE } from './engine/game.js';
 import { Input } from './engine/input.js';
 import { Renderer } from './renderer/renderer.js';
@@ -16,13 +17,16 @@ import { UI } from './ui/ui.js';
 import { HUD } from './ui/hud.js';
 import { EndScreen } from './ui/endscreen.js';
 import { createSession } from './network/session.js';
+import { Shop } from './ui/shop.js';
+import { Challenges } from './ui/challenges.js';
+import { HomeLive } from './ui/homelive.js';
 
 /* ------------------------------------------------------------------ */
 /* 1. État applicatif                                                  */
 /* ------------------------------------------------------------------ */
 
 const settings = loadSettings();
-const profile = loadProfile();
+const profile = Profile.load();
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new Renderer(canvas, { flashEl: document.getElementById('flash') });
@@ -34,8 +38,17 @@ game.camera = renderer; // mapping écran → monde (mode repli pointeur)
 
 const hud = new HUD(document);
 const endScreen = new EndScreen(document, {
-  onReplay: () => startGame({ mode: lastMode, room: session?.room }),
+  onReplay: () => {
+    endScreen.hide();
+    startGame({ mode: lastMode, room: session?.room });
+  },
   onMenu: () => quitToMenu(),
+  onSpectate: () => spectateGame(),
+  onSkins: () => {
+    endScreen.hide();
+    ui.openModal('skins');
+  },
+  onCopy: () => copyScore(),
 });
 
 const ui = new UI({
@@ -54,12 +67,32 @@ const ui = new UI({
     onProfile: () => {},
   },
 });
+const shop = new Shop({
+  profile,
+  audio,
+  onEquip: () => {
+    ui.refreshBadges();
+  },
+});
+const challenges = new Challenges({ profile, audio });
+
 ui.init();
+ui.attachExtras({ shop, challenges });
 game.settings = settings;
+
+const homeLive = new HomeLive('home-live');
+homeLive.start();
+
+// Le profil peut changer à tout moment (XP, pièces) : on garde les badges à jour.
+profile.onChange(() => {
+  ui.refreshBadges();
+  shop.refresh();
+});
 
 let lastMode = 'solo';
 let session = null;
 let lockEverAcquired = false;
+let lastSummary = null; // bilan de progression appliqué (une fois par partie)
 let lastBoomAt = 0;
 let lastFuseAt = 0;
 let lastDeniedAt = 0;
@@ -73,12 +106,22 @@ function startGame({ mode = 'solo', room = null } = {}) {
   lastMode = mode;
   audio.unlock();
 
+  // 0. Transition « zoom » de l'accueil vers la partie
+  homeLive.stop();
+  transitionToGame();
+
   // 1. Afficher la scène (le canvas doit avoir une taille avant le lock)
   ui.showGame();
   endScreen.hide();
   hud.reset();
   renderer.reset();
   renderer.resize();
+
+  lastSummary = null;
+
+  // Le pseudo tapé fait autorité dès le lancement
+  const pseudo = ui.getPseudo();
+  if (profile.pseudo !== pseudo) profile.pseudo = pseudo;
 
   // 2. Capture du pointeur : DOIT être dans le geste utilisateur
   lockEverAcquired = false;
@@ -117,9 +160,11 @@ function startGame({ mode = 'solo', room = null } = {}) {
   // 4. Démarrage de la simulation
   const seed = room ? hashSeed(room + Date.now()) : (Math.random() * 0xffffffff) >>> 0;
   game.start({
-    name: ui.getPseudo(),
+    name: pseudo,
     skin: profile.skin,
     trail: ui.currentTrail(),
+    form: profile.form,
+    blast: profile.blast,
     seed,
     mode,
   });
@@ -170,6 +215,7 @@ function quitToMenu() {
   game.toMenu();
   ui.showHome();
   ui.refreshSettingsUI();
+  homeLive.start();
   running = false;
 }
 
@@ -178,12 +224,71 @@ function onGameEnd(result) {
   input.releaseLock();
   hud.setSpectator(false);
   audio.stopTension();
-  endScreen.show(result);
-  if (result.kind === 'win') {
-    audio.win();
-  } else {
-    audio.lose();
+
+  // Le mode spectateur peut terminer la partie une 2ᵉ fois : on ne
+  // crédite la progression qu'une seule fois par partie.
+  if (!lastSummary) {
+    const prevProgress = profile.xpProgress;
+    lastSummary = profile.applyRun(result, { pickups: result.pickups || 0 });
+    lastSummary.xpProgressPrev = prevProgress;
   }
+  const summary = lastSummary;
+
+  endScreen.show(result, summary);
+
+  // Audio de récompense prioritaire sur le son de fin
+  if (summary.leveled) audio.levelUp();
+  else if (summary.challengesDone.length) audio.challenge();
+  else if (result.kind === 'win') audio.win();
+  else audio.lose();
+
+  for (const c of summary.challengesDone) {
+    setTimeout(() => ui.toast(`Défi : ${c.label}`, 'bonus'), 500);
+  }
+  for (const u of summary.unlocks) {
+    setTimeout(() => ui.toast(`Débloqué : ${u.item.name}`, 'event'), 1000);
+  }
+}
+
+/** Copie un résumé de la partie au format Discord. */
+async function copyScore() {
+  const result = endScreen.lastResult || game.result;
+  if (!result) return;
+  const text = profile.shareText(result);
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch {
+    // Repli (iframes sans permission) : zone de texte temporaire
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      ta.remove();
+    } catch {
+      ok = false;
+    }
+  }
+  audio.click();
+  ui.toast(ok ? 'Score copié · colle-le sur Discord' : 'Copie impossible ici', ok ? 'info' : 'warn');
+}
+
+/** Zoom de l'accueil vers l'arène. */
+function transitionToGame() {
+  const home = document.getElementById('screen-home');
+  const gameEl = document.getElementById('screen-game');
+  if (!home || !gameEl) return;
+  home.classList.add('is-zooming');
+  gameEl.classList.add('is-entering');
+  setTimeout(() => {
+    home.classList.remove('is-zooming');
+    gameEl.classList.remove('is-entering');
+  }, 400);
 }
 
 /* ------------------------------------------------------------------ */

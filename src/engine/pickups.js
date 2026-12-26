@@ -84,6 +84,7 @@ export class PickupField {
         const d = Math.hypot(pl.pos.x - p.x, pl.pos.y - p.y);
         if (d < this.cfg.radius + 14) {
           this.list.splice(i, 1);
+          pl.pickupsTaken = (pl.pickupsTaken || 0) + 1;
           if (p.type === 'shield') {
             pl.shield = Math.min(1, pl.shield + 1);
           } else if (p.type === 'overcharge') {

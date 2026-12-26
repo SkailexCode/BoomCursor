@@ -271,8 +271,8 @@ export const CONFIG = {
   /* ---------------------------------------------------------- */
   progression: {
     // XP nécessaire pour passer du niveau n à n+1 : base + (n-1) * step
-    xpBase: 150,
-    xpStep: 90,
+    xpBase: 180,
+    xpStep: 120,
     // XP de fin de partie
     xp: {
       participation: 20,
@@ -286,7 +286,7 @@ export const CONFIG = {
       perChallenge: 90,
     },
     coins: {
-      perXpRatio: 0.34, // pièces = xp * ratio
+      perXpRatio: 0.2, // pièces = xp * ratio
       perNearMiss: 1,
       perKill: 3,
       levelUp: 40,

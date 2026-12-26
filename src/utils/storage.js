@@ -45,6 +45,23 @@ export function saveSettings(settings) {
   safeSet(KEYS.settings, settings);
 }
 
+/** Lecture/écriture génériques (utilisées par la couche profile). */
+export function readJSON(key, fallback = null) {
+  return safeGet(key, fallback);
+}
+
+export function writeJSON(key, value) {
+  safeSet(key, value);
+}
+
+export function removeKey(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* noop */
+  }
+}
+
 export function loadProfile() {
   return { pseudo: '', skin: 'orange', trail: 'fade', ...safeGet(KEYS.profile, {}) };
 }
