@@ -11,6 +11,111 @@ import { TAU, clamp } from '../utils/math.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
+/* Étoile BD « BOOM! » (Style 02) : rayon externe max ≈ 82 unités locales. */
+const BOOM_OUTER = [
+  [80.8, -14.2], [41.7, 4.7], [75.6, 31.7], [32.6, 26.5], [46.5, 67.5], [13.1, 39.9],
+  [2.6, 82.0], [-10.5, 40.7], [-42.1, 70.4], [-30.9, 28.5], [-73.5, 36.4], [-41.4, 7.3],
+  [-81.5, -9.1], [-38.7, -16.2], [-63.6, -51.7], [-23.8, -34.6], [-25.6, -77.9],
+  [-1.3, -42.0], [20.6, -79.4], [21.6, -36.0], [60.2, -55.6], [37.6, -18.7],
+];
+const BOOM_MID = [
+  [57.8, 5.1], [27.9, 10.9], [45.9, 35.5], [17.6, 24.3], [19.4, 54.7], [1.7, 30.0],
+  [-13.2, 56.5], [-14.8, 26.1], [-41.7, 40.4], [-26.6, 14.0], [-56.9, 11.4], [-29.9, -2.6],
+  [-54.0, -21.1], [-23.7, -18.4], [-34.0, -47.0], [-10.0, -28.3], [-3.2, -57.9],
+  [6.8, -29.2], [28.6, -50.5], [21.5, -20.9], [51.3, -27.0], [29.4, -5.9],
+];
+const BOOM_INNER = [
+  [31.7, -4.5], [15.7, 3.3], [27.1, 17.0], [9.9, 12.6], [9.9, 30.4], [-0.6, 16.0],
+  [-12.0, 29.7], [-10.7, 11.9], [-28.3, 15.0], [-15.8, 2.2], [-31.3, -6.7], [-13.6, -8.5],
+  [-19.7, -25.2], [-4.9, -15.2], [1.1, -32.0], [6.0, -14.8], [21.4, -23.8], [14.1, -7.5],
+];
+const BOOM_SHARDS = [
+  { pts: [[-78, -50], [-64, -44], [-70, -34]], fill: '#1b1712', stroke: null },
+  { pts: [[74, -44], [88, -32], [68, -28]], fill: '#e8590c', stroke: '#1b1712' },
+  { pts: [[64, 54], [78, 66], [56, 64]], fill: '#1b1712', stroke: null },
+];
+
+function pathPoly(ctx, pts) {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+}
+
+function easeOutBack(x) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+}
+
+/** Dessine l'explosion BD ; `t` = vie restante écoulée (0..1). */
+function drawComicBoom(ctx, sx, sy, p, t, scale) {
+  const popT = clamp(t / 0.32, 0, 1);
+  const pop = 0.25 + 0.75 * easeOutBack(popT); // pop-out rapide, léger dépassement
+  const fadeIn = clamp(t / 0.06, 0, 1);
+  const fadeOut = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+  const alpha = fadeIn * clamp(fadeOut, 0, 1);
+  // Calée sur le vrai rayon AoE : le polygone externe ≈ 82 unités de rayon max.
+  const s = ((p.radius * scale) / 82) * pop;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(sx, sy);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+
+  // éclats triangulaires projetés vers l'extérieur
+  for (const sh of BOOM_SHARDS) {
+    const cx = sh.pts.reduce((a, q) => a + q[0], 0) / sh.pts.length;
+    const cy = sh.pts.reduce((a, q) => a + q[1], 0) / sh.pts.length;
+    const len = Math.hypot(cx, cy) || 1;
+    const out = t * 16;
+    ctx.save();
+    ctx.translate((cx / len) * out, (cy / len) * out);
+    pathPoly(ctx, sh.pts);
+    ctx.fillStyle = sh.fill;
+    ctx.fill();
+    if (sh.stroke) {
+      ctx.strokeStyle = sh.stroke;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // couche externe orange
+  pathPoly(ctx, BOOM_OUTER);
+  ctx.fillStyle = '#e8590c';
+  ctx.fill();
+  ctx.strokeStyle = '#1b1712';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // couche intermédiaire jaune
+  pathPoly(ctx, BOOM_MID);
+  ctx.fillStyle = '#facc15';
+  ctx.fill();
+  ctx.strokeStyle = '#1b1712';
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  // cœur blanc
+  pathPoly(ctx, BOOM_INNER);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+
+  // texte central incliné
+  ctx.save();
+  ctx.rotate((-6 * Math.PI) / 180);
+  ctx.fillStyle = '#1b1712';
+  ctx.font = '900 15px Inter, "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('BOOM!', 0, 1);
+  ctx.restore();
+
+  ctx.restore();
+}
+
 export class Particles {
   constructor() {
     this.items = [];
@@ -37,68 +142,20 @@ export class Particles {
   /* Émissions                                                    */
   /* ------------------------------------------------------------ */
 
-  /** Explosion complète : onde de choc + débris + fumée + étincelles. */
+  /** Explosion BD (Style 02) : une étoile comic calée sur le rayon AoE réel. */
   explosion(x, y, radius, power = 1) {
     const p = clamp(power, 0.5, 1.5);
-
-    // ondes de choc
-    this.rings.push({ x, y, r: radius * 0.28, rMax: radius * (1.5 + 0.35 * p), life: 0, max: 0.55, w: 5 * p });
-    this.rings.push({ x, y, r: radius * 0.14, rMax: radius * 1.05, life: 0, max: 0.34, w: 2.5 * p });
-
-    // fumée
-    const smokeCount = Math.round(11 * p);
-    for (let i = 0; i < smokeCount; i++) {
-      const a = Math.random() * TAU;
-      const d = rnd(0.1, 0.65) * radius;
-      this.#push({
-        kind: 'smoke',
-        x: x + Math.cos(a) * d,
-        y: y + Math.sin(a) * d,
-        vx: Math.cos(a) * rnd(20, 110),
-        vy: Math.sin(a) * rnd(20, 110) - rnd(10, 50),
-        life: 0,
-        max: rnd(0.6, 1.15),
-        size: rnd(11, 22) * p,
-        grow: rnd(34, 88),
-        tone: Math.random() < 0.35 ? 'warm' : 'gray',
-      });
-    }
-
-    // débris
-    const debrisCount = Math.round(20 * p);
-    for (let i = 0; i < debrisCount; i++) {
-      const a = Math.random() * TAU;
-      const sp = rnd(160, 620) * p;
-      this.#push({
-        kind: 'debris',
-        x,
-        y,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp,
-        life: 0,
-        max: rnd(0.45, 0.95),
-        size: rnd(2.5, 5.5) * p,
-        rot: Math.random() * TAU,
-        vr: rnd(-14, 14),
-      });
-    }
-
-    // étincelles
-    const sparkCount = Math.round(18 * p);
-    for (let i = 0; i < sparkCount; i++) {
-      const a = Math.random() * TAU;
-      const sp = rnd(220, 780) * p;
-      this.#push({
-        kind: 'spark',
-        x,
-        y,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp,
-        life: 0,
-        max: rnd(0.22, 0.5),
-        size: rnd(1.6, 3.4),
-      });
-    }
+    this.#push({
+      kind: 'comicBoom',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      life: 0,
+      max: 0.52 + (p - 1) * 0.08,
+      radius,
+      power: p,
+    });
   }
 
   /** Onde de choc publique (dash, bouclier, événements). */
@@ -305,9 +362,11 @@ export class Particles {
     for (const p of this.items) {
       const t = p.life / p.max;
       const [sx, sy] = project(p.x, p.y);
-      const size = Math.max(0.6, p.size * scale);
+      const size = Math.max(0.6, (p.size || 0) * scale);
 
-      if (p.kind === 'smoke') {
+      if (p.kind === 'comicBoom') {
+        drawComicBoom(ctx, sx, sy, p, t, scale);
+      } else if (p.kind === 'smoke') {
         const a = (1 - t) * (p.tone === 'warm' ? 0.2 : p.tone === 'ink' ? 0.5 : 0.16);
         ctx.globalAlpha = a;
         ctx.fillStyle = p.tone === 'warm' ? '#c9b39c' : p.tone === 'ink' ? '#1b1712' : '#9c9384';

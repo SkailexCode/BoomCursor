@@ -397,8 +397,23 @@ export class Game {
     const baseSens = (CONFIG.cursor.baseSensitivity * (this.settings?.sensitivity ?? 1)) / zoom;
     const maxSpeed = this.settings?.maxSpeed ?? CONFIG.cursor.maxSpeed;
 
+    // Flèches du clavier = équivalent souris : delta ajouté au delta souris
+    // en pointer lock, pointeur virtuel déplacé en mode repli (amorcé sur le
+    // curseur pour éviter tout saut).
+    let keyboard = { dx: 0, dy: 0 };
+    if (typeof input.tickKeyboard === 'function') {
+      let prime = null;
+      if (!input.locked && this.camera && typeof this.camera.worldToScreen === 'function') {
+        const [sx, sy] = this.camera.worldToScreen(h.base.x, h.base.y);
+        prime = { x: sx, y: sy };
+      }
+      keyboard = input.tickKeyboard(dt, prime);
+    }
+
     if (input.locked) {
       const d = input.takeDelta();
+      d.dx += keyboard.dx;
+      d.dy += keyboard.dy;
       let mx = d.dx * baseSens;
       let my = d.dy * baseSens;
       const budget = maxSpeed * Math.max(dt, 1 / 240);

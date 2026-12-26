@@ -2,8 +2,8 @@
  * BoomCursor — renderer/hazards.js
  * -------------------------------------------------------------
  * Rendu des dangers et des bonus :
- *  - caisses de TNT (tremble, gonfle, rougit avant la détonation)
- *  - AoE d'avertissement + décompte 3·2·1 + étincelles de mèche
+ *  - dynamite Style 03 (fagot de 3 bâtons, tremble avant la détonation)
+ *  - AoE d'avertissement orange pointillée
  *  - méga-bombe
  *  - bonus flottants (bouclier, surcharge)
  *  - traînées et chevrons de vent
@@ -40,133 +40,110 @@ export function drawTnt(ctx, t, project, scale, time) {
 
   ctx.save();
 
-  /* ---------- Zone d'avertissement ---------- */
-  const heat = imminent ? 1 : tRatio * 0.7;
-  ctx.globalAlpha = (imminent ? 0.12 + pulse * 0.18 : 0.08) + tRatio * 0.06;
-  ctx.fillStyle = imminent ? RED : ORANGE;
+  /* ---------- Zone d'avertissement (Style 03) ---------- */
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = '#fdba74';
   ctx.beginPath();
-  ctx.arc(sx, sy, r * (1 + stress * 0.03), 0, TAU);
+  ctx.arc(sx, sy, r, 0, TAU);
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  // contour pointillé animé
+  // contour pointillé orange
   ctx.save();
   ctx.setLineDash([7, 7]);
-  ctx.lineDashOffset = -time * (imminent ? 46 : 26);
-  ctx.lineWidth = imminent ? 3 : 2;
-  ctx.strokeStyle = imminent ? RED : ORANGE;
-  ctx.globalAlpha = imminent ? 0.95 : 0.6;
+  ctx.lineDashOffset = -time * 26;
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = ORANGE;
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, TAU);
   ctx.stroke();
   ctx.restore();
 
-  // arc de progression (temps restant) + liseré de danger
+  /* ---------- Dynamite (Style 03 : fagot de 3 bâtons) ---------- */
+  // Échelle adaptée à la taille réelle de la bombe (rayon écran de l'AoE).
+  const ds = clamp(r / 120, 0.34, 0.95) * (1 + stress * 0.16 + (imminent ? pulse * 0.05 : 0));
   ctx.save();
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = hexAlpha(INK, 0.5);
-  ctx.beginPath();
-  ctx.arc(sx, sy, r - 1.5, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - tRatio));
-  ctx.stroke();
+  ctx.translate(sx, sy);
+  ctx.rotate(Math.sin(time * 63 + t.x) * 0.035 * stress); // tremblement avant explosion
+  ctx.scale(ds, ds);
 
-  if (heat > 0.15) {
-    ctx.globalAlpha = heat * 0.5;
-    ctx.strokeStyle = RED;
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([2, 9]);
-    ctx.beginPath();
-    ctx.arc(sx, sy, r - 7, 0, TAU);
+  // ombre au sol
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.ellipse(0, 48, 44, 8, 0, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // 3 bâtons rouges (centre devant), contour noir épais
+  ctx.lineWidth = 4.5;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  const sticks = [
+    { x: -38, y: -42, w: 24, h: 86, fill: '#b91c1c' },
+    { x: 14, y: -42, w: 24, h: 86, fill: '#b91c1c' },
+    { x: -13, y: -46, w: 26, h: 92, fill: '#ef4444' },
+  ];
+  for (const s of sticks) {
+    ctx.fillStyle = s.fill;
+    roundRect(ctx, s.x, s.y, s.w, s.h, 9);
+    ctx.fill();
     ctx.stroke();
   }
-  ctx.restore();
 
-  /* ---------- Caisse ---------- */
-  const baseSize = mega ? 44 : 26;
-  const cs = baseSize * (1 + stress * 0.28); // gonfle avant d'exploser
-  const bob = Math.sin(time * (mega ? 3.4 : 5) + (t.x + t.y) * 0.01) * 1.2;
-  const cx = sx - cs / 2;
-  const cy = sy - cs / 2 + bob;
-
-  // ombre dure
-  ctx.globalAlpha = 0.2;
-  ctx.fillStyle = INK;
-  roundRect(ctx, cx + 2.5, cy + 3.5, cs, cs, 6);
+  // reflets verticaux sur les bâtons gauche et centre
+  ctx.fillStyle = '#fca5a5';
+  roundRect(ctx, -31, -34, 4, 58, 2);
   ctx.fill();
-  ctx.globalAlpha = 1;
-
-  // corps : du orange au rouge quand ça va péter
-  const bodyColor = imminent
-    ? (pulse > 0.5 ? '#e8380f' : '#c92a2a')
-    : ORANGE;
-  ctx.fillStyle = bodyColor;
-  roundRect(ctx, cx, cy, cs, cs, mega ? 8 : 5);
+  roundRect(ctx, -5, -38, 4, 68, 2);
   ctx.fill();
-  ctx.lineWidth = mega ? 3.4 : 2.4;
+
+  // mèche courbe
   ctx.strokeStyle = INK;
-  ctx.stroke();
-
-  // bandes
-  ctx.save();
-  roundRect(ctx, cx, cy, cs, cs, mega ? 8 : 5);
-  ctx.clip();
-  ctx.globalAlpha = 0.16;
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(cx, cy + cs * 0.42, cs, cs * 0.16);
-  ctx.restore();
-
-  // texte
-  ctx.fillStyle = '#fff';
-  ctx.font = `900 ${mega ? 14 : 9}px Inter, "Segoe UI", system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('TNT', sx, cy + cs / 2 + 0.5);
-
-  // mèche
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = mega ? 2.6 : 2;
+  ctx.lineWidth = 5;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(cx + cs - 4, cy + 2);
-  ctx.quadraticCurveTo(cx + cs + (mega ? 8 : 4), cy - 8, cx + cs + 1, cy - (mega ? 15 : 11));
+  ctx.moveTo(0, -42);
+  ctx.bezierCurveTo(-2, -60, 6, -72, 16, -74);
   ctx.stroke();
 
-  // étincelles de mèche (2 à 3 points qui dansent)
-  const tipX = cx + cs + 1;
-  const tipY = cy - (mega ? 15 : 11);
-  for (let i = 0; i < (mega ? 5 : 3); i++) {
-    const a = time * (7 + i * 2.3) + i * 2.1;
-    const rad = (mega ? 4.2 : 2.6) + Math.sin(time * 9 + i) * 1.6;
-    ctx.globalAlpha = 0.55 + Math.sin(time * 14 + i * 2) * 0.35;
-    ctx.fillStyle = i % 2 ? '#ffd43b' : ORANGE;
-    ctx.beginPath();
-    ctx.arc(tipX + Math.cos(a) * rad, tipY + Math.sin(a) * rad * 0.7, (mega ? 1.9 : 1.3), 0, TAU);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
+  // étincelle étoile au bout de la mèche
+  const spark = [
+    [31.9, -72.8], [22.7, -71.2], [25.7, -62.3], [18.8, -68.6], [13.7, -60.7],
+    [14.2, -70.0], [4.9, -69.0], [12.5, -74.5], [6.0, -81.2], [15.0, -78.6],
+    [16.1, -87.9], [19.7, -79.2], [27.6, -84.1], [23.1, -75.9],
+  ];
+  ctx.beginPath();
+  spark.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+  ctx.fillStyle = '#facc15';
+  ctx.strokeStyle = ORANGE;
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  ctx.fill();
+  ctx.stroke();
 
-  /* ---------- Décompte 3 / 2 / 1 ---------- */
-  const showDigits = remain <= (mega ? 4.02 : 3.02);
-  if (showDigits) {
-    const digit = Math.max(1, Math.ceil(remain));
-    const frac = remain - Math.floor(remain);
-    const pop = 1 + (1 - frac) * 0.26;
-    const alpha = clamp(remain * 3, 0, 1) * (0.55 + 0.45 * frac);
+  // 2 sangles noires
+  ctx.fillStyle = INK;
+  ctx.fillRect(-41, -19, 82, 12);
+  ctx.fillRect(-41, 12, 82, 12);
 
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(sx, sy - cs / 2 - (mega ? 30 : 19));
-    ctx.scale(pop, pop);
-    ctx.font = `900 ${mega ? 30 : 22}px Inter, "Segoe UI", system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = CREAM;
-    ctx.strokeText(String(digit), 0, 0);
-    ctx.fillStyle = digit === 1 ? RED : INK;
-    ctx.fillText(String(digit), 0, 0);
-    ctx.restore();
-  }
+  // étiquette centrale
+  ctx.fillStyle = CREAM;
+  roundRect(ctx, -24, -6, 48, 18, 3);
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.font = '900 17px Inter, "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TNT', 0, 3.5);
+
+  ctx.restore();
+
+  /* Pas de chiffre sur la dynamite (Style 03) : l'imminence se lit au tremblement. */
 
   ctx.restore();
 }

@@ -6,10 +6,16 @@
  *  - Repli automatique sur le suivi du pointeur (iframes sandboxées,
  *    navigateurs sans pointer lock, tactile/pen) : le curseur suit
  *    alors la position du pointeur avec une dérive de vent.
+ *  - Flèches du clavier : équivalent souris (delta ajouté en mode
+ *    verrouillé, pointeur virtuel déplacé en mode repli).
  *
  * L'input ne connaît pas la physique : il expose un état brut
  * (delta accumulé / position pointeur) que le jeu consomme.
  */
+
+import { CONFIG } from '../config.js';
+
+const ARROW_CODES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
 export class Input {
   constructor(canvas) {
@@ -32,6 +38,11 @@ export class Input {
 
     // Clics / taps à consommer (dash).
     this.clicks = 0;
+
+    // Flèches maintenues (code physique, indépendant du layout clavier).
+    this.keys = new Set();
+    // Vitesse clavier en px écran/s (même ressenti que la souris).
+    this.keyboardSpeed = CONFIG.cursor.keyboardSpeed ?? 950;
 
     this.onLockChange = null;
     this._bound = false;
@@ -76,6 +87,24 @@ export class Input {
       this.clicks++;
     };
 
+    this._onKeyDown = (e) => {
+      if (!this.enabled) return;
+      if (!ARROW_CODES.has(e.code)) return;
+      // Ne pas voler les flèches des champs texte (pseudo, code de salon…)
+      const t = e.target;
+      if (t && t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
+      this.keys.add(e.code);
+      e.preventDefault();
+    };
+
+    this._onKeyUp = (e) => {
+      this.keys.delete(e.code);
+    };
+
+    this._onBlur = () => {
+      this.keys.clear();
+    };
+
     this._onLockChange = () => {
       this.locked = document.pointerLockElement === this.canvas;
       this.mode = this.locked ? 'lock' : 'pointer';
@@ -105,6 +134,9 @@ export class Input {
     window.addEventListener('mousemove', this._onMouseMove);
     window.addEventListener('mousedown', this._onMouseDown, true);
     window.addEventListener('touchstart', this._onTouchStart, { passive: true });
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
     document.addEventListener('pointerlockchange', this._onLockChange);
     document.addEventListener('pointerlockerror', this._onLockError);
   }
@@ -114,8 +146,12 @@ export class Input {
     window.removeEventListener('mousemove', this._onMouseMove);
     window.removeEventListener('mousedown', this._onMouseDown, true);
     window.removeEventListener('touchstart', this._onTouchStart);
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
     document.removeEventListener('pointerlockchange', this._onLockChange);
     document.removeEventListener('pointerlockerror', this._onLockError);
+    this.keys.clear();
     this._bound = false;
   }
 
@@ -126,11 +162,58 @@ export class Input {
       this.dx = 0;
       this.dy = 0;
       this.clicks = 0;
+      this.keys.clear();
     }
   }
 
   setSensitivity(value) {
     this.sensitivity = value;
+  }
+
+  /** Direction clavier normalisée depuis les flèches maintenues. */
+  keyboardDirection() {
+    let x = 0;
+    let y = 0;
+    if (this.keys.has('ArrowLeft')) x -= 1;
+    if (this.keys.has('ArrowRight')) x += 1;
+    if (this.keys.has('ArrowUp')) y -= 1;
+    if (this.keys.has('ArrowDown')) y += 1;
+    if (!x && !y) return { x: 0, y: 0 };
+    const l = Math.hypot(x, y);
+    return { x: x / l, y: y / l };
+  }
+
+  /**
+   * Avance le contrôle d'une frame selon les flèches maintenues.
+   * Mode verrouillé : renvoie un delta (px écran) à ajouter au delta souris.
+   * Mode repli : déplace le pointeur virtuel, amorcé sur le curseur
+   * (`primeScreen`, px écran) s'il n'a jamais été vu.
+   */
+  tickKeyboard(dt, primeScreen = null) {
+    const dir = this.keyboardDirection();
+    if (!dir.x && !dir.y) return { dx: 0, dy: 0 };
+    if (!(dt > 0)) return { dx: 0, dy: 0 };
+    const dist = this.keyboardSpeed * dt;
+    const dx = dir.x * dist;
+    const dy = dir.y * dist;
+    if (this.locked) return { dx, dy };
+    if (!this.pointerSeen) {
+      if (primeScreen && Number.isFinite(primeScreen.x) && Number.isFinite(primeScreen.y)) {
+        this.pointerX = primeScreen.x;
+        this.pointerY = primeScreen.y;
+      } else if (this.canvas && typeof this.canvas.getBoundingClientRect === 'function') {
+        const r = this.canvas.getBoundingClientRect();
+        this.pointerX = r.width / 2;
+        this.pointerY = r.height / 2;
+      } else {
+        this.pointerX = 0;
+        this.pointerY = 0;
+      }
+      this.pointerSeen = true;
+    }
+    this.pointerX += dx;
+    this.pointerY += dy;
+    return { dx: 0, dy: 0 };
   }
 
   /**
