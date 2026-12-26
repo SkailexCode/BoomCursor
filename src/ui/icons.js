@@ -20,6 +20,7 @@ export const ICONS = {
     '<circle cx="9" cy="8.5" r="3.4"/><path d="M2.6 20c0-3.3 2.9-5.6 6.4-5.6s6.4 2.3 6.4 5.6"/><path d="M16.4 5.4a3.4 3.4 0 0 1 0 6.5"/><path d="M18 14.7c2.2.6 3.7 2.3 3.7 4.6"/>',
   ),
   play: svg('<path d="M7.5 4.8 19 12 7.5 19.2Z" fill="currentColor" stroke-width="2.4"/>'),
+  target: svg('<circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="0.9" fill="currentColor"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   sound: svg(
