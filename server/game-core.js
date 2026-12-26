@@ -69,13 +69,32 @@ export function createGameCore(options = {}) {
   function sendTo(id, event, payload) {
     sessions.get(id)?.send(event, payload);
   }
+  /* Sérialisation unique par diffusion : le même payload part vers
+     tous les clients sans re-stringifier à chaque envoi (snapshot
+     10 Hz × 15 joueurs). sendRaw si le transport le supporte (Node),
+     repli send(event, payload) sinon (Durable Object). */
   function sendToMatch(matchId, event, payload) {
+    let raw = null;
     for (const s of sessions.values()) {
-      if (s.data.matchId === matchId) s.send(event, payload);
+      if (s.data.matchId !== matchId) continue;
+      if (typeof s.sendRaw === 'function') {
+        if (raw === null) raw = JSON.stringify({ event, payload: payload ?? null });
+        s.sendRaw(raw);
+      } else {
+        s.send(event, payload);
+      }
     }
   }
   function broadcastAll(event, payload) {
-    for (const s of sessions.values()) s.send(event, payload);
+    let raw = null;
+    for (const s of sessions.values()) {
+      if (typeof s.sendRaw === 'function') {
+        if (raw === null) raw = JSON.stringify({ event, payload: payload ?? null });
+        s.sendRaw(raw);
+      } else {
+        s.send(event, payload);
+      }
+    }
   }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

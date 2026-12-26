@@ -288,8 +288,4 @@ export class Renderer {
     // un dégradé plein écran en canvas coûtait très cher pour rien.
   }
 
-  /** Pas de simulation mais un rendu "vivant" pour l'écran d'accueil. */
-  static drawIdlePreview() {
-    return TAU;
-  }
 }
