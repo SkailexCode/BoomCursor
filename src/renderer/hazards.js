@@ -13,6 +13,7 @@ import { CONFIG } from '../config.js';
 import { TAU, clamp, lerp } from '../utils/math.js';
 import { roundRect, hexAlpha } from './cursors.js';
 import { COLORS, FONTS, isHighContrast } from './theme.js';
+import { getTntSprite, getGlowSprite, fusePoint, FUSE_TIP, SPARK_RAYS, SPARK_DOTS } from './spriteArt.js';
 
 const INK = '#1b1712';
 const ORANGE = '#e8590c';
@@ -87,37 +88,13 @@ export function drawTnt(ctx, t, project, scale, time) {
   ctx.rotate(Math.sin(time * 63 + t.x) * 0.035 * stress); // tremblement avant explosion
   ctx.scale(ds * (1 + stress * 0.05), ds * (1 - stress * 0.12)); // squash de dernière seconde
 
-  // ombre au sol
-  ctx.globalAlpha = 0.16;
-  ctx.fillStyle = INK;
-  ctx.beginPath();
-  ctx.ellipse(0, 48, 44, 8, 0, 0, TAU);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
-  // 3 bâtons rouges (centre devant), contour noir épais
-  ctx.lineWidth = 4.5;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = INK;
-  const hc = isHighContrast();
-  const sticks = [
-    { x: -38, y: -42, w: 24, h: 86, fill: hc ? '#c2410c' : '#b91c1c' },
-    { x: 14, y: -42, w: 24, h: 86, fill: hc ? '#c2410c' : '#b91c1c' },
-    { x: -13, y: -46, w: 26, h: 92, fill: hc ? '#ea580c' : '#ef4444' },
-  ];
-  for (const s of sticks) {
-    ctx.fillStyle = s.fill;
-    roundRect(ctx, s.x, s.y, s.w, s.h, 9);
-    ctx.fill();
-    ctx.stroke();
+  // Corps semi-réaliste pré-rendu (bâtons en dégradés satinés, sangles
+  // et rivets, étiquette kraft « TNT », ombre douce au sol) : baké une
+  // fois sur offscreen canvas (spriteArt.js), simple blit ici.
+  const tntBody = getTntSprite();
+  if (tntBody) {
+    ctx.drawImage(tntBody.canvas, -tntBody.ox, -tntBody.oy, tntBody.w, tntBody.h);
   }
-
-  // reflets verticaux sur les bâtons gauche et centre
-  ctx.fillStyle = '#fca5a5';
-  roundRect(ctx, -31, -34, 4, 58, 2);
-  ctx.fill();
-  roundRect(ctx, -5, -38, 4, 68, 2);
-  ctx.fill();
 
   // rougissement progressif sous stress
   if (stress > 0.02) {
@@ -128,75 +105,106 @@ export function drawTnt(ctx, t, project, scale, time) {
     ctx.globalAlpha = 1;
   }
 
-  // mèche qui se consume en temps réel : consumée pâle, restante encre,
-  // étincelle étoile posée sur le front de brûlure (flicker continu).
-  const fusePt = (u) => {
-    const v = 1 - u;
-    return [
-      3 * v * v * u * -2 + 3 * v * u * u * 6 + u * u * u * 16,
-      v * v * v * -42 + 3 * v * v * u * -60 + 3 * v * u * u * -72 + u * u * u * -74,
-    ];
-  };
+  // Mèche semi-réaliste (SVG) : elle se consume de la pointe libre
+  // (28,-88) vers les bâtons. Le front de brûlure porte halo, volutes
+  // de fumée et étincelles animées au scintillement du timer.
   const burned = clamp(tRatio, 0, 1);
+  const sparkV = 1 - burned;
+  const [spx, spy] = fusePoint(sparkV);
+  const fuseSeg = (v0, v1) => {
+    ctx.beginPath();
+    for (let i = 0; i <= 14; i++) {
+      const [fx, fy] = fusePoint(v0 + ((v1 - v0) * i) / 14);
+      if (i === 0) ctx.moveTo(fx, fy);
+      else ctx.lineTo(fx, fy);
+    }
+  };
   ctx.lineCap = 'round';
+  // partie déjà consumée (sombre, côté pointe libre)
+  ctx.strokeStyle = '#57534e';
   ctx.lineWidth = 5;
-  ctx.strokeStyle = '#c9b48a'; // partie déjà consumée
-  ctx.beginPath();
-  for (let i = 0; i <= 10; i++) {
-    const [fx, fy] = fusePt((burned * i) / 10);
-    if (i === 0) ctx.moveTo(fx, fy);
-    else ctx.lineTo(fx, fy);
-  }
+  ctx.globalAlpha = 0.9;
+  fuseSeg(sparkV, 1);
   ctx.stroke();
-  ctx.strokeStyle = INK; // partie restante
-  ctx.beginPath();
-  for (let i = 0; i <= 12; i++) {
-    const [fx, fy] = fusePt(burned + ((1 - burned) * i) / 12);
-    if (i === 0) ctx.moveTo(fx, fy);
-    else ctx.lineTo(fx, fy);
-  }
+  ctx.globalAlpha = 1;
+  // partie restante : base encre + doré + pointillés orange (fidèle SVG)
+  ctx.lineWidth = 6.5;
+  ctx.strokeStyle = '#292524';
+  fuseSeg(0, sparkV);
   ctx.stroke();
-
-  // étincelle étoile sur le front de brûlure
-  const [tipX, tipY] = fusePt(burned);
-  const flick = 1 + Math.sin(time * 42 + t.x) * 0.16 + stress * 0.35;
-  const sparkLocal = [
-    [13.9, 0.2], [4.7, 1.8], [7.7, 10.7], [0.8, 4.4], [-4.3, 12.3],
-    [-3.8, 3.0], [-13.1, 4.0], [-5.5, -1.5], [-12.0, -8.2], [-3.0, -5.6],
-    [-1.9, -14.9], [1.7, -6.2], [9.6, -11.1], [5.1, -2.9],
-  ];
-  ctx.save();
-  ctx.translate(tipX, tipY);
-  ctx.scale(flick, flick);
-  ctx.rotate(Math.sin(time * 31 + t.y) * 0.25);
-  ctx.beginPath();
-  sparkLocal.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.fillStyle = '#facc15';
-  ctx.strokeStyle = ORANGE;
-  ctx.lineWidth = 2.5;
-  ctx.lineJoin = 'round';
-  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#a16207';
+  fuseSeg(0, sparkV);
   ctx.stroke();
-  ctx.restore();
-
-  // 2 sangles noires
-  ctx.fillStyle = INK;
-  ctx.fillRect(-41, -19, 82, 12);
-  ctx.fillRect(-41, 12, 82, 12);
-
-  // étiquette centrale
-  ctx.fillStyle = CREAM;
-  roundRect(ctx, -24, -6, 48, 18, 3);
-  ctx.fill();
   ctx.lineWidth = 2.2;
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = '#d97706';
+  ctx.setLineDash([3, 4]);
+  fuseSeg(0, sparkV);
   ctx.stroke();
-  ctx.fillStyle = INK;
-  ctx.font = `800 17px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('TNT', 0, 3.5);
+  ctx.setLineDash([]);
+
+  // volutes de fumée qui s'échappent du front de brûlure
+  ctx.strokeStyle = '#78716c';
+  ctx.lineWidth = 3;
+  for (const [off, ph] of [[0, 0], [-7, 2.1]]) {
+    ctx.globalAlpha = 0.22;
+    ctx.beginPath();
+    ctx.moveTo(spx + off, spy - 3);
+    ctx.quadraticCurveTo(
+      spx + off - 6 + Math.sin(time * 2.6 + ph) * 3,
+      spy - 16,
+      spx + off - 3 + Math.sin(time * 3.4 + ph) * 4,
+      spy - 30,
+    );
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // étincelles : géométrie du SVG translatée sur le front de brûlure,
+  // scintillement déterministe par tranches de 1/24 s (saccade réelle).
+  const frame = Math.floor(time * 24);
+  const hash = (i) => {
+    const x = Math.sin(i * 127.1 + frame * 311.7 + t.x * 0.37) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const flick = 0.8 + hash(7) * 0.45 + stress * 0.35;
+  const glow = getGlowSprite();
+  if (glow) {
+    const gw = 46 * flick * (1 + stress * 0.5);
+    ctx.drawImage(glow, spx - gw / 2, spy - gw / 2, gw, gw);
+  }
+  ctx.lineCap = 'round';
+  for (let i = 0; i < SPARK_RAYS.length; i++) {
+    const r = SPARK_RAYS[i];
+    const f = 0.7 + hash(i) * 0.55;
+    ctx.strokeStyle = r.c;
+    ctx.lineWidth = r.w;
+    ctx.globalAlpha = 0.75 + hash(i + 31) * 0.25;
+    ctx.beginPath();
+    ctx.moveTo(spx + (r.x1 - FUSE_TIP[0]) * f, spy + (r.y1 - FUSE_TIP[1]) * f);
+    ctx.lineTo(spx + (r.x2 - FUSE_TIP[0]) * f, spy + (r.y2 - FUSE_TIP[1]) * f);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fde047';
+  for (let i = 0; i < SPARK_DOTS.length; i++) {
+    const d = SPARK_DOTS[i];
+    const f = 0.7 + hash(i + 53) * 0.55;
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    ctx.arc(spx + (d.x - FUSE_TIP[0]) * f, spy + (d.y - FUSE_TIP[1]) * f, d.r, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // cœur incandescent du front de brûlure
+  ctx.fillStyle = '#f97316';
+  ctx.beginPath(); ctx.arc(spx, spy, 4.4 * flick, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath(); ctx.arc(spx, spy, 2.8 * flick, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(spx, spy, 1.5 * flick, 0, TAU); ctx.fill();
+
+
+  // (sangles + étiquette kraft : bakées dans le sprite du corps)
 
   ctx.restore();
 
@@ -210,9 +218,10 @@ export function drawTnt(ctx, t, project, scale, time) {
 /* ============================================================== */
 
 /**
- * Laser rotatif (espace monde, ctx déjà transformé).
+ * Laser rotatif semi-réaliste (espace monde, ctx déjà transformé).
  * `warning` : fine ligne pointillée pulsante qui défile ;
- * `active` : faisceau net centre → bord qui tourne.
+ * `active` : halo doux + cœur coloré + cœur blanc (référence SVG),
+ * émetteur central ancré sur le centre mobile de la zone.
  * @param {{phase:string, angle:number, width:number, left:number}} laser
  */
 export function drawLaser(ctx, laser, zoneRadius, time, scale, ox = 0, oy = 0) {
@@ -220,9 +229,17 @@ export function drawLaser(ctx, laser, zoneRadius, time, scale, ox = 0, oy = 0) {
   const px = (v) => v / scale;
   const ex = Math.cos(laser.angle) * zoneRadius;
   const ey = Math.sin(laser.angle) * zoneRadius;
+  const hc = isHighContrast();
+  const glowC = hc ? '#2563eb' : '#ef4444';
+  const coreC = hc ? '#3b82f6' : '#ef4444';
   ctx.save();
   ctx.translate(ox, oy); // émetteur = centre mobile de la zone
   ctx.lineCap = 'round';
+  const beam = () => {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ex, ey);
+  };
   if (laser.phase === 'warning') {
     const pulse = 0.45 + 0.3 * Math.sin(time * 11);
     ctx.save();
@@ -231,54 +248,50 @@ export function drawLaser(ctx, laser, zoneRadius, time, scale, ox = 0, oy = 0) {
     ctx.globalAlpha = pulse;
     ctx.strokeStyle = COLORS.laserWarn;
     ctx.lineWidth = px(1.8);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(ex, ey);
+    beam();
     ctx.stroke();
     ctx.restore();
     ctx.globalAlpha = 0.35 + pulse * 0.6;
-    ctx.fillStyle = COLORS.laserWarn;
+    ctx.fillStyle = coreC;
     ctx.beginPath();
     ctx.arc(0, 0, px(5), 0, TAU);
     ctx.fill();
     ctx.globalAlpha = 1;
   } else if (laser.phase === 'active') {
-    // halo chaud
-    ctx.globalAlpha = 0.32;
-    ctx.strokeStyle = COLORS.laserGlow;
-    ctx.lineWidth = px(11);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-    // cœur du faisceau
+    // halo lumineux : passes successives (flou doux, aucun shadowBlur)
+    ctx.strokeStyle = glowC;
+    for (const [w, a] of [[13, 0.1], [9, 0.16], [6, 0.22]]) {
+      ctx.globalAlpha = a;
+      ctx.lineWidth = px(w);
+      beam();
+      ctx.stroke();
+    }
+    // cœur coloré puis cœur blanc
     ctx.globalAlpha = 0.95;
-    ctx.strokeStyle = COLORS.laserCore;
-    ctx.lineWidth = px(3.2);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-    // liseré fin
-    ctx.globalAlpha = 0.9;
-    ctx.strokeStyle = COLORS.laserGlow;
-    ctx.lineWidth = px(1.1);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(ex, ey);
+    ctx.strokeStyle = coreC;
+    ctx.lineWidth = px(4.5);
+    beam();
     ctx.stroke();
     ctx.globalAlpha = 1;
-    // émetteur central
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.arc(0, 0, px(7), 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = CREAM;
-    ctx.lineWidth = px(2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = px(1.8);
+    beam();
     ctx.stroke();
-    ctx.fillStyle = COLORS.laserCore;
+    // émetteur central (hub de la référence SVG)
+    ctx.fillStyle = '#292524';
     ctx.beginPath();
-    ctx.arc(0, 0, px(2.6), 0, TAU);
+    ctx.arc(0, 0, px(9), 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = hc ? '#ffffff' : '#fca5a5';
+    ctx.lineWidth = px(1.5);
+    ctx.stroke();
+    ctx.fillStyle = coreC;
+    ctx.beginPath();
+    ctx.arc(0, 0, px(4.5), 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, px(2), 0, TAU);
     ctx.fill();
   }
   ctx.restore();

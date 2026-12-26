@@ -16,7 +16,7 @@ export const COLORS = {
   orangeDeep: '#d9480f',
   red: '#c92a2a',
   redBright: '#e02424',
-  bordeaux: '#7f1d1d',
+  bordeaux: '#991b1b',
   chevron: '#991b1b',
   yellow: '#facc15',
   aoeFill: '#fdba74',
@@ -26,7 +26,7 @@ export const COLORS = {
   zoneFill: '#fff5f5',
   hatch: 'rgba(224,36,36,0.28)',
   laserWarn: '#e02424',
-  laserGlow: '#e8590c',
+  laserGlow: '#ef4444',
   laserCore: '#fff7ed',
 };
 

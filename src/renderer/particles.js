@@ -8,6 +8,7 @@
 
 import { CONFIG } from '../config.js';
 import { FONTS } from './theme.js';
+import { getExplosionSprites } from './spriteArt.js';
 import { TAU, clamp } from '../utils/math.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -48,83 +49,35 @@ function easeOutBack(x) {
   return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
 }
 
-/** Dessine l'explosion BD ; `t` = vie restante écoulée (0..1). */
+/** Dessine l'explosion semi-réaliste bakée ; `t` = vie écoulée (0..1). */
 function drawComicBoom(ctx, sx, sy, p, t, scale) {
   const popT = clamp(t / 0.32, 0, 1);
   const pop = 0.25 + 0.75 * easeOutBack(popT); // pop-out rapide, léger dépassement
   const fadeIn = clamp(t / 0.06, 0, 1);
   const fadeOut = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
   const alpha = fadeIn * clamp(fadeOut, 0, 1);
-  // Calée sur le vrai rayon AoE : le polygone externe ≈ 82 unités de rayon max.
-  const s = ((p.radius * scale) / 82) * pop;
+  const spr = getExplosionSprites();
+  if (!spr) return;
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(sx, sy);
-  ctx.scale(s, s);
   ctx.rotate((1 - popT) * -0.22); // élan tournant du pop
-  ctx.lineJoin = 'round';
 
-  // phase 1 : flash blanc bref, calé sur l'AoE
+  // flash blanc bref à l'impact, calé sur le rayon AoE
   if (t < 0.1) {
     ctx.globalAlpha = alpha * (1 - t / 0.1) * 0.9;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(0, 0, 96, 0, TAU);
+    ctx.arc(0, 0, 96 * ((p.radius * scale) / 85), 0, TAU);
     ctx.fill();
     ctx.globalAlpha = alpha;
   }
 
-  // éclats triangulaires projetés vers l'extérieur
-  for (const sh of BOOM_SHARDS) {
-    const cx = sh.pts.reduce((a, q) => a + q[0], 0) / sh.pts.length;
-    const cy = sh.pts.reduce((a, q) => a + q[1], 0) / sh.pts.length;
-    const len = Math.hypot(cx, cy) || 1;
-    const out = t * 16;
-    ctx.save();
-    ctx.translate((cx / len) * out, (cy / len) * out);
-    pathPoly(ctx, sh.pts);
-    ctx.fillStyle = sh.fill;
-    ctx.fill();
-    if (sh.stroke) {
-      ctx.strokeStyle = sh.stroke;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // couche externe orange
-  pathPoly(ctx, BOOM_OUTER);
-  ctx.fillStyle = '#e8590c';
-  ctx.fill();
-  ctx.strokeStyle = '#1b1712';
-  ctx.lineWidth = 5;
-  ctx.stroke();
-
-  // couche intermédiaire jaune
-  pathPoly(ctx, BOOM_MID);
-  ctx.fillStyle = '#facc15';
-  ctx.fill();
-  ctx.strokeStyle = '#1b1712';
-  ctx.lineWidth = 3.2;
-  ctx.stroke();
-
-  // cœur blanc
-  pathPoly(ctx, BOOM_INNER);
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-
-  // texte central incliné
-  ctx.save();
-  ctx.rotate((-6 * Math.PI) / 180);
-  ctx.fillStyle = '#1b1712';
-  ctx.font = `800 16px ${FONTS.display}, "Segoe UI", system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('BOOM!', 0, 1);
-  ctx.restore();
-
+  // Sprite feu semi-réaliste : l'anneau principal (r = 85 unités du
+  // sprite) épouse le vrai rayon de dégâts ; pop scale à l'apparition.
+  const s = ((p.radius * scale) / 85) * pop;
+  ctx.drawImage(spr.fire, -108 * s, -108 * s, 216 * s, 216 * s);
   ctx.restore();
 }
 
@@ -159,6 +112,8 @@ export class Particles {
     const p = clamp(power, 0.5, 1.5);
     // marque de brûlure au sol (dessous, persiste quelques secondes)
     this.#push({ kind: 'scorch', x, y, vx: 0, vy: 0, life: 0, max: 3.4, radius, size: radius * 0.62 });
+    // fumée semi-réaliste bakée : dissipation progressive (fondu + expansion)
+    this.#push({ kind: 'boomSmoke', x, y, vx: 0, vy: 0, life: 0, max: 1.05 + (p - 1) * 0.15, radius, power: p });
     this.#push({
       kind: 'comicBoom',
       x,
@@ -419,19 +374,28 @@ export class Particles {
 
       if (p.kind === 'comicBoom') {
         drawComicBoom(ctx, sx, sy, p, t, scale);
+      } else if (p.kind === 'boomSmoke') {
+        const spr = getExplosionSprites();
+        if (spr) {
+          // dissipation : expansion lente + fondu exponentiel + légère montée
+          const s = ((p.radius * scale) / 88) * (1 + t * 0.16);
+          ctx.save();
+          ctx.globalAlpha = 0.88 * Math.pow(1 - t, 1.35);
+          ctx.drawImage(spr.smoke, sx - 108 * s, sy - 14 * t * scale - 108 * s, 216 * s, 216 * s);
+          ctx.restore();
+        }
       } else if (p.kind === 'scorch') {
-        const rr = Math.max(1, p.size * scale * (1 + t * 0.12));
-        ctx.save();
-        ctx.globalAlpha = (1 - t) * 0.3;
-        ctx.fillStyle = '#1b1712';
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, rr, rr * 0.72, 0.4, 0, TAU);
-        ctx.fill();
-        ctx.globalAlpha = (1 - t) * 0.16;
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, rr * 1.25, rr * 0.9, 0.4, 0, TAU);
-        ctx.fill();
-        ctx.restore();
+        const spr = getExplosionSprites();
+        if (spr) {
+          // marque de brûlure temporaire au sol (sprite baké, fondu lent)
+          const w = Math.max(2, p.size * scale * (1 + t * 0.1)) * (216 / 74);
+          ctx.save();
+          ctx.globalAlpha = (1 - t) * 0.72;
+          ctx.translate(sx, sy);
+          ctx.rotate(0.4);
+          ctx.drawImage(spr.scorch, -w / 2, -w / 2 + (14 / 216) * w, w, w);
+          ctx.restore();
+        }
       } else if (p.kind === 'ghostX') {
         const gs = Math.max(4, (p.size || 26) * scale * (0.6 + t * 0.7));
         ctx.save();

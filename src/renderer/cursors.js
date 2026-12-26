@@ -9,6 +9,7 @@
 import { CONFIG } from '../config.js';
 import { TAU, clamp } from '../utils/math.js';
 import { FONTS, isHighContrast } from './theme.js';
+import { getCursorSprite } from './spriteArt.js';
 
 /** Silhouette de flèche dans une boîte de 12 × 18.5 (unité de base). */
 const ARROW = [
@@ -39,6 +40,17 @@ export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, s
   ctx.translate(x, y);
   ctx.rotate(tilt ?? CONFIG.cursor.tilt);
   if (stretch && stretch !== 1) ctx.scale(1, stretch); // étirement selon la vitesse
+
+  // Sprite semi-réaliste pré-rendu (dégradé satiné clair→normal→foncé,
+  // biseau encre, ombre douce) : l'apex reste exactement en (0,0),
+  // la hitbox ne bouge pas. Repli vectoriel si canvas indisponible.
+  const sprite = getCursorSprite(form, color);
+  if (sprite) {
+    const s = size / ARROW_H;
+    ctx.drawImage(sprite.canvas, -sprite.axU * s, -sprite.ayU * s, sprite.wU * s, sprite.hU * s);
+    ctx.restore();
+    return;
+  }
 
   const path = () => {
     // Coins arrondis (courbes douces) sauf la pointe (0,0) gardée exacte : hitbox intacte.
