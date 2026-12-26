@@ -196,18 +196,23 @@ DO). Limites à connaître : un redéploiement coupe les parties en cours
 (état en mémoire), et un seul Durable Object global héberge toutes les
 parties — parfait entre amis, pas de répartition multi-instance.
 
-**Et GitHub, dans tout ça ?** GitHub héberge le code et la CI
-(`.github/workflows/ci.yml`). GitHub ne peut pas exécuter le serveur de
-jeu en continu (Pages = statique uniquement, Actions = éphémère) : les
-parties tournent soit sur votre machine via le tunnel, soit sur le
-Durable Object Cloudflare. Pour déployer automatiquement depuis GitHub
-après chaque push : connectez le repo dans le tableau de bord Cloudflare
-(*Workers Builds* : build `npm run build`, déploiement
-`npx wrangler deploy`), ou ajoutez une GitHub Action `wrangler-action`
-avec les secrets `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`
-(à créer dans les tableaux de bord respectifs — jamais dans un chat).
-GitHub Pages reste possible en miroir statique (solo/bots), mais devient
-redondant quand le Worker sert lui-même `dist/`.
+**GitHub Pages + Cloudflare ensemble ?** C'est le montage recommandé pour
+partager le jeu : la page publique est hébergée par GitHub Pages (section
+ci-dessus, variable `VITE_GAME_SERVER_URL`), et le serveur de jeu tourne
+dans le Durable Object Cloudflare. GitHub ne peut pas exécuter le serveur
+WebSocket en continu (Pages = statique, Actions = éphémère) : il héberge
+le code, la CI et la page ; Cloudflare exécute les parties.
+
+Déploiement du Worker : une fois avec `npx wrangler login` +
+`npm run cf:deploy` sur votre machine, ou automatiquement depuis GitHub
+via le workflow **Deploy Worker** (`.github/workflows/deploy-worker.yml`,
+déclenchement manuel : *Actions → Deploy Worker → Run workflow*) après
+avoir créé les secrets `CLOUDFLARE_API_TOKEN` (permission *Workers Scripts
+Edit* sur votre compte) et `CLOUDFLARE_ACCOUNT_ID` dans
+*Settings → Secrets and variables → Actions → Secrets* — jamais ces
+valeurs dans un chat ou dans le code. Le `/health` du Worker répond avec
+les en-têtes CORS nécessaires pour être lu depuis la page GitHub Pages ;
+le WebSocket cross-origin est accepté sans restriction.
 
 **Pages seul** (sans tunnel ni Worker) = front statique gratuit illimité
 en lecture, mais solo/bots uniquement : aucun serveur temps réel possible.

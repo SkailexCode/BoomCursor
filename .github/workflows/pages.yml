@@ -3,9 +3,11 @@
 # ⚠️ Prérequis : Settings → Pages → Source = « GitHub Actions »
 # (ne pas utiliser « Deploy from a branch » : les deux modes se
 # contredisent et les déploiements échouent).
-# Pages est un hébergement statique : le jeu y est jouable en solo
-# contre les bots. Le multijoueur exige le serveur Node (voir README,
-# section « Jouer avec des amis »).
+# Pages est un hébergement statique : cette page est l'entrée publique
+# du jeu. Le multijoueur se branche sur le Worker Cloudflare gratuit via
+# la variable `VITE_GAME_SERVER_URL` (Settings → Secrets and variables →
+# Actions → Variables) ; sans elle, la page reste jouable en solo/bots.
+# Voir README, sections « GitHub Pages » et « Cloudflare ».
 name: Deploy to GitHub Pages
 
 on:
@@ -34,6 +36,11 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build
         run: npm run build
+        env:
+          # URL publique du Worker Cloudflare, bakée dans le bundle pour
+          # que la page Pages se connecte au serveur de jeu distant
+          # (valeur publique, pas un secret). Vide = solo/bots sur Pages.
+          VITE_GAME_SERVER_URL: ${{ vars.VITE_GAME_SERVER_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

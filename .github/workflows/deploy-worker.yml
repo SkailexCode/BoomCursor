@@ -1,0 +1,45 @@
+# Déploiement optionnel du serveur de jeu sur Cloudflare Workers
+# (Durable Object) depuis GitHub — déclenchement MANUEL uniquement.
+#
+# Prérequis (une fois) :
+#   1. Déployez d'abord le Worker en local (`npx wrangler login` +
+#      `npm run cf:deploy`) pour créer le Worker `boomcursor`.
+#   2. Créez un token API Cloudflare (My Profile → API Tokens → Create
+#      Token depuis le modèle « Edit Cloudflare Workers », limité au
+#      compte) et relevez l'Account ID (colonne droite du dashboard
+#      Workers & Pages).
+#   3. Settings → Secrets and variables → Actions → Secrets : ajoutez
+#      CLOUDFLARE_API_TOKEN et CLOUDFLARE_ACCOUNT_ID.
+#      ⚠️ Jamais ces valeurs dans le code ou un chat.
+#   4. Renseignez ensuite la variable (onglet Variables, pas Secrets)
+#      VITE_GAME_SERVER_URL=https://boomcursor.<compte>.workers.dev
+#      pour que la page GitHub Pages se connecte à ce Worker.
+#
+# Sans ces secrets, ce workflow ne sert à rien : `npm run cf:deploy`
+# en local reste la voie simple.
+name: Deploy Worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Build du front (assets du Worker)
+        run: npm run build
+      - name: Déployer le Worker + Durable Object
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
