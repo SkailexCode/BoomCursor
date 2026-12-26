@@ -23,7 +23,13 @@ export class Renderer {
   constructor(canvas, { flashEl = null } = {}) {
     this.canvas = canvas;
     // `desynchronized` réduit la latence d'affichage quand c'est supporté.
-    this.ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
+    let ctx = null;
+    try {
+      ctx = canvas?.getContext('2d', { alpha: true, desynchronized: true }) || null;
+    } catch {
+      ctx = null;
+    }
+    this.ctx = ctx || canvas?.getContext('2d', { alpha: true }) || canvas?.getContext('2d') || null;
     this.flashEl = flashEl;
     this.dpr = 1;
     this.w = 1;

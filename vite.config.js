@@ -6,10 +6,21 @@ import { defineConfig } from 'vite';
  * Vite sert de serveur de dev confortable et permet un bundle
  * optimisé pour Vercel / Netlify / Render.
  */
+const stripCrossOrigin = () => ({
+  name: 'strip-crossorigin',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html) {
+      return html.replace(/\s+crossorigin(?:="[^"]*")?/g, '');
+    },
+  },
+});
+
 export default defineConfig({
   root: '.',
   // chemins relatifs → fonctionne sur GitHub Pages (/BoomCursor/) comme sur un domaine racine
   base: './',
+  plugins: [stripCrossOrigin()],
   server: {
     host: '0.0.0.0',
     port: 3000,

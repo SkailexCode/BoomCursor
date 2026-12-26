@@ -174,7 +174,13 @@ export class UI {
       const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       this.setTheme(next);
     });
-    this.setTheme(localStorage ? localStorage.getItem('boomcursor.theme') || 'light' : 'light', true);
+    let savedTheme = 'light';
+    try {
+      savedTheme = localStorage.getItem('boomcursor.theme') || 'light';
+    } catch {
+      savedTheme = 'light';
+    }
+    this.setTheme(savedTheme, true);
   }
 
   /** Applique le thème et le mémorise. */

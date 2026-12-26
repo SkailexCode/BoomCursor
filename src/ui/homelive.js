@@ -60,6 +60,12 @@ export class HomeLive {
   start() {
     if (!this.ctx || this.raf) return;
     this.last = performance.now();
+    this.acc = 0;
+    try {
+      this.#draw();
+    } catch {
+      /* noop */
+    }
     const loop = (now) => {
       const dt = Math.min(0.06, (now - this.last) / 1000);
       this.last = now;
@@ -139,21 +145,33 @@ export class HomeLive {
     if (canvas.height !== h) canvas.height = h;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = P.paper;
     ctx.fillRect(0, 0, w, h);
 
-    /* ---------------- grille de points ---------------- */
-    const step = Math.max(18, Math.round(Math.min(w, h) / 34)) * dpr * 0.5;
-    ctx.fillStyle = P.dot;
-    const rDot = Math.max(0.8, dpr * 0.9);
-    for (let y = step / 2; y < h; y += step) {
-      for (let x = step / 2; x < w; x += step) {
-        ctx.beginPath();
-        ctx.arc(x, y, rDot, 0, TAU);
-        ctx.fill();
+    /* ---------------- grille de points (mise en cache) ---------------- */
+    const cacheKey = `${w}x${h}:${dpr}:${P.theme}:${P.dot}`;
+    if (!this._dotCanvas || this._dotKey !== cacheKey) {
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext('2d');
+      if (octx) {
+        const step = Math.max(20, Math.round(Math.min(cssW, cssH) / 28)) * dpr;
+        const rDot = Math.max(1, dpr * 1.1);
+        octx.fillStyle = P.dot;
+        octx.beginPath();
+        for (let y = step / 2; y < h; y += step) {
+          for (let x = step / 2; x < w; x += step) {
+            octx.moveTo(x + rDot, y);
+            octx.arc(x, y, rDot, 0, TAU);
+          }
+        }
+        octx.fill();
       }
+      this._dotCanvas = off;
+      this._dotKey = cacheKey;
     }
+    ctx.drawImage(this._dotCanvas, 0, 0);
 
     // on centre l'arène sur la zone utile (le rail occupe la gauche)
     const railPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-w')) || 0;

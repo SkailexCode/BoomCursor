@@ -87,20 +87,30 @@ const server = http.createServer((req, res) => {
   }
 
   fs.readFile(abs, (err, data) => {
+    const ext = path.extname(abs).toLowerCase();
     if (err) {
+      const isAsset =
+        filePath.startsWith('/assets/') ||
+        filePath.startsWith('/styles/') ||
+        filePath.startsWith('/src/') ||
+        (ext && ext !== '.html');
+      if (isAsset) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+        res.end('Not found');
+        return;
+      }
       // Repli SPA (le jeu tient dans une seule page)
       try {
-        res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' });
+        res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache, no-store, must-revalidate' });
         res.end(indexHtml());
       } catch {
         res.writeHead(404).end('Not found');
       }
       return;
     }
-    const ext = path.extname(abs).toLowerCase();
     res.writeHead(200, {
       'content-type': MIME[ext] || 'application/octet-stream',
-      'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=60',
+      'cache-control': ext === '.html' ? 'no-cache, no-store, must-revalidate' : 'public, max-age=60',
     });
     res.end(data);
   });
