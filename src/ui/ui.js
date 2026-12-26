@@ -36,7 +36,6 @@ export class UI {
 
     this.openModalId = null;
     this.roomCode = null;
-    this.previewRaf = null;
     this._toasts = [];
   }
 
