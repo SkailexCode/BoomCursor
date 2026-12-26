@@ -1,30 +1,46 @@
 /**
  * BoomCursor — server/index.js
  * -------------------------------------------------------------
- * Serveur Node minimaliste (aucun framework web) :
- *   - sert les fichiers statiques du jeu (donc le client peut être
- *     hébergé sur Render / un VPS avec ce même process),
- *   - gère les salons privés en WebSocket (paquet `ws`).
+ * Serveur Node.js + Socket.io :
+ *   - sert le jeu en statique (dev, ou build `dist` en prod),
+ *   - file d'attente publique de 15 joueurs,
+ *   - salons privés (code + lien `?room=XXXX`),
+ *   - simulation autoritative de la partie : la zone qui rétrécit,
+ *     les TNT, le vent et les éliminations viennent du serveur ; les
+ *     clients envoient seulement la position de leur curseur.
  *
- * Le serveur est un relais autoritatif sur *les salons* :
- * il diffuse les positions des curseurs et l'ordre de démarrage.
- * La simulation des dangers (zone, TNT, vent) est déterministe et
- * locale : tous les clients partagent la même graine ⇒ même arène,
- * avec une bande passante réduite au strict nécessaire.
- *
- * Démarrage : `npm install && npm run server`
- * Variables : PORT (défaut 8080)
+ * Démarrage :  npm install && npm run server
+ * Variables :  PORT (8080) · STATIC_DIR (racine du dépôt ou `dist`)
  */
 
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WebSocketServer } from 'ws';
+import { Server } from 'socket.io';
+
+import { CONFIG } from '../src/config.js';
+import { Zone } from '../src/engine/zone.js';
+import { TntField, WindSystem } from '../src/engine/hazards.js';
+import { createBots } from '../src/bots/bots.js';
+import { makeRng, TAU } from '../src/utils/math.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
+const STATIC_DIR = path.resolve(ROOT, process.env.STATIC_DIR || '.');
 const PORT = process.env.PORT || 8080;
+
+/** Places dans une partie. */
+const MAX_PLAYERS = 15;
+/** Attente maximale en file avant que le serveur ne complète avec des bots. */
+const QUEUE_MAX_WAIT = Number(process.env.QUEUE_MAX_WAIT || 18000);
+/** Fréquence de simulation et de diffusion. */
+const TICK_MS = 50;
+const SNAPSHOT_MS = 100;
+
+/* ------------------------------------------------------------------ */
+/* Fichiers statiques                                                 */
+/* ------------------------------------------------------------------ */
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -35,228 +51,677 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.map': 'application/json',
 };
 
+const indexHtml = () => fs.readFileSync(path.join(STATIC_DIR, 'index.html'));
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+
   if (url.pathname === '/health') {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
+    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+    res.end(
+      JSON.stringify({
+        ok: true,
+        queue: queue.length,
+        max: MAX_PLAYERS,
+        rooms: rooms.size,
+        matches: matches.size,
+      }),
+    );
     return;
   }
 
   let filePath = decodeURIComponent(url.pathname);
   if (filePath === '/' || filePath === '') filePath = '/index.html';
 
-  const abs = path.join(ROOT, path.normalize(filePath));
-  // Anti path-traversal
-  if (!abs.startsWith(ROOT)) {
+  const abs = path.join(STATIC_DIR, path.normalize(filePath));
+  if (!abs.startsWith(STATIC_DIR)) {
     res.writeHead(403).end('Forbidden');
     return;
   }
 
   fs.readFile(abs, (err, data) => {
     if (err) {
-      // SPA fallback
-      fs.readFile(path.join(ROOT, 'index.html'), (e2, html) => {
-        if (e2) {
-          res.writeHead(404).end('Not found');
-          return;
-        }
-        res.writeHead(200, { 'content-type': MIME['.html'] });
-        res.end(html);
-      });
+      // Repli SPA (le jeu tient dans une seule page)
+      try {
+        res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' });
+        res.end(indexHtml());
+      } catch {
+        res.writeHead(404).end('Not found');
+      }
       return;
     }
     const ext = path.extname(abs).toLowerCase();
     res.writeHead(200, {
       'content-type': MIME[ext] || 'application/octet-stream',
-      'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+      'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=60',
     });
     res.end(data);
   });
 });
 
-/* ------------------------------------------------------------------ */
-/* Salons                                                             */
-/* ------------------------------------------------------------------ */
-
-/**
- * rooms: Map<code, {
- *   code, hostId, started, seed,
- *   players: Map<id, {id, name, color, trail, x, y, alive, cause, ws}>
- * }>
- */
-const rooms = new Map();
-const MAX_PLAYERS = 12;
-let nextPlayerId = 1;
-
-const roomCode = () => {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code;
-  do {
-    code = Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
-  } while (rooms.has(code));
-  return code;
-};
-
-const send = (ws, payload) => {
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify(payload));
-};
-
-const broadcast = (room, payload, exceptId = null) => {
-  for (const p of room.players.values()) {
-    if (p.id === exceptId) continue;
-    send(p.ws, payload);
-  }
-};
-
-const publicPlayers = (room) =>
-  [...room.players.values()].map((p) => ({
-    id: p.id,
-    name: p.name,
-    color: p.color,
-    trail: p.trail,
-    alive: p.alive,
-  }));
-
-const leaveRoom = (ws) => {
-  const room = rooms.get(ws.roomCode);
-  if (!room) return;
-  room.players.delete(ws.playerId);
-  broadcast(room, { t: 'players', players: publicPlayers(room) });
-
-  if (room.players.size === 0) {
-    rooms.delete(room.code);
-    return;
-  }
-  // Transfert d'hôte
-  if (room.hostId === ws.playerId) {
-    room.hostId = [...room.players.keys()][0];
-    broadcast(room, { t: 'host', id: room.hostId });
-  }
-};
-
-/* ------------------------------------------------------------------ */
-/* WebSocket                                                          */
-/* ------------------------------------------------------------------ */
-
-const wss = new WebSocketServer({ server, path: '/ws' });
-
-wss.on('connection', (ws) => {
-  ws.isAlive = true;
-  ws.on('pong', () => {
-    ws.isAlive = true;
-  });
-
-  ws.on('message', (raw) => {
-    let msg;
-    try {
-      msg = JSON.parse(raw.toString());
-    } catch {
-      return;
-    }
-
-    switch (msg.t) {
-      /* -------- entrée dans un salon (créé au besoin) -------- */
-      case 'join': {
-        const code = String(msg.room || '').toUpperCase().slice(0, 5) || roomCode();
-        let room = rooms.get(code);
-        if (!room) {
-          room = { code, hostId: null, started: false, seed: null, players: new Map() };
-          rooms.set(code, room);
-        }
-        if (room.players.size >= MAX_PLAYERS) {
-          send(ws, { t: 'error', message: 'Salon complet' });
-          return;
-        }
-
-        const id = `p${nextPlayerId++}`;
-        ws.playerId = id;
-        ws.roomCode = code;
-
-        room.players.set(id, {
-          id,
-          name: String(msg.name || 'Curseur').slice(0, 12),
-          color: msg.color || '#e8590c',
-          trail: msg.trail || 'fade',
-          x: 0,
-          y: 0,
-          alive: true,
-          cause: null,
-          ws,
-        });
-        if (!room.hostId) room.hostId = id;
-
-        send(ws, {
-          t: 'welcome',
-          id,
-          room: code,
-          hostId: room.hostId,
-          seed: room.seed,
-          players: publicPlayers(room),
-        });
-        broadcast(room, { t: 'players', players: publicPlayers(room) }, id);
-        console.log(`[room ${code}] ${id} a rejoint (${room.players.size} joueurs)`);
-        break;
-      }
-
-      /* -------- position du curseur (relais) -------- */
-      case 'state': {
-        const room = rooms.get(ws.roomCode);
-        if (!room) return;
-        const p = room.players.get(ws.playerId);
-        if (!p) return;
-        p.x = Number(msg.x) || 0;
-        p.y = Number(msg.y) || 0;
-        p.alive = msg.alive !== false;
-        p.cause = msg.cause || null;
-        broadcast(room, { t: 'state', id: p.id, x: p.x, y: p.y, alive: p.alive, cause: p.cause }, p.id);
-        break;
-      }
-
-      /* -------- démarrage (hôte) : même graine pour tous -------- */
-      case 'start': {
-        const room = rooms.get(ws.roomCode);
-        if (!room || room.hostId !== ws.playerId) return;
-        room.started = true;
-        room.seed = Number(msg.seed) >>> 0;
-        broadcast(room, { t: 'start', seed: room.seed });
-        break;
-      }
-
-      case 'ping':
-        send(ws, { t: 'pong' });
-        break;
-
-      default:
-        break;
-    }
-  });
-
-  ws.on('close', () => leaveRoom(ws));
-  ws.on('error', () => leaveRoom(ws));
+const io = new Server(server, {
+  cors: { origin: '*', methods: ['GET', 'POST'] },
+  serveClient: true,
+  pingInterval: 12000,
+  pingTimeout: 20000,
 });
 
-/* Nettoyage des connexions mortes */
-setInterval(() => {
-  wss.clients.forEach((ws) => {
-    if (ws.isAlive === false) {
-      leaveRoom(ws);
-      return ws.terminate();
+/* ------------------------------------------------------------------ */
+/* Utilitaires                                                        */
+/* ------------------------------------------------------------------ */
+
+const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function makeCode(existing = rooms) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    let code = '';
+    for (let i = 0; i < 4; i++) {
+      code += ROOM_ALPHABET[Math.floor(Math.random() * ROOM_ALPHABET.length)];
     }
-    ws.isAlive = false;
-    try {
-      ws.ping();
-    } catch {
-      /* noop */
+    if (!existing.has(code)) return code;
+  }
+  return `R${Date.now().toString(36).slice(-3).toUpperCase()}`;
+}
+
+const clampName = (v) => String(v || 'Curseur').trim().slice(0, 12) || 'Curseur';
+const hex = (v, fallback) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : fallback);
+
+/** Portrait réseau d'un joueur (ce que les autres voient). */
+const publicPlayer = (p) => ({
+  id: p.id,
+  name: p.name,
+  color: p.color,
+  skin: p.skin,
+  trail: p.trail,
+  form: p.form,
+  blast: p.blast,
+  bot: !!p.bot,
+  alive: p.alive,
+  x: Math.round(p.x),
+  y: Math.round(p.y),
+});
+
+/* ------------------------------------------------------------------ */
+/* État global                                                        */
+/* ------------------------------------------------------------------ */
+
+/** File d'attente publique : [{ socketId, profile, joinedAt }] */
+const queue = [];
+/** Salons privés : Map<code, { code, hostId, members: Map<socketId, profile>, match }> */
+const rooms = new Map();
+/** Parties en cours : Map<matchId, Match> */
+const matches = new Map();
+
+let nextMatchId = 1;
+
+/* ------------------------------------------------------------------ */
+/* Partie                                                            */
+/* ------------------------------------------------------------------ */
+
+class Match {
+  /**
+   * @param {'public'|'private'} mode
+   * @param {string|null} code code du salon privé
+   */
+  constructor(mode, code = null) {
+    this.id = `m${nextMatchId++}`;
+    this.mode = mode;
+    this.code = code;
+    this.seed = (Math.random() * 0xffffffff) >>> 0;
+    this.rng = makeRng(this.seed);
+    this.zone = new Zone(CONFIG);
+    this.tnt = new TntField(this.rng, CONFIG);
+    this.wind = new WindSystem(this.rng, CONFIG);
+    this.events = [];
+    this.time = 0;
+    this.over = false;
+    this.lastSnapshot = 0;
+
+    /** @type {Map<string, object>} id → entité serveur */
+    this.players = new Map();
+    /** Entités physiques (bots) pour l'IA et les collisions. */
+    this.bodies = [];
+  }
+
+  /** Ajoute un joueur réel (id = socket.id). */
+  addClient(id, profile) {
+    const spawn = this.#spawnPoint();
+    const p = {
+      id,
+      name: clampName(profile.name),
+      color: hex(profile.color, '#e8590c'),
+      skin: profile.skin || 'orange',
+      trail: profile.trail || 'fade',
+      form: profile.form || 'arrow',
+      blast: profile.blast || 'classic',
+      bot: false,
+      x: spawn.x,
+      y: spawn.y,
+      alive: true,
+      cause: null,
+      deathTime: 0,
+      rank: 0,
+      body: null,
+    };
+    this.players.set(id, p);
+    return p;
+  }
+
+  /** Complète la liste avec des bots (file d'attente incomplète). */
+  fillWithBots(count) {
+    if (count <= 0) return;
+    const bots = createBots(this.rng, count);
+    for (const bot of bots) {
+      const entry = {
+        id: bot.id,
+        name: bot.name,
+        color: bot.color,
+        skin: bot.skin,
+        trail: bot.trailStyle,
+        form: bot.form,
+        blast: bot.blast,
+        bot: true,
+        x: bot.pos.x,
+        y: bot.pos.y,
+        alive: true,
+        cause: null,
+        deathTime: 0,
+        rank: 0,
+        body: bot,
+        ai: bot.ai,
+      };
+      // un bot qui dash ne pousse personne côté serveur : on neutralise
+      if (entry.ai) entry.ai.onDash = null;
+      bot.alive = true;
+      this.players.set(entry.id, entry);
+      this.bodies.push(bot);
+    }
+  }
+
+  #spawnPoint() {
+    const a = this.rng() * TAU;
+    const r = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor;
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+  }
+
+  /** Tout le monde apparaît dans le disque de spawn (évite de superposer). */
+  placeOnCircle(n, i) {
+    const a = (i / Math.max(1, n)) * TAU + this.rng() * 0.3;
+    const r = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor * this.rng.range(0.75, 1);
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+  }
+
+  /** Démarre : place les joueurs réels puis lance la boucle. */
+  start() {
+    let i = 0;
+    for (const p of this.players.values()) {
+      if (p.bot) continue;
+      const at = this.placeOnCircle(this.players.size, i++);
+      p.x = at.x;
+      p.y = at.y;
+    }
+    for (const p of this.players.values()) {
+      if (p.body) {
+        p.body.reset(p.x, p.y);
+        p.body.alive = true;
+      }
+    }
+    this.zone.reset();
+    this.tnt.rng = this.rng;
+    this.tnt.reset();
+    this.wind.rng = this.rng;
+    this.wind.reset();
+  }
+
+  aliveCount() {
+    let n = 0;
+    for (const p of this.players.values()) if (p.alive) n++;
+    return n;
+  }
+
+  /** Position reçue d'un client. */
+  setPosition(id, x, y) {
+    const p = this.players.get(id);
+    if (!p || !p.alive || p.bot) return;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const limit = CONFIG.arena.worldRadius + CONFIG.cursor.boundsPadding;
+    p.x = Math.max(-limit, Math.min(limit, x));
+    p.y = Math.max(-limit, Math.min(limit, y));
+  }
+
+  kill(p, cause) {
+    if (!p.alive) return;
+    p.alive = false;
+    p.cause = cause || 'zone';
+    p.deathTime = this.time;
+    p.rank = this.aliveCount() + 1;
+    if (p.body) p.body.alive = false;
+    io.to(`match:${this.id}`).emit('match:dead', {
+      id: p.id,
+      name: p.name,
+      cause: p.cause,
+      rank: p.rank,
+      time: Math.round(this.time * 10) / 10,
+    });
+    if (!p.bot) io.to(p.id).emit('match:you-dead', { cause: p.cause, rank: p.rank });
+  }
+
+  tick(dt) {
+    if (this.over) return;
+    this.time += dt;
+
+    /* --- systèmes autoritatifs --- */
+    this.zone.update(dt);
+
+    const ctx = {
+      time: this.time,
+      zone: this.zone,
+      players: this.bodies,
+      human: null,
+      tnt: this.tnt,
+      wind: this.wind,
+      events: this.events,
+    };
+
+    const booms = this.tnt.update(dt, ctx);
+    this.wind.update(dt, ctx);
+
+    /* --- bots --- */
+    for (const p of this.players.values()) {
+      if (!p.bot || !p.alive || !p.ai) continue;
+      if (Math.abs(this.wind.vx) + Math.abs(this.wind.vy) > 1) {
+        p.body.addWind(this.wind.vx, this.wind.vy, dt);
+      }
+      p.ai.update(dt, {
+        time: this.time,
+        zone: this.zone,
+        tnts: this.tnt.list,
+        players: this.bodies,
+        pickups: [],
+      });
+      p.body.step(dt, {
+        sharpness: 26,
+        bounds: CONFIG.arena.worldRadius + CONFIG.cursor.boundsPadding,
+      });
+      p.x = p.body.pos.x;
+      p.y = p.body.pos.y;
+    }
+
+    /* --- éliminations : TNT puis zone --- */
+    for (const b of booms) {
+      for (const p of this.players.values()) {
+        if (!p.alive) continue;
+        if (Math.hypot(p.x - b.x, p.y - b.y) <= b.radius) this.kill(p, 'tnt');
+      }
+    }
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      if (this.zone.isOutside(p.x, p.y, CONFIG.arena.killTolerance)) this.kill(p, 'zone');
+    }
+
+    /* --- fin de partie --- */
+    const alive = this.aliveCount();
+    if (alive <= 1 && this.players.size > 1) this.finish();
+    else if (this.time >= CONFIG.arena.maxDuration) this.finish();
+
+    /* --- diffusion --- */
+    if (this.time * 1000 - this.lastSnapshot >= SNAPSHOT_MS) {
+      this.lastSnapshot = this.time * 1000;
+      this.broadcastSnapshot();
+    }
+  }
+
+  snapshot() {
+    return {
+      t: Math.round(this.time * 100) / 100,
+      zone: {
+        r: Math.round(this.zone.radius * 10) / 10,
+        phase: this.zone.phase,
+        progress: Math.round(this.zone.progress * 1000) / 1000,
+      },
+      wind: { vx: Math.round(this.wind.vx), vy: Math.round(this.wind.vy) },
+      tnt: this.tnt.list.map((t) => ({
+        id: t.id,
+        x: Math.round(t.x),
+        y: Math.round(t.y),
+        r: Math.round(t.radius),
+        fuse: Math.round(t.fuse * 100) / 100,
+        d: Math.round(t.duration * 100) / 100,
+        w: t.wave,
+        mega: !!t.mega,
+      })),
+      p: [...this.players.values()].map((p) => [
+        p.id,
+        Math.round(p.x),
+        Math.round(p.y),
+        p.alive ? 1 : 0,
+      ]),
+    };
+  }
+
+  broadcastSnapshot() {
+    io.to(`match:${this.id}`).volatile.emit('match:snap', this.snapshot());
+  }
+
+  ranking() {
+    const rows = [...this.players.values()].map((p) => ({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      alive: p.alive,
+      cause: p.cause,
+      rank: p.alive ? 0 : p.rank,
+      survived: Math.round((p.alive ? this.time : p.deathTime) * 10) / 10,
+    }));
+    const alive = rows.filter((r) => r.alive).sort((a, b) => a.name.localeCompare(b.name));
+    const dead = rows.filter((r) => !r.alive).sort((a, b) => a.rank - b.rank);
+    alive.forEach((r, i) => {
+      r.rank = i + 1;
+    });
+    return [...alive, ...dead];
+  }
+
+  finish() {
+    if (this.over) return;
+    this.over = true;
+    // les survivants gagnent leur rang
+    for (const p of this.players.values()) {
+      if (p.alive) p.rank = 1 + [...this.players.values()].filter((o) => o.alive && o.rank === 0 && o !== p).length;
+    }
+    const ranking = this.ranking();
+    io.to(`match:${this.id}`).emit('match:end', {
+      ranking,
+      duration: Math.round(this.time * 10) / 10,
+    });
+    endMatch(this);
+  }
+}
+
+const runningMatches = new Set();
+let lastTick = Date.now();
+
+function endMatch(match) {
+  matches.delete(match.id);
+  runningMatches.delete(match);
+  if (match.code) {
+    const room = rooms.get(match.code);
+    if (room) room.match = null;
+  }
+}
+
+/* Boucle de simulation unique : tous les matches avancent ensemble. */
+setInterval(() => {
+  const now = Date.now();
+  const dt = Math.min(0.2, (now - lastTick) / 1000);
+  lastTick = now;
+  for (const match of runningMatches) match.tick(dt);
+}, TICK_MS);
+
+/* ------------------------------------------------------------------ */
+/* File d'attente publique                                            */
+/* ------------------------------------------------------------------ */
+
+const queueProfile = (socketId) => queue.find((q) => q.socketId === socketId) || null;
+
+function broadcastQueue() {
+  const payload = {
+    count: queue.length,
+    need: MAX_PLAYERS,
+    wait: QUEUE_MAX_WAIT,
+  };
+  for (const q of queue) {
+    io.to(q.socketId).emit('queue:state', { ...payload, you: true, since: q.joinedAt });
+  }
+  // ceux qui regardent sans être dans la file (accueil) reçoivent le compteur
+  io.emit('queue:count', payload);
+}
+
+function leaveQueue(socketId) {
+  const i = queue.findIndex((q) => q.socketId === socketId);
+  if (i < 0) return false;
+  queue.splice(i, 1);
+  broadcastQueue();
+  return true;
+}
+
+/** Démarre une partie publique avec les joueurs présents (+ bots si incomplet). */
+function startPublicMatch() {
+  if (queue.length === 0) return;
+  const entries = queue.splice(0, MAX_PLAYERS);
+  const match = new Match('public');
+  for (const entry of entries) {
+    match.addClient(entry.socketId, entry.profile);
+  }
+  match.fillWithBots(Math.max(0, MAX_PLAYERS - entries.length));
+  launchMatch(match, entries.map((e) => e.socketId));
+  broadcastQueue();
+}
+
+function launchMatch(match, socketIds) {
+  match.start();
+  runningMatches.add(match);
+  matches.set(match.id, match);
+
+  const roster = [...match.players.values()].map(publicPlayer);
+  for (const id of socketIds) {
+    const sock = io.sockets.sockets.get(id);
+    if (!sock) continue;
+    sock.join(`match:${match.id}`);
+    sock.data.matchId = match.id;
+  }
+  io.to(`match:${match.id}`).emit('match:start', {
+    matchId: match.id,
+    seed: match.seed,
+    mode: match.mode,
+    code: match.code,
+    total: match.players.size,
+    players: roster,
+    maxDuration: CONFIG.arena.maxDuration,
+  });
+  console.log(
+    `[match ${match.id}] ${match.mode} · ${socketIds.length} joueur(s) réel(s) · ${match.players.size} curseurs`,
+  );
+}
+
+/* Vérifie si la file peut démarrer (pleine, ou attente dépassée). */
+setInterval(() => {
+  if (!queue.length) return;
+  const oldest = queue[0];
+  const full = queue.length >= MAX_PLAYERS;
+  const waited = Date.now() - oldest.joinedAt >= QUEUE_MAX_WAIT;
+  if (full || waited) startPublicMatch();
+}, 500);
+
+/* ------------------------------------------------------------------ */
+/* Socket.io                                                          */
+/* ------------------------------------------------------------------ */
+
+io.on('connection', (socket) => {
+  socket.data.matchId = null;
+  socket.data.room = null;
+
+  /* ---------------- file publique ---------------- */
+
+  socket.on('queue:join', (profile = {}) => {
+    if (socket.data.matchId) return;
+    if (queueProfile(socket.id)) return;
+    if (socket.data.room) leaveRoom(socket, true);
+    queue.push({
+      socketId: socket.id,
+      joinedAt: Date.now(),
+      profile: {
+        name: clampName(profile.name),
+        skin: profile.skin,
+        trail: profile.trail,
+        form: profile.form,
+        blast: profile.blast,
+        color: profile.color,
+      },
+    });
+    broadcastQueue();
+    if (queue.length >= MAX_PLAYERS) startPublicMatch();
+  });
+
+  socket.on('queue:leave', () => {
+    if (leaveQueue(socket.id)) socket.emit('queue:state', { count: queue.length, you: false });
+  });
+
+  /* ---------------- salons privés ---------------- */
+
+  const sendRoom = (room) => {
+    const members = [...room.members.entries()].map(([id, m]) => ({
+      id,
+      name: m.name,
+      color: m.color,
+      host: id === room.hostId,
+    }));
+    for (const [id] of room.members) {
+      io.to(id).emit('room:state', {
+        code: room.code,
+        hostId: room.hostId,
+        you: id,
+        started: !!room.match,
+        players: members,
+      });
+    }
+  };
+
+  socket.on('room:create', (profile = {}) => {
+    if (socket.data.room) leaveRoom(socket, true);
+    const code = makeCode();
+    const room = { code, hostId: socket.id, members: new Map(), match: null };
+    rooms.set(code, room);
+    socket.data.room = code;
+    room.members.set(socket.id, {
+      name: clampName(profile.name),
+      color: hex(profile.color, '#e8590c'),
+      skin: profile.skin,
+      trail: profile.trail,
+      form: profile.form,
+      blast: profile.blast,
+    });
+    sendRoom(room);
+    console.log(`[room ${code}] créé par ${socket.id}`);
+  });
+
+  socket.on('room:join', ({ code, profile } = {}) => {
+    const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    const room = rooms.get(clean);
+    if (!room) {
+      socket.emit('room:error', { message: 'Salon introuvable' });
+      return;
+    }
+    if (room.members.size >= MAX_PLAYERS) {
+      socket.emit('room:error', { message: 'Salon complet' });
+      return;
+    }
+    if (socket.data.room && socket.data.room !== clean) leaveRoom(socket, true);
+    socket.data.room = clean;
+    socket.join(`room:${clean}`);
+    room.members.set(socket.id, {
+      name: clampName(profile?.name),
+      color: hex(profile?.color, '#1971c2'),
+      skin: profile?.skin,
+      trail: profile?.trail,
+      form: profile?.form,
+      blast: profile?.blast,
+    });
+    sendRoom(room);
+    console.log(`[room ${clean}] ${socket.id} a rejoint (${room.members.size})`);
+  });
+
+  socket.on('room:leave', () => leaveRoom(socket));
+
+  socket.on('room:start', () => {
+    const room = rooms.get(socket.data.room);
+    if (!room || room.match || room.hostId !== socket.id) return;
+    const ids = [...room.members.keys()];
+    const match = new Match('private', room.code);
+    for (const id of ids) match.addClient(id, room.members.get(id));
+    match.fillWithBots(Math.max(0, Math.min(MAX_PLAYERS, 8) - ids.length));
+    room.match = match;
+    launchMatch(match, ids);
+    sendRoom(room);
+  });
+
+  /* ---------------- partie ---------------- */
+
+  socket.on('pos', (payload = {}) => {
+    const match = matches.get(socket.data.matchId);
+    if (!match) return;
+    match.setPosition(socket.id, Number(payload.x), Number(payload.y));
+  });
+
+  socket.on('leave-match', () => {
+    const match = matches.get(socket.data.matchId);
+    if (match) {
+      const p = match.players.get(socket.id);
+      if (p && p.alive) match.kill(p, 'left');
+      if (match.aliveCount() <= 1) match.finish();
+    }
+    socket.leave(`match:${socket.data.matchId}`);
+    socket.data.matchId = null;
+    socket.emit('queue:state', { count: queue.length, you: false });
+  });
+
+  socket.on('disconnect', () => {
+    leaveQueue(socket.id);
+    leaveRoom(socket, true);
+    const match = matches.get(socket.data.matchId);
+    if (match) {
+      const p = match.players.get(socket.id);
+      if (p && p.alive) match.kill(p, 'left');
+      if (match.aliveCount() <= 1) match.finish();
     }
   });
-}, 30000);
+});
+
+function leaveRoom(socket, silent = false) {
+  const code = socket.data.room;
+  if (!code) return;
+  const room = rooms.get(code);
+  socket.data.room = null;
+  socket.leave(`room:${code}`);
+  if (!room) return;
+  room.members.delete(socket.id);
+  if (room.members.size === 0 && !room.match) {
+    rooms.delete(code);
+    return;
+  }
+  if (room.hostId === socket.id) {
+    room.hostId = [...room.members.keys()][0] || null;
+  }
+  if (!silent || room.members.size) {
+    const members = [...room.members.entries()].map(([id, m]) => ({
+      id,
+      name: m.name,
+      color: m.color,
+      host: id === room.hostId,
+    }));
+    for (const [id] of room.members) {
+      io.to(id).emit('room:state', {
+        code: room.code,
+        hostId: room.hostId,
+        you: id,
+        started: !!room.match,
+        players: members,
+      });
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Démarrage                                                          */
+/* ------------------------------------------------------------------ */
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`BoomCursor server prêt sur http://0.0.0.0:${PORT} (ws: /ws)`);
+  console.log(`BoomCursor — serveur prêt sur http://0.0.0.0:${PORT}`);
+  console.log(`  statique : ${STATIC_DIR}`);
+  console.log(`  file publique : ${MAX_PLAYERS} joueurs · attente max ${QUEUE_MAX_WAIT} ms`);
 });

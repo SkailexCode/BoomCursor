@@ -3,7 +3,13 @@
  * -------------------------------------------------------------
  * Point d'entrée : assemble les modules et pilote la boucle
  * requestAnimationFrame. C'est le seul fichier qui "colle" le DOM,
- * la simulation, le rendu et l'audio.
+ * la simulation, le rendu, l'audio et le réseau.
+ *
+ * Deux façons de jouer :
+ *   · l'arène publique : file d'attente de 15 joueurs (serveur) ;
+ *   · les salons privés : code + lien, l'hôte lance la partie.
+ * Si aucun serveur ne répond, le bouton lance une partie locale
+ * contre des bots pour que le jeu reste jouable hors ligne.
  */
 
 import { CONFIG } from './config.js';
@@ -16,11 +22,9 @@ import { AudioEngine } from './audio/audio.js';
 import { UI } from './ui/ui.js';
 import { HUD } from './ui/hud.js';
 import { EndScreen } from './ui/endscreen.js';
-import { createSession } from './network/session.js';
 import { Shop } from './ui/shop.js';
-import { Challenges } from './ui/challenges.js';
 import { HomeLive } from './ui/homelive.js';
-import { HomeHub } from './ui/homehub.js';
+import { Net } from './network/net.js';
 
 /* ------------------------------------------------------------------ */
 /* 1. État applicatif                                                  */
@@ -35,14 +39,11 @@ const audio = new AudioEngine({ volume: settings.volume, muted: settings.muted }
 const game = new Game({ settings });
 const input = new Input(canvas);
 input.attach();
-game.camera = renderer; // mapping écran → monde (mode repli pointeur)
+game.camera = renderer;
 
 const hud = new HUD(document);
 const endScreen = new EndScreen(document, {
-  onReplay: () => {
-    endScreen.hide();
-    startGame({ mode: lastMode, room: session?.room });
-  },
+  onReplay: () => replay(),
   onMenu: () => quitToMenu(),
   onSpectate: () => spectateGame(),
   onSkins: () => {
@@ -57,142 +58,175 @@ const ui = new UI({
   profile,
   audio,
   actions: {
-    onPlay: (opts) => startGame(opts),
+    onQueueToggle: (p) => net.toggleQueue(p),
+    onRoomCreate: (p) => net.createRoom(p),
+    onRoomJoin: (code, p) => net.joinRoom(code, p),
+    onRoomStart: () => net.startRoom(),
+    onRoomLeave: () => {
+      net.leaveRoom();
+      net.queue.you = false;
+    },
     onResume: () => resumeGame(),
     onQuit: () => quitToMenu(),
     onSettings: (s) => {
-      input.setSensitivity(1); // la sensibilité est lue à chaque frame dans le Game
+      input.setSensitivity(1);
       audio.setVolume(s.volume);
       audio.setMuted(s.muted);
     },
-    onProfile: () => {},
-  },
-});
-const shop = new Shop({
-  profile,
-  audio,
-  onEquip: () => {
-    ui.refreshBadges();
-  },
-});
-const challenges = new Challenges({
-  profile,
-  audio,
-  onClaim: () => {
-    ui.refreshBadges();
-    hub.render();
   },
 });
 
-const hub = new HomeHub(profile);
+const shop = new Shop({
+  profile,
+  audio,
+  onEquip: () => {},
+});
+
+/* ------------------------------------------------------------------ */
+/* 2. Réseau                                                           */
+/* ------------------------------------------------------------------ */
+
+let serverOnline = false;
+let lastMode = 'online';
+let lastRoom = null;
+let running = false;
+let lockEverAcquired = false;
+let lastBoomAt = 0;
+let lastFuseAt = 0;
+let lastDeniedAt = 0;
+
+const net = new Net({
+  handlers: {
+    onOpen: () => {
+      serverOnline = true;
+      ui.setQueue({ ...net.queue, online: true });
+    },
+    onOffline: () => {
+      serverOnline = false;
+      ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false });
+    },
+    onClose: () => {
+      serverOnline = false;
+      if (game.state === STATE.MENU) {
+        ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false });
+      }
+    },
+    onQueue: (q) => ui.setQueue({ ...q, online: serverOnline }),
+    onRoom: (room) => ui.showLobby?.(room),
+    onRoomError: (message) => ui.toast(message, 'warn'),
+    onMatchStart: (match) => startOnlineGame(match),
+    onSnapshot: (snap) => {
+      if (game.online) game.netApply(snap);
+    },
+    onDead: (dead) => {
+      if (dead.id !== net.id && game.online) game.netRemoteDead(dead);
+    },
+    onYouDead: (dead) => {
+      if (game.online) game.netKillHuman(dead);
+    },
+    onMatchEnd: (payload) => {
+      // un spectateur ne doit pas rester bloqué sur une arène terminée
+      if (game.state === STATE.SPECTATE) {
+        quitToMenu();
+        ui.toast('Match terminé');
+        return;
+      }
+      if (game.online) game.netMatchEnd(payload?.ranking);
+    },
+  },
+});
+
 ui.init();
-ui.attachExtras({ shop, challenges, hub });
+ui.attachExtras({ shop });
+ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false });
 game.settings = settings;
 
 const homeLive = new HomeLive('home-live');
 homeLive.start();
 
-// Le profil peut changer à tout moment (XP, pièces) : on garde les badges à jour.
-profile.onChange(() => {
-  ui.refreshBadges();
-  shop.refresh();
-});
-
-let lastMode = 'solo';
-let session = null;
-let lockEverAcquired = false;
-let lastSummary = null; // bilan de progression appliqué (une fois par partie)
-let lastBoomAt = 0;
-let lastFuseAt = 0;
-let lastDeniedAt = 0;
-let running = false;
+// Connexion silencieuse : si aucun serveur ne répond, l'accueil le signale.
+net.connect(ui.queueProfile());
 
 /* ------------------------------------------------------------------ */
-/* 2. Lancement / fin de partie                                        */
+/* 3. Lancement / fin de partie                                        */
 /* ------------------------------------------------------------------ */
 
-function startGame({ mode = 'solo', room = null } = {}) {
-  lastMode = mode;
-  audio.unlock();
-
-  // 0. Transition « zoom » de l'accueil vers la partie
+function prepareStage() {
   homeLive.stop();
   transitionToGame();
-
-  // 1. Afficher la scène (le canvas doit avoir une taille avant le lock)
   ui.showGame();
   endScreen.hide();
   hud.reset();
   renderer.reset();
   renderer.resize();
-
-  lastSummary = null;
-
-  // Le pseudo tapé fait autorité dès le lancement
-  const pseudo = ui.getPseudo();
-  if (profile.pseudo !== pseudo) profile.pseudo = pseudo;
-
-  // 2. Capture du pointeur : DOIT être dans le geste utilisateur
   lockEverAcquired = false;
   input.setEnabled(true);
   const lockPromise = input.requestLock();
-
-  // 3. Réseau (salon privé) — session locale si aucun serveur configuré
-  if (session) session.close();
-  session = createSession({
-    room,
-    profile: {
-      pseudo: ui.getPseudo(),
-      color: ui.currentSkin().color,
-      trail: ui.currentTrail(),
-    },
-    handlers: {
-      onOpen: () => ui.toast('Salon connecté', 'info'),
-      onOffline: () => {
-        if (mode === 'private') ui.toast('Serveur hors ligne · mode local', 'warn');
-      },
-      onPlayers: (players) => {
-        for (const p of players) {
-          if (session && p.id === session.id) continue;
-          game.applyRemoteState({ id: p.id, name: p.name, color: p.color, trail: p.trail, x: 0, y: 0 });
-        }
-      },
-      onState: (msg) => game.applyRemoteState(msg),
-      onStart: (msg) => {
-        ui.toast('La partie démarre !', 'info');
-        if (msg.seed) game.seed = msg.seed;
-      },
-    },
-  });
-  session.connect();
-
-  // 4. Démarrage de la simulation
-  const seed = room ? hashSeed(room + Date.now()) : (Math.random() * 0xffffffff) >>> 0;
-  game.start({
-    name: pseudo,
-    skin: profile.skin,
-    trail: ui.currentTrail(),
-    form: profile.form,
-    blast: profile.blast,
-    seed,
-    mode,
-  });
-  if (mode === 'private' && session.connected) session.startGame(seed);
-
-  if (room) ui.toast(`Salon ${room}`, 'info');
-
   lockPromise.then((ok) => {
-    if (ok) {
-      lockEverAcquired = true;
-    } else {
-      // Repli : le curseur suivra le pointeur (iframes, mobile…)
-      canvas.parentElement?.classList.add('is-unlocked');
-    }
+    if (ok) lockEverAcquired = true;
+    else canvas.parentElement?.classList.add('is-unlocked');
   });
-
-  // 5. Annonce audio (le contexte peut être encore suspendu : on réessaie)
   setTimeout(() => audio.launch(3), 60);
   running = true;
+}
+
+/** Partie en ligne : la liste des curseurs vient du serveur. */
+function startOnlineGame(match) {
+  audio.unlock();
+  lastMode = 'online';
+  lastRoom = match.code || null;
+
+  const pseudo = ui.getPseudo();
+  if (profile.pseudo !== pseudo) profile.pseudo = pseudo;
+
+  prepareStage();
+
+  game.startOnline({
+    roster: match.players || [],
+    myId: net.id,
+    seed: match.seed,
+    matchId: match.matchId,
+    mode: match.mode,
+    profile: ui.queueProfile(),
+  });
+
+  ui.closeModals();
+  ui.toast(lastRoom ? `Salon ${lastRoom} · ${match.total} curseurs` : `${match.total} curseurs · bonne chance`, 'info');
+}
+
+/** Repli hors ligne : arène locale contre des bots. */
+function startLocalGame() {
+  audio.unlock();
+  lastMode = 'solo';
+  lastRoom = null;
+  prepareStage();
+  net.queue.you = false;
+  ui.setQueue({ ...net.queue, online: serverOnline });
+
+  game.start({
+    name: ui.getPseudo(),
+    skin: profile.skin,
+    trail: profile.trail,
+    form: profile.form,
+    blast: profile.blast,
+    seed: (Math.random() * 0xffffffff) >>> 0,
+    mode: 'solo',
+  });
+  ui.toast('Partie locale · 10 bots', 'info');
+}
+
+/** Le clic sur l'arène : file d'attente, ou partie locale hors ligne. */
+ui.actions.onQueueToggle = (payload) => {
+  if (serverOnline) net.toggleQueue(payload);
+  else startLocalGame();
+};
+
+function replay() {
+  endScreen.hide();
+  quitToMenu();
+  if (serverOnline) {
+    net.joinQueue(ui.queueProfile());
+  }
 }
 
 function pauseGame() {
@@ -200,14 +234,13 @@ function pauseGame() {
   game.pause();
   input.setEnabled(false);
   input.releaseLock();
-  ui.showPause();
+  ui.showPause(game.online);
 }
 
 function resumeGame() {
   if (game.state !== STATE.PAUSED) return;
   ui.hidePause();
   input.setEnabled(true);
-  // Nouvelle tentative de capture (geste utilisateur requis)
   input.requestLock().then((ok) => {
     if (!ok) canvas.parentElement?.classList.add('is-unlocked');
   });
@@ -217,46 +250,27 @@ function resumeGame() {
 function quitToMenu() {
   input.setEnabled(false);
   input.releaseLock();
-  if (session) {
-    session.close();
-    session = null;
-  }
+  if (game.online) net.leaveMatch();
   game.toMenu();
+  game.online = false;
   ui.showHome();
   ui.refreshSettingsUI();
+  ui.setQueue({ ...net.queue, online: serverOnline });
   homeLive.start();
   running = false;
 }
 
 function onGameEnd(result) {
+  ui.hidePause();
   input.setEnabled(false);
   input.releaseLock();
   hud.setSpectator(false);
   audio.stopTension();
 
-  // Le mode spectateur peut terminer la partie une 2ᵉ fois : on ne
-  // crédite la progression qu'une seule fois par partie.
-  if (!lastSummary) {
-    const prevProgress = profile.xpProgress;
-    lastSummary = profile.applyRun(result, { pickups: result.pickups || 0 });
-    lastSummary.xpProgressPrev = prevProgress;
-  }
-  const summary = lastSummary;
+  endScreen.show(result);
 
-  endScreen.show(result, summary);
-
-  // Audio de récompense prioritaire sur le son de fin
-  if (summary.leveled) audio.levelUp();
-  else if (summary.challengesDone.length) audio.challenge();
-  else if (result.kind === 'win') audio.win();
+  if (result.kind === 'win') audio.win();
   else audio.lose();
-
-  for (const c of summary.challengesDone) {
-    setTimeout(() => ui.toast(`Défi prêt : ${c.label} · ${c.coins} $ à récupérer`, 'bonus'), 500);
-  }
-  for (const u of summary.unlocks) {
-    setTimeout(() => ui.toast(`Débloqué : ${u.item.name}`, 'event'), 1000);
-  }
 }
 
 /** Copie un résumé de la partie au format Discord. */
@@ -269,7 +283,6 @@ async function copyScore() {
     await navigator.clipboard.writeText(text);
     ok = true;
   } catch {
-    // Repli (iframes sans permission) : zone de texte temporaire
     try {
       const ta = document.createElement('textarea');
       ta.value = text;
@@ -301,7 +314,7 @@ function transitionToGame() {
 }
 
 /* ------------------------------------------------------------------ */
-/* 3. Boucle principale                                                */
+/* 4. Boucle principale                                                */
 /* ------------------------------------------------------------------ */
 
 let last = performance.now();
@@ -309,17 +322,18 @@ let last = performance.now();
 function frame(now) {
   const rawDt = (now - last) / 1000;
   last = now;
-  // dt clampé : les onglets en arrière-plan ne doivent pas casser la physique
   const dt = Math.min(0.05, Math.max(0.0001, rawDt));
 
   if (game.state === STATE.PLAYING || game.state === STATE.SPECTATE) {
     game.update(dt, input);
-    consumeEvents();
-    if (session) session.tick(dt, game.human);
+    if (game.online && game.human && game.human.alive) net.tick(dt, game.human);
   }
 
+  // certains événements viennent du réseau (mort, fin de match) : on les
+  // consomme même quand la simulation est déjà passée en `gameover`.
+  consumeEvents();
+
   if (game.state !== STATE.MENU) {
-    // En pause, on fige les particules mais on garde l'image.
     renderer.render(game, game.state === STATE.PAUSED ? 0 : dt);
     hud.update(game, settings);
     updateTensionAudio();
@@ -342,7 +356,6 @@ function consumeEvents() {
         break;
 
       case 'fuse': {
-        // Grésillement throttlé : sinon 14 mèches saturent le mixage.
         const tf = performance.now();
         if (tf - lastFuseAt > 130) {
           lastFuseAt = tf;
@@ -368,7 +381,6 @@ function consumeEvents() {
 
       case 'near-miss':
         audio.nearMiss(ev.combo);
-        // Petit retour haptique sur mobile, si disponible.
         if (navigator.vibrate && ev.combo >= 3) navigator.vibrate(12);
         break;
 
@@ -391,7 +403,6 @@ function consumeEvents() {
         break;
 
       case 'boom': {
-        // Throttle audio : plusieurs explosions simultanées = un seul boom
         const t = performance.now();
         if (t - lastBoomAt > 70) {
           lastBoomAt = t;
@@ -431,7 +442,7 @@ function consumeEvents() {
   }
 }
 
-/** Bourdon de tension : monte quand la zone se referme et quand on frôle le bord. */
+/** Bourdon de tension : monte quand la zone se referme et près du bord. */
 function updateTensionAudio() {
   if (game.state !== STATE.PLAYING && game.state !== STATE.SPECTATE) return;
   const zone = clamp01(game.zone.progress);
@@ -446,11 +457,10 @@ function clamp01(v) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. Clavier & cycle de vie                                           */
+/* 5. Clavier & cycle de vie                                           */
 /* ------------------------------------------------------------------ */
 
 window.addEventListener('keydown', (e) => {
-  // Échap : pause / reprise (en plus de la sortie de pointer lock)
   if (e.key === 'Escape') {
     if (ui.hasModalOpen) return;
     if (game.state === STATE.PLAYING) {
@@ -466,8 +476,7 @@ window.addEventListener('keydown', (e) => {
   if (game.state === STATE.GAMEOVER) {
     if (e.code === 'Space' || e.key === 'Enter') {
       e.preventDefault();
-      endScreen.hide();
-      startGame({ mode: lastMode, room: session?.room });
+      replay();
     }
     return;
   }
@@ -477,7 +486,6 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-/** Sortie de pointer lock (Échap système, alt-tab…) → pause. */
 input.onLockChange = (locked) => {
   if (locked) {
     lockEverAcquired = true;
@@ -491,7 +499,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.state === STATE.PLAYING) pauseGame();
 });
 
-/* Mode spectateur : on continue la partie en observateur. */
 function spectateGame() {
   if (!game.spectate()) return;
   endScreen.hide();
@@ -502,14 +509,13 @@ function spectateGame() {
 document.getElementById('btn-spectate')?.addEventListener('click', spectateGame);
 document.getElementById('btn-spec-replay')?.addEventListener('click', () => {
   hud.setSpectator(false);
-  startGame({ mode: lastMode, room: session?.room });
+  replay();
 });
 document.getElementById('btn-spec-menu')?.addEventListener('click', () => {
   hud.setSpectator(false);
   quitToMenu();
 });
 
-/* Boutons du HUD */
 document.getElementById('btn-pause').addEventListener('click', () => {
   if (game.state === STATE.PLAYING) pauseGame();
 });
@@ -530,11 +536,17 @@ document.getElementById('btn-mute').addEventListener('click', () => {
 if (settings.muted) audio.setMuted(true);
 audio.setVolume(settings.volume);
 
-/* Salon dans l'URL : on ouvre la modale « Partie privée » préremplie. */
+/* Lien d'invitation : ?room=XXXX ouvre le salon directement. */
 try {
   const roomParam = new URL(window.location.href).searchParams.get('room');
   if (roomParam) {
-    setTimeout(() => ui.openModal('private'), 400);
+    const code = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    setTimeout(() => {
+      ui.openModal('private');
+      const field = document.getElementById('room-code');
+      if (field) field.value = code;
+      if (code.length === 4) net.joinRoom(code, ui.queueProfile());
+    }, 500);
   }
 } catch {
   /* noop */
@@ -546,22 +558,28 @@ requestAnimationFrame((t) => {
   requestAnimationFrame(frame);
 });
 
-/* Sécurité : la taille du canvas peut être fausse au premier layout. */
 window.addEventListener('load', () => renderer.resize());
 if (document.fonts?.ready) document.fonts.ready.then(() => renderer.resize());
 
-/* Petit hash local pour les graines de salon. */
-function hashSeed(str) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
 /* ------------------------------------------------------------------ */
-/* 5. Debug (accessible en console)                                    */
+/* 6. Debug (accessible en console)                                    */
 /* ------------------------------------------------------------------ */
 
-window.__boom = { game, renderer, ui, hud, audio, input, settings, profile, startGame, pauseGame, resumeGame, quitToMenu };
+window.__boom = {
+  game,
+  renderer,
+  ui,
+  hud,
+  audio,
+  input,
+  settings,
+  profile,
+  net,
+  startLocalGame,
+  pauseGame,
+  resumeGame,
+  quitToMenu,
+  get serverOnline() {
+    return serverOnline;
+  },
+};

@@ -19,7 +19,7 @@ DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés 
 | **Zone** | Cercle pointillé qui se referme (600 → 88 px). Dehors = éliminé. |
 | **TNT** | AoE d'avertissement + décompte `3 · 2 · 1`, puis explosion. Dedans = éliminé. |
 | **Vent** | Rafales vectorielles qui dévient ton curseur : compense à la souris. |
-| **Dash** | Clic gauche : ruée + onde de choc. Esquive, ou projette les autres dans une TNT / hors zone. Cooldown en arc autour du curseur. |
+| **Dash** | Clic gauche : ruée + onde de choc. Esquive et bouscule les curseurs proches. Cooldown en arc autour du curseur. |
 | **Motifs de TNT** | Simple, grappe, ligne traversante, croix, anneau (mini-zone sûre au centre), pluie en chaîne, méga-bombe. |
 | **Événements** | Annoncés en haut d'écran : Pluie de TNT, Bourrasque, Zone accélérée, Méga-bombe. |
 | **Bonus** | **Bouclier** (encaisse un coup) et **Surcharge** (cooldown divisé) — posés près du danger. |
@@ -29,27 +29,37 @@ DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés 
 **Contrôles** — le pointeur est capturé (Pointer Lock API) : tu pilotes un curseur virtuel.
 `Clic gauche` = dash · `Échap` = pause · `M` = mute · `Espace` = rejouer depuis l'écran de fin.
 
-**Après ta mort** : appuie sur `Espace` pour relancer en moins d'une seconde, ou sur
+**Multijoueur** : clique sur le cercle de l'arène pour entrer dans la file publique des
+**15 joueurs** (départ automatique à 15, ou complétée par des bots après quelques secondes).
+`Partie privée` crée un salon avec un code à 4 caractères et un lien `?room=XXXX` à partager :
+la liste des joueurs se met à jour en direct et seul le créateur lance la partie.
+
+**Après ta mort** : appuie sur `Espace` pour revenir en file en moins d'une seconde, ou sur
 `Voir la fin` pour continuer en **mode spectateur** et connaître le vainqueur.
 
 ---
 
 ## 🚀 Lancer le projet
 
-Le jeu est en **modules ES natifs** : aucun build n'est nécessaire.
+Deux process en développement : le serveur de jeu (Socket.io) et Vite (hot reload), qui
+proxie `/health` et `/socket.io` vers le serveur.
 
 ```bash
-# 1. N'importe quel serveur statique fait l'affaire :
-npx serve .            # ou : python3 -m http.server 5173
-#    (ouvrir http://localhost:5173)
-
-# 2. Avec Vite (hot reload) :
 npm install
-npm run dev            # http://localhost:5173
-npm run build          # bundle optimisé dans dist/
+npm run server         # serveur Socket.io sur http://localhost:8080
+npm run dev            # Vite sur http://localhost:5173 (proxy → 8080)
 ```
 
-> ⚠️ Ouvrir `index.html` en `file://` ne fonctionne pas (les modules ES exigent un vrai serveur HTTP).
+En production, un seul process suffit : le serveur sert aussi le build.
+
+```bash
+npm run build          # bundle optimisé dans dist/
+STATIC_DIR=dist PORT=8080 npm start
+```
+
+> Sans serveur joignable, l'accueil passe en mode hors ligne : la carte-arène devient
+> `JOUER EN LOCAL (BOTS)` et lance une partie solo. Ouvrir `index.html` en `file://` ne
+> fonctionne pas (modules ES + Socket.io exigent un vrai serveur HTTP).
 
 ---
 
@@ -72,20 +82,18 @@ fonctionnent aussi dans un sous-dossier.
 | Build command | `npm run build` (ou vide : le site est statique) |
 | Output directory | `dist` (ou `.` sans build) |
 
-### Render / VPS (avec serveur WebSocket pour les parties privées)
+### Render / VPS (multijoueur temps réel)
 
 ```bash
-npm install
-npm run server          # PORT=8080 par défaut, sert le jeu + le WebSocket /ws
+npm install && npm run build
+STATIC_DIR=dist PORT=8080 npm start
 ```
 
-Puis dans `src/config.js`, renseigne l'URL du serveur :
+Un seul process sert le jeu **et** Socket.io sur la même origine : aucune URL à configurer
+(`CONFIG.network.url` reste vide → connexion au même hôte). Le serveur expose `/health`
+(`{ ok, queue, max, rooms, matches }`) et accepte `?room=CODE` pour rejoindre un salon.
 
-```js
-network: { url: 'wss://boomcursor.onrender.com/ws', … }
-```
-
-Le serveur sert aussi les fichiers statiques : un seul process suffit.
+Sur GitHub Pages (site purement statique) le jeu reste jouable en solo contre les bots.
 
 ---
 
@@ -120,20 +128,20 @@ Le serveur sert aussi les fichiers statiques : un seul process suffit.
 │   │   ├── cursors.js         # flèche, traînées, pilules de pseudo
 │   │   ├── hazards.js         # caisses TNT, décompte, traînées de vent
 │   │   └── particles.js       # fumée, débris, étincelles, ondes de choc
-│   ├── profile/profile.js     # XP, niveaux, pièces, série, défis, déblocages
+│   ├── profile/profile.js     # pseudo + skin/traînée/forme/boom (localStorage v3)
 │   ├── ui/
-│   │   ├── ui.js              # accueil, modales, réglages, salons
+│   │   ├── ui.js              # accueil, carte-arène/file, modales, réglages, salons
 │   │   ├── hud.js             # joueurs / zone / frôlements / événement / killfeed
-│   │   ├── endscreen.js       # TOP 1·3 / stats / XP / récompenses / rejeu
+│   │   ├── endscreen.js       # TOP 1·3 / stats / classement / rejeu
 │   │   ├── shop.js            # collection + aperçu animé
-│   │   ├── challenges.js      # défis du jour + stats de carrière
-│   │   ├── homelive.js        # arène animée du héros d'accueil
-│   │   ├── homehub.js         # valeurs du hub (niveau, pièces, défi, record)
+│   │   ├── homelive.js        # arène animée en fond d'accueil
 │   │   └── icons.js           # icônes SVG inline (aucun asset externe)
 │   ├── audio/audio.js         # synthèse Web Audio (clics, mèche, BOOM, vent…)
-│   ├── network/session.js     # couche abstraite WebSocket + session locale
+│   ├── network/net.js         # client Socket.io : file, salons, match, positions
 │   └── utils/                 # math, RNG déterministe, storage
-└── server/index.js            # serveur Node + `ws` : salons privés + statique
+└── server/
+    ├── index.js               # Socket.io : file 15, salons privés, matchs, statique
+    └── package.json
 ```
 
 ---
@@ -184,15 +192,14 @@ Aucune image, aucun son importé : tout est calculé à la volée.
 
 | Élément | Détail |
 | --- | --- |
-| **Accueil « hub »** | Barre d'identité (pseudo, niveau + barre d'XP, pièces, aide/paramètres), grande carte héros cliquable avec arène animée (zone qui se referme, curseurs, TNT) et zoom vers la partie au lancement, colonne `Défi du jour` (3 objectifs) / `Ton meilleur` (record + 6 stats) / `L'arène` (règles + schéma), rangée d'actions `Partie privée` / `Collection` / `Défis`, badges discrets de nouveauté. |
+| **Accueil** | Wordmark remonté, une seule carte centrale : **cercle-arène cliquable** (compteur `0 / 15` → `15 / 15`, liseré conique de remplissage de la file), champ pseudo et bouton `Partie privée`. Rail de 84 px (Jouer · Skins · Règles · Réglages), capsule skin + pseudo en haut, arène animée en fond. |
 | **HUD** | Joueurs, zone, frôlements + combo, chrono, bandeau « prochain événement » avec barre de tension, cooldown en arc autour du curseur, alerte rouge en périphérie près du bord, killfeed. |
-| **Écran de fin** | Badge `TOP 1` / `TOP 3` / `ÉLIMINÉ`, cartes Temps · Frôlements · KO, barre d'XP animée, récompenses (défis, déblocages, records), bouton `REJOUER` massif, `Copier mon score` (format Discord), accès `Collection`. |
-| **Profil** | XP = classement + temps + frôlements + KO ; niveaux à courbe douce ; pièces ; série de jours ; stats de carrière (victoires, meilleur temps, KO, frôlements, parties). |
-| **Défis quotidiens** | 3 objectifs tirés de façon déterministe chaque jour, barres de progression, récompense XP + pièces automatique. |
-| **Collection** | 12 curseurs, 5 traînées, 3 formes, 4 styles d'explosion. Déblocages par pièces **ou** par exploit (niveau, victoires, KO, frôlements, série), aperçu animé. |
+| **Écran de fin** | Badge `TOP 1` / `TOP 3` / `ÉLIMINÉ`, cartes Temps · Frôlements · KO, classement (ta ligne reste visible même 15ᵉ), bouton `REJOUER` massif (retour direct dans la file), `Copier mon score` (format Discord), `Voir la fin` en spectateur. |
+| **Salon privé** | Code à 4 caractères + lien `?room=XXXX`, liste des joueurs en temps réel, `Lancer la partie` réservé au créateur, complétion par des bots. |
+| **Collection** | 12 curseurs, 5 traînées, 3 formes, 4 styles d'explosion — tout est disponible, rien à débloquer. Aperçu animé. |
 
-Persistance : `localStorage` via `src/profile/profile.js`, un seul objet versionné — remplacer
-`readJSON`/`writeJSON` par un GET/PUT suffit pour brancher un backend.
+Persistance : `localStorage` via `src/profile/profile.js`, un objet versionné (pseudo + style).
+Aucune progression, aucun niveau, aucune monnaie.
 
 ### Équilibrage
 
@@ -213,25 +220,26 @@ la fin de partie reste jouable (la tension vient de la zone, pas d'un tapis de b
 
 ---
 
-## 🌐 Multijoueur (parties privées)
+## 🌐 Multijoueur (Socket.io)
 
-Le client est prêt : `src/network/session.js` implémente le protocole, `server/index.js`
-l'applique. Sans serveur configuré, le salon fonctionne quand même (code + lien copiable,
-partie locale avec bots).
+`server/index.js` est autoritaire pour la file, les salons et les matchs ; le client
+(`src/network/net.js`) n'envoie que sa position, le reste vient du serveur.
 
 ```
-→ { t:'join',   room, name, color, trail }
-← { t:'welcome', id, room, players, seed }
-← { t:'players', players }
-→ { t:'state',  x, y, alive, cause }        // ≈ 20 Hz
-← { t:'state',  id, x, y, alive, cause }    // relayé
-→ { t:'start',  seed }                      // hôte uniquement
-← { t:'start',  seed }
+→ queue:join { name, skin, trail, form, blast, color }   ← queue:state { count, need, you }
+→ room:create / room:join { code }                       ← room:state { code, hostId, players }
+→ room:start                       // créateur uniquement  ← match:start { matchId, seed, total }
+→ pos { x, y }                     // 20 Hz                ← match:snap { t, zone, wind, tnt, p }
+                                                          ← match:dead { id, name, cause, rank }
+                                                          ← match:end { ranking, duration }
 ```
 
-Pour brancher le vrai multijoueur : déployer `server/`, puis renseigner
-`CONFIG.network.url` (`wss://…/ws`). Les joueurs distants sont créés via
-`game.applyRemoteState()`.
+- **File publique** : 15 joueurs, départ automatique dès 15 (ou après `QUEUE_MAX_WAIT` ms,
+  complétée par des bots pour ne jamais laisser un joueur seul).
+- **Salons privés** : code unique de 4 caractères (`?room=XXXX`), liste temps réel, hôte seul
+  à lancer, complétion jusqu'à 8 curseurs.
+- **Synchronisation** : la graine est partagée → dangers identiques des deux côtés ; le serveur
+  diffuse zone, vent, TNT et positions à 10 Hz, et tranche les éliminations (`tnt · zone · left`).
 
 ---
 
@@ -239,14 +247,12 @@ Pour brancher le vrai multijoueur : déployer `server/`, puis renseigner
 
 Les crochets sont déjà en place pour la suite :
 
-- **Clic gauche = onde de choc / dash** avec cooldown : ajouter un timer dans
-  `Player`, un événement `dash`, et une impulsion dans `Player.offset` (le système de
-  dérive du vent est réutilisable). Le HUD a la place pour un indicateur de cooldown.
 - **Nouveaux pièges** : créer une classe dans `engine/hazards.js` exposant
   `update(dt, ctx)` + pousser ses événements, puis un dessin dans `renderer/hazards.js`.
   Le `Game` orchestre déjà TNT et vent de la même façon.
-- **Autres arènes / modes** : `config.arena` + `zoneKeyframes` sont paramétrables ;
-  le sélecteur d'arène de l'accueil est déjà une carte cliquable (`data-modal="arena"`).
+- **Autres modes** : `config.arena` + `zoneKeyframes` sont paramétrables, et
+  `server/index.js` isole chaque match (`matches`, `rooms`) — un mode par type de salon
+  se branche sans toucher au client.
 
 ---
 
