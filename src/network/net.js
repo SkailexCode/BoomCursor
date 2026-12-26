@@ -21,16 +21,18 @@ import { CONFIG } from '../config.js';
 const HEALTH_TIMEOUT_MS = 5000;
 const ACTION_TIMEOUT_MS = 8000;
 
-function sanitizeServerUrl(raw) {
+export function sanitizeServerUrl(raw) {
   const value = String(raw || '').trim();
   if (!value) return { url: '', invalid: false };
   try {
     const parsed = new URL(value);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return { url: '', invalid: true };
-    }
+    // http/https/ws/wss acceptés ; la représentation interne est en
+    // http(s) (le passage en ws/wss se fait au moment de la connexion).
+    const schemeMap = { 'http:': 'http:', 'https:': 'https:', 'ws:': 'http:', 'wss:': 'https:' };
+    const httpScheme = schemeMap[parsed.protocol];
+    if (!httpScheme) return { url: '', invalid: true };
     const cleanPath = parsed.pathname.replace(/\/+$/, '');
-    return { url: `${parsed.origin}${cleanPath}`, invalid: false };
+    return { url: `${httpScheme}//${parsed.host}${cleanPath}`, invalid: false };
   } catch {
     return { url: '', invalid: true };
   }
@@ -106,10 +108,13 @@ function isCrossOriginUrl(targetUrl) {
  * (`__ping`/`__pong`, ignorés par la couche Net), envoi mis en file
  * tant que le socket n'est pas ouvert.
  */
-function toWsUrl(httpUrl) {
+export function toWsUrl(httpUrl) {
   const u = new URL(httpUrl);
   u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
-  u.pathname = `${u.pathname.replace(/\/+$/, '')}/ws`;
+  const cleanPath = u.pathname.replace(/\/+$/, '');
+  // Ne pas doubler `/ws` si l'URL configurée le contient déjà
+  // (ex. variable bakée en `wss://…/ws`).
+  u.pathname = cleanPath.endsWith('/ws') ? cleanPath : `${cleanPath}/ws`;
   u.search = '';
   u.hash = '';
   return u.toString();

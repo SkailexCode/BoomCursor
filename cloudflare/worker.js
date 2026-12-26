@@ -23,6 +23,17 @@
 
 import { createGameCore } from '../server/game-core.js';
 
+// Le front peut être hébergé sur une autre origine (ex. GitHub Pages) :
+// son appel cross-origin à `/health` exige ces en-têtes CORS pour que le
+// navigateur accepte la réponse. Le WebSocket, lui, n'est pas soumis à
+// CORS : aucun en-tête requis pour `/ws`, l'upgrade est accepté tel quel.
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '86400',
+};
+
 export class GameServer {
   constructor(state, env) {
     this.state = state;
@@ -52,13 +63,16 @@ export class GameServer {
     const url = new URL(request.url);
 
     if (url.pathname.endsWith('/health')) {
-      return Response.json(this.core.health());
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
+      return Response.json(this.core.health(), { headers: CORS_HEADERS });
     }
     if (!url.pathname.endsWith('/ws')) {
-      return new Response('Not found', { status: 404 });
+      return new Response('Not found', { status: 404, headers: CORS_HEADERS });
     }
     if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
-      return new Response('Upgrade required', { status: 426 });
+      return new Response('Upgrade required', { status: 426, headers: CORS_HEADERS });
     }
 
     const pair = new WebSocketPair();

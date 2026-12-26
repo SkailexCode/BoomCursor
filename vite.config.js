@@ -25,10 +25,10 @@ export default defineConfig({
     port: 3000,
     strictPort: false,
     allowedHosts: true,
-    // en dev, le serveur de jeu (Socket.io) tourne à côté : on proxifie
+    // en dev, le serveur de jeu (WebSocket natif) tourne à côté : on proxifie
     proxy: {
       '/health': process.env.GAME_SERVER_URL || 'http://127.0.0.1:3000',
-      '/socket.io': { target: process.env.GAME_SERVER_URL || 'http://127.0.0.1:3000', ws: true },
+      '/ws': { target: process.env.GAME_SERVER_URL || 'http://127.0.0.1:3000', ws: true },
     },
   },
   build: {
