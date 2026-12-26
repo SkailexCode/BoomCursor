@@ -4,84 +4,306 @@
  * Client Socket.io : file d'attente publique (15 joueurs) et
  * salons privés. Le serveur est autoritatif sur la zone, les TNT,
  * le vent et les éliminations ; on lui envoie seulement la position
- * de notre curseur.
+ * et les dashs de notre curseur.
  *
- * Événements serveur → client :
- *   queue:count  { count, need }
- *   queue:state  { count, need, you, since }
- *   room:state   { code, hostId, you, started, players:[…] }
- *   room:error   { message }
- *   match:start  { matchId, seed, mode, code, total, players:[…] }
- *   match:snap   { t, zone, wind, tnt, p }
- *   match:dead   { id, name, cause, rank, time }
- *   match:you-dead { cause, rank }
- *   match:end    { ranking, duration }
- *
- * Événements client → serveur :
- *   queue:join / queue:leave
- *   room:create / room:join / room:leave / room:start
- *   pos {x,y} · leave-match
+ * Résolution de l'URL du serveur (dans l'ordre) :
+ *   1. paramètre d'URL `?server=https://…` (http/https uniquement)
+ *   2. variable de build `VITE_GAME_SERVER_URL`
+ *   3. `CONFIG.network.url`
+ *   4. origine courante (`window.location.origin`)
  */
 
 import { io } from 'socket.io-client';
 import { CONFIG } from '../config.js';
 
-const baseUrl = () => {
-  if (CONFIG.network.url) return CONFIG.network.url.replace(/\/$/, '');
-  if (typeof window !== 'undefined' && /^https?:/.test(window.location.protocol)) {
-    return window.location.origin;
+const HEALTH_TIMEOUT_MS = 5000;
+const ACTION_TIMEOUT_MS = 8000;
+
+function sanitizeServerUrl(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return { url: '', invalid: false };
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { url: '', invalid: true };
+    }
+    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    return { url: `${parsed.origin}${cleanPath}`, invalid: false };
+  } catch {
+    return { url: '', invalid: true };
   }
-  return '';
-};
+}
+
+function resolveServerConfig() {
+  if (typeof window !== 'undefined') {
+    try {
+      const param = new URL(window.location.href).searchParams.get('server');
+      if (param && param.trim()) {
+        const res = sanitizeServerUrl(param);
+        return {
+          url: res.url,
+          invalid: res.invalid,
+          explicit: true,
+          source: 'param',
+        };
+      }
+    } catch {
+      /* noop */
+    }
+  }
+
+  let envUrl = '';
+  try {
+    envUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_GAME_SERVER_URL) || '';
+  } catch {
+    envUrl = '';
+  }
+  if (envUrl) {
+    const res = sanitizeServerUrl(envUrl);
+    if (res.url) return { url: res.url, invalid: false, explicit: false, source: 'env' };
+    if (res.invalid) return { url: '', invalid: true, explicit: false, source: 'env' };
+  }
+
+  if (CONFIG.network.url) {
+    const res = sanitizeServerUrl(CONFIG.network.url);
+    return { url: res.url, invalid: res.invalid, explicit: false, source: 'config' };
+  }
+
+  if (typeof window !== 'undefined' && /^https?:/.test(window.location.protocol)) {
+    return { url: window.location.origin, invalid: false, explicit: false, source: 'origin' };
+  }
+
+  return { url: '', invalid: false, explicit: false, source: 'none' };
+}
+
+function isCrossOriginUrl(targetUrl) {
+  if (!targetUrl || typeof window === 'undefined') return false;
+  try {
+    return new URL(targetUrl).origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
 
 export class Net {
   constructor({ handlers = {} } = {}) {
     this.handlers = handlers;
-    this.url = baseUrl();
+    const resolved = resolveServerConfig();
+    this.url = resolved.url;
+    this.urlInvalid = resolved.invalid;
+    this.explicitServer = resolved.explicit;
+    this.urlSource = resolved.source;
+    this.isCrossOrigin = isCrossOriginUrl(this.url);
+
     this.socket = null;
     this.connected = false;
     this.loading = false;
-    this.queue = { count: 0, need: 15, you: false, since: 0 };
+    this.queue = { count: 0, need: CONFIG.network.maxPlayers || 15, you: false, since: 0 };
     this.room = null;
     this.roomState = null;
     this.profile = null;
+    this.pendingAction = null; // null | 'create' | 'join' | 'start'
+    this._pendingTimer = null;
     this._posAcc = 0;
     this._lastSent = { x: 0, y: 0 };
     this._pending = [];
+
+    this.status = {
+      status: this.urlInvalid ? 'offline' : this.url ? 'idle' : 'offline',
+      reason: this.urlInvalid ? 'invalid-url' : this.url ? null : 'no-server',
+      detail: this.urlInvalid
+        ? "L'adresse du serveur (?server=) est invalide : utilise http:// ou https://."
+        : this.url
+          ? ''
+          : 'Aucun serveur de jeu détecté pour cette page.',
+      url: this.url,
+      latencyMs: null,
+      isCrossOrigin: this.isCrossOrigin,
+      source: this.urlSource,
+    };
   }
 
   get available() {
-    return !!this.url;
+    return !!this.url && !this.urlInvalid;
   }
 
-  /** Vérifie qu'un serveur répond, puis ouvre la connexion. */
-  async connect(profile) {
-    this.profile = profile;
-    if (!this.available || this.loading || this.connected) return this.connected;
-    this.loading = true;
-    let alive = false;
-    try {
-      const res = await fetch(`${this.url}/health`, { cache: 'no-store' });
-      // Un hébergeur statique peut répondre 200 avec index.html (repli SPA) :
-      // seul un vrai serveur de jeu renvoie { ok: true }.
-      const data = res.ok ? await res.json() : null;
-      alive = !!data && data.ok === true;
-    } catch {
-      alive = false;
+  #setStatus(patch) {
+    this.status = {
+      ...this.status,
+      ...patch,
+      url: this.url,
+      isCrossOrigin: this.isCrossOrigin,
+      source: this.urlSource,
+    };
+    this.handlers.onStatus?.(this.status);
+  }
+
+  #setPending(action) {
+    if (this._pendingTimer) {
+      clearTimeout(this._pendingTimer);
+      this._pendingTimer = null;
     }
-    this.loading = false;
-    if (!alive) {
-      this.handlers.onOffline?.();
+    this.pendingAction = action;
+    this.handlers.onRoomPending?.(action);
+    if (action) {
+      this._pendingTimer = setTimeout(() => {
+        if (this.pendingAction !== action) return;
+        this.pendingAction = null;
+        this._pendingTimer = null;
+        this._pending.length = 0;
+        this.handlers.onRoomPending?.(null);
+        this.handlers.onRoomError?.('Le serveur ne répond pas. Vérifie la connexion et réessaie.');
+      }, ACTION_TIMEOUT_MS);
+    }
+  }
+
+  /** Vérifie qu'un vrai serveur BoomCursor répond sur `/health`. */
+  async probeHealth() {
+    if (!this.available) {
+      this.#setStatus({
+        status: 'offline',
+        reason: this.urlInvalid ? 'invalid-url' : 'no-server',
+        detail: this.urlInvalid
+          ? "L'adresse du serveur (?server=) est invalide : utilise http:// ou https://."
+          : 'Aucun serveur de jeu configuré.',
+        latencyMs: null,
+      });
       return false;
     }
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS) : null;
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    try {
+      const res = await fetch(`${this.url}/health`, {
+        cache: 'no-store',
+        credentials: this.isCrossOrigin ? 'omit' : 'same-origin',
+        signal: controller?.signal,
+      });
+      if (timer) clearTimeout(timer);
+
+      const latencyMs = Math.max(
+        1,
+        Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
+      );
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+      if (!res.ok) {
+        if (res.status === 404 && !this.isCrossOrigin) {
+          this.#setStatus({
+            status: 'offline',
+            reason: 'static-host',
+            detail:
+              "Hébergeur statique détecté (ex. GitHub Pages) : le serveur Socket.io n'est pas actif à cette adresse.",
+            latencyMs: null,
+          });
+        } else {
+          this.#setStatus({
+            status: 'offline',
+            reason: 'http-error',
+            detail: `Le serveur a répondu HTTP ${res.status} sur /health.`,
+            latencyMs: null,
+          });
+        }
+        return false;
+      }
+
+      const rawText = await res.text();
+      let data = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = null;
+      }
+
+      if (!data || data.ok !== true) {
+        const looksHtml = contentType.includes('text/html') || /^\s*<!doctype|^\s*<html/i.test(rawText);
+        this.#setStatus({
+          status: 'offline',
+          reason: looksHtml ? 'static-host' : 'http-error',
+          detail: looksHtml
+            ? "Hébergeur statique détecté (ex. GitHub Pages) : cette page renvoie du HTML au lieu d'un serveur Socket.io."
+            : 'Réponse /health inattendue : ce serveur ne semble pas être BoomCursor.',
+          latencyMs: null,
+        });
+        return false;
+      }
+
+      this.status.latencyMs = latencyMs;
+      return true;
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      const aborted = err && err.name === 'AbortError';
+      this.#setStatus({
+        status: 'offline',
+        reason: aborted ? 'timeout' : 'unreachable',
+        detail: aborted
+          ? 'Délai dépassé : le serveur met trop de temps à répondre.'
+          : 'Impossible de joindre le serveur de jeu (hors ligne, bloqué ou CORS refusé).',
+        latencyMs: null,
+      });
+      return false;
+    }
+  }
+
+  /** Vérifie qu'un serveur répond, puis ouvre la connexion Socket.io. */
+  async connect(profile, { force = false } = {}) {
+    if (profile) this.profile = profile;
+    if (!this.available) {
+      this.#setStatus({
+        status: 'offline',
+        reason: this.urlInvalid ? 'invalid-url' : 'no-server',
+        detail: this.urlInvalid
+          ? "L'adresse du serveur (?server=) est invalide : utilise http:// ou https://."
+          : 'Aucun serveur de jeu configuré.',
+        latencyMs: null,
+      });
+      this.handlers.onOffline?.(this.status);
+      return false;
+    }
+    if (!force && (this.loading || this.connected)) return this.connected;
+
+    if (force && this.socket) {
+      this.socket.close();
+      this.socket = null;
+      this.connected = false;
+    }
+
+    this.loading = true;
+    this.#setStatus({
+      status: 'connecting',
+      reason: null,
+      detail: 'Vérification du serveur de jeu…',
+    });
+
+    const alive = await this.probeHealth();
+    this.loading = false;
+    if (!alive) {
+      this.handlers.onOffline?.(this.status);
+      return false;
+    }
+
     this.#open();
     return true;
   }
 
+  /** Relance manuellement le test serveur et la connexion. */
+  retry(profile) {
+    return this.connect(profile || this.profile, { force: true });
+  }
+
   #open() {
     if (this.socket) this.socket.close();
+    this.#setStatus({
+      status: 'connecting',
+      reason: null,
+      detail: 'Ouverture de la liaison temps réel…',
+    });
+
     const socket = io(this.url, {
       transports: ['polling', 'websocket'],
+      withCredentials: !this.isCrossOrigin,
       reconnection: true,
       reconnectionDelay: 600,
       reconnectionDelayMax: 3500,
@@ -91,10 +313,16 @@ export class Net {
 
     let failures = 0;
     socket.on('connect', () => {
+      if (this.socket !== socket) return;
       failures = 0;
       this.connected = true;
+      this.#setStatus({
+        status: 'online',
+        reason: null,
+        detail: 'Serveur Socket.io prêt.',
+      });
       this.handlers.onOpen?.();
-      // Vide les actions en attente (création / jonction de salon, etc.)
+
       const queued = this._pending.splice(0, this._pending.length);
       for (const fn of queued) fn();
       if (this.queue.you) socket.emit('queue:join', this.profile);
@@ -103,19 +331,45 @@ export class Net {
       }
     });
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason) => {
+      if (this.socket !== socket) return;
       this.connected = false;
       this.queue.you = false;
-      this.handlers.onClose?.();
+      if (this.pendingAction) this.#setPending(null);
+
+      if (reason === 'io client disconnect') {
+        this.#setStatus({
+          status: 'offline',
+          reason: 'unreachable',
+          detail: 'Connexion fermée.',
+        });
+      } else {
+        this.#setStatus({
+          status: 'connecting',
+          reason: 'socket-error',
+          detail: 'Connexion interrompue, reconnexion…',
+        });
+      }
+      this.handlers.onClose?.(reason);
     });
 
-    socket.on('connect_error', () => {
-      this.handlers.onOffline?.();
+    socket.on('connect_error', (err) => {
+      if (this.socket !== socket) return;
       failures += 1;
-      if (!this.connected && failures >= 4 && this.socket === socket) {
+      const msg = err?.message ? ` (${err.message})` : '';
+      this.#setStatus({
+        status: 'offline',
+        reason: 'socket-error',
+        detail: `Connexion temps réel Socket.io refusée${msg}.`,
+        latencyMs: null,
+      });
+      this.handlers.onOffline?.(this.status);
+      if (!this.connected && failures >= 3 && this.socket === socket) {
         this._pending.length = 0;
+        if (this.pendingAction) this.#setPending(null);
         socket.close();
         this.socket = null;
+        this.handlers.onRoomError?.(`Impossible d'établir la connexion Socket.io${msg}.`);
       }
     });
 
@@ -144,36 +398,48 @@ export class Net {
     socket.on('room:state', (payload) => {
       this.room = payload?.code || this.room;
       this.roomState = payload || null;
+      if (this.pendingAction) this.#setPending(null);
       this.handlers.onRoom?.(payload);
     });
 
     socket.on('room:error', (payload) => {
-      this.room = null;
-      this.roomState = null;
+      if (this.pendingAction === 'join') this.room = null;
+      if (!this.roomState) this.room = null;
+      if (this.pendingAction) this.#setPending(null);
       this.handlers.onRoomError?.(payload?.message || 'Erreur salon');
     });
 
     socket.on('match:start', (payload) => {
+      if (this.pendingAction) this.#setPending(null);
       this.queue = { ...this.queue, you: false };
       this._lastSent = { x: NaN, y: NaN };
       this.handlers.onMatchStart?.(payload);
     });
 
     socket.on('match:snap', (payload) => this.handlers.onSnapshot?.(payload));
-
     socket.on('match:booms', (payload) => this.handlers.onBooms?.(payload));
-
     socket.on('match:wind', (payload) => this.handlers.onWind?.(payload));
-
     socket.on('match:dash', (payload) => this.handlers.onDash?.(payload));
-
     socket.on('match:pushed', (payload) => this.handlers.onPushed?.(payload));
-
     socket.on('match:dead', (payload) => this.handlers.onDead?.(payload));
-
     socket.on('match:you-dead', (payload) => this.handlers.onYouDead?.(payload));
-
     socket.on('match:end', (payload) => this.handlers.onMatchEnd?.(payload));
+  }
+
+  /* ---------------- lien d'invitation ---------------- */
+
+  buildInviteUrl(code) {
+    const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', clean);
+      if (this.explicitServer && this.url) {
+        url.searchParams.set('server', this.url);
+      }
+      return url.toString();
+    } catch {
+      return this.explicitServer && this.url ? `room=${clean}&server=${encodeURIComponent(this.url)}` : `room=${clean}`;
+    }
   }
 
   /* ---------------- file publique ---------------- */
@@ -186,7 +452,7 @@ export class Net {
       this.connect(this.profile).then((ok) => {
         if (!ok) {
           this.queue.you = false;
-          this.handlers.onOffline?.();
+          this.handlers.onOffline?.(this.status);
           this.handlers.onQueue?.(this.queue);
         }
       });
@@ -209,11 +475,14 @@ export class Net {
   /* ---------------- salons privés ---------------- */
 
   createRoom(profile) {
+    if (this.pendingAction) return;
     this.profile = profile || this.profile;
+    this.#setPending('create');
     this.ensure(() => this.socket.emit('room:create', this.profile));
   }
 
   joinRoom(code, profile) {
+    if (this.pendingAction) return;
     this.profile = profile || this.profile;
     const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
     if (clean.length < 4) {
@@ -221,10 +490,12 @@ export class Net {
       return;
     }
     this.room = clean;
+    this.#setPending('join');
     this.ensure(() => this.socket.emit('room:join', { code: clean, profile: this.profile }));
   }
 
   leaveRoom() {
+    if (this.pendingAction) this.#setPending(null);
     this.socket?.emit('room:leave');
     this.room = null;
     this.roomState = null;
@@ -232,12 +503,17 @@ export class Net {
   }
 
   startRoom() {
-    this.socket?.emit('room:start');
+    if (!this.connected || !this.socket?.connected) {
+      this.handlers.onRoomError?.('Connexion au serveur perdue. Clique sur Réessayer.');
+      return;
+    }
+    if (this.pendingAction) return;
+    this.#setPending('start');
+    this.socket.emit('room:start');
   }
 
   /* ---------------- partie ---------------- */
 
-  /** Envoi throttlé de la position (20 Hz). */
   tick(dt, player) {
     if (!this.connected || !player) return;
     this._posAcc += dt;
@@ -250,7 +526,6 @@ export class Net {
     this.socket.emit('pos', { x, y });
   }
 
-  /** Signale un dash / onde de choc au serveur. */
   sendDash(x, y, dx, dy) {
     if (!this.connected) return;
     this.socket.emit('dash', { x: Math.round(x), y: Math.round(y), dx, dy });
@@ -267,7 +542,6 @@ export class Net {
     }
     this._pending.push(fn);
     if (this.socket && !this.connected) {
-      // Déjà en train de se connecter : le handler 'connect' exécutera _pending.
       return;
     }
     this.connect(this.profile).then((ok) => {
@@ -275,7 +549,10 @@ export class Net {
         this._pending.length = 0;
         this.room = null;
         this.roomState = null;
-        this.handlers.onRoomError?.('Serveur de jeu injoignable : les salons ne sont pas disponibles');
+        if (this.pendingAction) this.#setPending(null);
+        this.handlers.onRoomError?.(
+          this.status.detail || 'Serveur de jeu injoignable : les salons privés ne sont pas disponibles.',
+        );
       }
     });
   }
@@ -285,6 +562,7 @@ export class Net {
   }
 
   disconnect() {
+    if (this.pendingAction) this.#setPending(null);
     this.leaveMatch();
     this.socket?.close();
     this.socket = null;

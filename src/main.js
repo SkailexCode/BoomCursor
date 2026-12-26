@@ -66,6 +66,14 @@ const ui = new UI({
       net.leaveRoom();
       net.queue.you = false;
     },
+    onServerRetry: () => net.retry(ui.queueProfile()),
+    onPrivateOpen: () => {
+      ui.setServerStatus?.(net.status);
+      if (net.status.status === 'offline' && !net.loading) {
+        net.retry(ui.queueProfile());
+      }
+    },
+    getInviteUrl: (code) => net.buildInviteUrl(code),
     onResume: () => resumeGame(),
     onQuit: () => quitToMenu(),
     onSettings: (s) => {
@@ -97,13 +105,37 @@ let lastDeniedAt = 0;
 
 const net = new Net({
   handlers: {
+    onStatus: (status) => {
+      ui.setServerStatus?.(status);
+      if (status.status === 'online') {
+        serverOnline = true;
+      } else if (status.status === 'offline') {
+        serverOnline = false;
+      }
+    },
     onOpen: () => {
       serverOnline = true;
       ui.setQueue({ ...net.queue, online: true });
+      if (pendingInviteCode) {
+        const code = pendingInviteCode;
+        pendingInviteCode = null;
+        ui.openModal('private');
+        const field = document.getElementById('room-code');
+        if (field) field.value = code;
+        net.joinRoom(code, ui.queueProfile());
+      }
     },
     onOffline: () => {
       serverOnline = false;
       ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false });
+      if (pendingInviteCode) {
+        const code = pendingInviteCode;
+        pendingInviteCode = null;
+        ui.openModal('private');
+        const field = document.getElementById('room-code');
+        if (field) field.value = code;
+        ui.setRoomError?.(net.status.detail || 'Serveur hors ligne : impossible de rejoindre ce salon.');
+      }
     },
     onClose: () => {
       serverOnline = false;
@@ -113,7 +145,11 @@ const net = new Net({
     },
     onQueue: (q) => ui.setQueue({ ...q, online: serverOnline }),
     onRoom: (room) => ui.showLobby?.(room),
-    onRoomError: (message) => ui.toast(message, 'warn'),
+    onRoomPending: (action) => ui.setRoomPending?.(action),
+    onRoomError: (message) => {
+      ui.setRoomError?.(message);
+      ui.toast(message, 'warn');
+    },
     onMatchStart: (match) => startOnlineGame(match),
     onSnapshot: (snap) => {
       if (game.online) game.netApply(snap);
@@ -148,8 +184,20 @@ const net = new Net({
   },
 });
 
+let pendingInviteCode = null;
+try {
+  const roomParam = new URL(window.location.href).searchParams.get('room');
+  if (roomParam) {
+    const clean = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    if (clean.length === 4) pendingInviteCode = clean;
+  }
+} catch {
+  /* noop */
+}
+
 ui.init();
 ui.attachExtras({ shop });
+ui.setServerStatus?.(net.status);
 ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false, connecting: true });
 game.settings = settings;
 
@@ -163,7 +211,7 @@ setInterval(() => {
   }
 }, 500);
 
-// Connexion silencieuse : si aucun serveur ne répond, l'accueil le signale.
+// Connexion silencieuse : si aucun serveur ne répond, l'accueil et la modale privée le signalent.
 net.connect(ui.queueProfile());
 
 /* ------------------------------------------------------------------ */
@@ -566,21 +614,7 @@ document.getElementById('btn-mute').addEventListener('click', () => {
 if (settings.muted) audio.setMuted(true);
 audio.setVolume(settings.volume);
 
-/* Lien d'invitation : ?room=XXXX ouvre le salon directement. */
-try {
-  const roomParam = new URL(window.location.href).searchParams.get('room');
-  if (roomParam) {
-    const code = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-    setTimeout(() => {
-      ui.openModal('private');
-      const field = document.getElementById('room-code');
-      if (field) field.value = code;
-      if (code.length === 4) net.joinRoom(code, ui.queueProfile());
-    }, 500);
-  }
-} catch {
-  /* noop */
-}
+/* Lien d'invitation : ?room=XXXX est géré dès la fin de connexion serveur (voir pendingInviteCode plus haut). */
 
 /* Démarrage de la boucle */
 requestAnimationFrame((t) => {

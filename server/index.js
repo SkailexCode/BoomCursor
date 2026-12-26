@@ -64,7 +64,17 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
   if (url.pathname === '/health') {
-    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+    const corsHeaders = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET, OPTIONS',
+      'access-control-allow-headers': 'content-type',
+      'cache-control': 'no-store',
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, corsHeaders).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json', ...corsHeaders });
     res.end(
       JSON.stringify({
         ok: true,
@@ -593,6 +603,10 @@ function endMatch(match) {
     const room = rooms.get(match.code);
     if (room) {
       room.match = null;
+      if (room.members.size === 0) {
+        rooms.delete(match.code);
+        return;
+      }
       const members = [...room.members.entries()].map(([id, m]) => ({
         id,
         name: m.name,
@@ -757,7 +771,10 @@ io.on('connection', (socket) => {
   };
 
   socket.on('room:create', (profile = {}) => {
-    if (socket.data.matchId) return;
+    if (socket.data.matchId) {
+      socket.emit('room:error', { message: 'Quitte ta partie en cours avant de créer un salon.' });
+      return;
+    }
     leaveQueue(socket.id);
     if (socket.data.room) leaveRoom(socket, true);
     const code = makeCode();
@@ -778,15 +795,26 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:join', ({ code, profile } = {}) => {
-    if (socket.data.matchId) return;
+    if (socket.data.matchId) {
+      socket.emit('room:error', { message: 'Quitte ta partie en cours avant de rejoindre un salon.' });
+      return;
+    }
     const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    if (clean.length < 4) {
+      socket.emit('room:error', { message: 'Code à 4 caractères requis.' });
+      return;
+    }
     const room = rooms.get(clean);
     if (!room) {
-      socket.emit('room:error', { message: 'Salon introuvable' });
+      socket.emit('room:error', { message: `Salon ${clean} introuvable.` });
+      return;
+    }
+    if (room.match) {
+      socket.emit('room:error', { message: 'Une partie est déjà en cours dans ce salon.' });
       return;
     }
     if (room.members.size >= MAX_PLAYERS) {
-      socket.emit('room:error', { message: 'Salon complet' });
+      socket.emit('room:error', { message: 'Salon complet.' });
       return;
     }
     leaveQueue(socket.id);
@@ -809,7 +837,18 @@ io.on('connection', (socket) => {
 
   socket.on('room:start', () => {
     const room = rooms.get(socket.data.room);
-    if (!room || room.match || room.hostId !== socket.id) return;
+    if (!room) {
+      socket.emit('room:error', { message: 'Salon introuvable.' });
+      return;
+    }
+    if (room.match) {
+      socket.emit('room:error', { message: 'La partie est déjà en cours.' });
+      return;
+    }
+    if (room.hostId !== socket.id) {
+      socket.emit('room:error', { message: "Seul l'hôte peut lancer la partie." });
+      return;
+    }
     const ids = [...room.members.keys()];
     const match = new Match('private', room.code);
     for (const id of ids) match.addClient(id, room.members.get(id));

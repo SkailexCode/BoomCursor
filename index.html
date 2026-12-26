@@ -486,6 +486,21 @@
           <h2 class="modal-title">Partie privée</h2>
           <p class="modal-sub">Crée un salon, partage le lien, et écrasez-vous dans la même arène.</p>
 
+          <!-- statut serveur en direct -->
+          <div class="server-status" id="server-status" data-state="connecting" role="status" aria-live="polite">
+            <div class="server-status-main">
+              <span class="server-dot" aria-hidden="true"></span>
+              <span class="server-status-title" id="server-status-title">Connexion au serveur…</span>
+              <button class="server-retry" id="btn-retry-server" type="button">Réessayer</button>
+            </div>
+            <p class="server-status-detail" id="server-status-detail">Vérification du serveur Socket.io…</p>
+          </div>
+
+          <!-- erreur persistante inline -->
+          <div class="room-error" id="room-error" role="alert" hidden>
+            <span class="room-error-text" id="room-error-text"></span>
+          </div>
+
           <!-- entrée : créer ou rejoindre -->
           <div class="private-block" id="private-entry">
             <div class="private-row">
@@ -498,7 +513,7 @@
             <div class="private-divider"><span>ou</span></div>
             <button class="btn-primary btn-compact btn-full" id="btn-create" type="button">
               <span class="btn-ico" data-icon="plus"></span>
-              <span class="btn-label">Créer un salon</span>
+              <span class="btn-label" id="btn-create-label">Créer un salon</span>
             </button>
           </div>
 
@@ -515,9 +530,11 @@
               <ul class="lobby-list" id="lobby-list"></ul>
             </div>
 
+            <p class="lobby-wait" id="lobby-wait" hidden>En attente de l'hôte…</p>
+
             <button class="btn-primary btn-compact btn-full" id="btn-start-room" type="button">
               <span class="btn-ico" data-icon="play"></span>
-              <span class="btn-label">Lancer la partie</span>
+              <span class="btn-label" id="btn-start-room-label">Lancer la partie</span>
             </button>
             <button class="link-copy" id="btn-leave-room" type="button">
               <span data-icon="close"></span>

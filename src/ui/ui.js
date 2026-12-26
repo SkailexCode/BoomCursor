@@ -460,20 +460,133 @@ export class UI {
     const copyBtn = document.getElementById('btn-copy-room');
     const copyLabel = document.getElementById('copy-label');
     const note = document.getElementById('private-note');
+    const createBtn = document.getElementById('btn-create');
+    const createLabel = document.getElementById('btn-create-label');
+    const joinBtn = document.getElementById('btn-join');
     const startBtn = document.getElementById('btn-start-room');
+    const startLabel = document.getElementById('btn-start-room-label');
+    const waitEl = document.getElementById('lobby-wait');
     const listEl = document.getElementById('lobby-list');
     const countEl = document.getElementById('lobby-count');
+    const statusBox = document.getElementById('server-status');
+    const statusTitle = document.getElementById('server-status-title');
+    const statusDetail = document.getElementById('server-status-detail');
+    const retryBtn = document.getElementById('btn-retry-server');
+    const errorBox = document.getElementById('room-error');
+    const errorText = document.getElementById('room-error-text');
+
+    let serverState = { status: 'connecting', detail: 'Vérification du serveur Socket.io…', url: '', latencyMs: null };
+    let pendingAction = null;
 
     const normalize = (v) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 
+    const syncButtons = () => {
+      const busy = !!pendingAction;
+      const isOnline = serverState.status === 'online';
+      const isConnecting = serverState.status === 'connecting';
+
+      if (createBtn) createBtn.disabled = busy;
+      if (joinBtn) joinBtn.disabled = busy;
+      if (createLabel) {
+        createLabel.textContent = pendingAction === 'create' ? 'Création…' : 'Créer un salon';
+      }
+      if (joinBtn) {
+        joinBtn.textContent = pendingAction === 'join' ? 'Connexion…' : 'Rejoindre';
+      }
+      if (retryBtn) {
+        retryBtn.disabled = isConnecting;
+        retryBtn.textContent = isConnecting ? 'Test…' : 'Réessayer';
+      }
+      if (startBtn && !startBtn.hidden) {
+        const playersCount = Number(countEl?.textContent) || 0;
+        startBtn.disabled = busy || !isOnline || playersCount < 1;
+      }
+      if (startLabel) {
+        startLabel.textContent = pendingAction === 'start' ? 'Lancement…' : 'Lancer la partie';
+      }
+    };
+
+    this.setRoomError = (message) => {
+      if (!errorBox || !errorText) return;
+      const clean = String(message || '').trim();
+      errorText.textContent = clean;
+      errorBox.hidden = !clean;
+    };
+
+    this.setRoomPending = (action) => {
+      pendingAction = action || null;
+      if (action) this.setRoomError('');
+      syncButtons();
+    };
+
+    this.setServerStatus = (info = {}) => {
+      serverState = { ...serverState, ...info };
+      const st = serverState.status || 'offline';
+      if (statusBox) statusBox.dataset.state = st;
+
+      if (statusTitle) {
+        if (st === 'online') {
+          statusTitle.textContent = serverState.latencyMs
+            ? `Serveur en ligne · ${serverState.latencyMs} ms`
+            : 'Serveur en ligne';
+        } else if (st === 'connecting') {
+          statusTitle.textContent = 'Connexion au serveur…';
+        } else {
+          statusTitle.textContent = 'Serveur hors ligne';
+        }
+      }
+
+      if (statusDetail) {
+        if (st === 'online') {
+          statusDetail.textContent = serverState.url
+            ? `Connecté à ${serverState.url}`
+            : 'Liaison temps réel prête pour les salons privés.';
+        } else if (st === 'connecting') {
+          statusDetail.textContent = serverState.detail || 'Vérification du serveur Socket.io…';
+        } else {
+          let hostInfo = '';
+          if (serverState.url) hostInfo = ` (${serverState.url})`;
+          if (serverState.reason === 'static-host') {
+            statusDetail.textContent =
+              `${serverState.detail} Ouvre le jeu depuis l'adresse serveur hébergée ou ajoute ?server=https://… à l'URL.`;
+          } else {
+            statusDetail.textContent = `${serverState.detail || 'Impossible de joindre le serveur Socket.io.'}${hostInfo}`;
+          }
+        }
+      }
+
+      if (st === 'online' && errorBox && !errorBox.hidden) {
+        if (/serveur|socket\.io|délai dépassé|injoignable|hébergeur statique/i.test(errorText?.textContent || '')) {
+          this.setRoomError('');
+        }
+      }
+
+      if (note && !this.roomCode) {
+        note.textContent =
+          st === 'offline'
+            ? "Tu peux quand même jouer en solo contre des bots en cliquant sur l'arène d'accueil."
+            : 'Le salon se joue en ligne : le créateur lance la partie quand tout le monde est là.';
+      }
+
+      syncButtons();
+    };
+
+    retryBtn?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.click();
+      this.setRoomError('');
+      this.actions.onServerRetry?.();
+    });
+
     codeInput?.addEventListener('input', () => {
       codeInput.value = normalize(codeInput.value);
+      if (codeInput.value.length === 4) this.setRoomError('');
     });
 
     // Salon présent dans l'URL (?room=XXXX)
     try {
       const fromUrl = new URL(window.location.href).searchParams.get('room');
-      if (fromUrl) codeInput.value = normalize(fromUrl);
+      if (fromUrl && codeInput) codeInput.value = normalize(fromUrl);
     } catch {
       /* noop */
     }
@@ -484,12 +597,18 @@ export class UI {
         entry.hidden = false;
         lobby.hidden = true;
         this.roomCode = null;
+        if (waitEl) waitEl.hidden = true;
         setUrlParam('room', null);
         if (note) {
-          note.textContent = 'Le salon se joue en ligne : le créateur lance la partie quand tout le monde est là.';
+          note.textContent =
+            serverState.status === 'offline'
+              ? "Tu peux quand même jouer en solo contre des bots en cliquant sur l'arène d'accueil."
+              : 'Le salon se joue en ligne : le créateur lance la partie quand tout le monde est là.';
         }
+        syncButtons();
         return;
       }
+      this.setRoomError('');
       this.roomCode = room.code;
       entry.hidden = true;
       lobby.hidden = false;
@@ -524,41 +643,61 @@ export class UI {
       const isHost = room.hostId === room.you;
       if (startBtn) {
         startBtn.hidden = !isHost;
-        startBtn.disabled = players.length < 1;
       }
+      if (waitEl) {
+        if (room.started) {
+          waitEl.hidden = false;
+          waitEl.textContent = 'Partie en cours…';
+        } else if (!isHost) {
+          waitEl.hidden = false;
+          waitEl.textContent = "En attente de l'hôte…";
+        } else {
+          waitEl.hidden = true;
+        }
+      }
+      syncButtons();
     };
 
-    document.getElementById('btn-create')?.addEventListener('click', () => {
+    createBtn?.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.click();
+      this.setRoomError('');
       this.actions.onRoomCreate?.(this.queueProfile());
     });
 
-    document.getElementById('btn-join')?.addEventListener('click', () => {
+    joinBtn?.addEventListener('click', () => {
+      this.audio.unlock();
       const code = normalize(codeInput.value);
       if (code.length < 4) {
         this.audio.error?.();
-        this.toast('Code à 4 caractères', 'warn');
+        const msg = 'Entre un code de salon à 4 caractères.';
+        this.setRoomError(msg);
+        this.toast(msg, 'warn');
         return;
       }
       this.audio.click();
+      this.setRoomError('');
       this.actions.onRoomJoin?.(code, this.queueProfile());
     });
 
     codeInput?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') document.getElementById('btn-join')?.click();
+      if (e.key === 'Enter') joinBtn?.click();
     });
 
     copyBtn?.addEventListener('click', async () => {
       const code = this.roomCode || normalize(codeInput.value);
       if (!code) return;
       let link = '';
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('room', code);
-        link = url.toString();
-      } catch {
-        link = `room=${code}`;
+      if (this.actions.getInviteUrl) {
+        link = this.actions.getInviteUrl(code);
+      } else {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('room', code);
+          link = url.toString();
+        } catch {
+          link = `room=${code}`;
+        }
       }
       try {
         await navigator.clipboard.writeText(link);
@@ -585,15 +724,20 @@ export class UI {
     });
 
     startBtn?.addEventListener('click', () => {
+      this.audio.unlock();
       this.audio.click();
+      this.setRoomError('');
       this.actions.onRoomStart?.();
     });
 
     document.getElementById('btn-leave-room')?.addEventListener('click', () => {
       this.audio.click();
+      this.setRoomError('');
       this.actions.onRoomLeave?.();
       this.showLobby(null);
     });
+
+    syncButtons();
   }
 
   /* ============================================================== */
