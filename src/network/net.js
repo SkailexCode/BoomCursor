@@ -674,6 +674,9 @@ export class Net {
     socket.on('match:mine-boom', (payload) => this.handlers.onMineBoom?.(payload));
     socket.on('match:graze', (payload) => this.handlers.onGraze?.(payload));
     socket.on('match:event', (payload) => this.handlers.onArenaEvent?.(payload));
+    socket.on('match:slowmo', (payload) => this.handlers.onSlowmo?.(payload));
+    socket.on('match:tnt-grab', (payload) => this.handlers.onTntGrab?.(payload));
+    socket.on('match:reaction', (payload) => this.handlers.onReaction?.(payload));
     socket.on('match:dead', (payload) => this.handlers.onDead?.(payload));
     socket.on('match:you-dead', (payload) => this.handlers.onYouDead?.(payload));
     socket.on('match:end', (payload) => {
@@ -810,6 +813,30 @@ export class Net {
   sendVortex(on) {
     if (!this.connected) return;
     this.socket.emit('vortex', { on: !!on });
+  }
+
+  /** Activation du bonus Slow Motion (stock arbitré serveur). */
+  sendSlowmo() {
+    if (!this.connected) return;
+    this.socket.emit('slowmo');
+  }
+
+  /** Saisie de dynamite : le serveur vérifie portée et exclusivité. */
+  sendGrabStart(id) {
+    if (!this.connected) return;
+    this.socket.emit('grab-start', { id });
+  }
+
+  /** Lancer de dynamite : vélocité clampée côté serveur. */
+  sendGrabThrow(id, vx, vy) {
+    if (!this.connected) return;
+    this.socket.emit('grab-throw', { id, vx: Math.round(vx) || 0, vy: Math.round(vy) || 0 });
+  }
+
+  /** Réaction spectateur (whitelist + cooldown serveur). */
+  sendReaction(emoji) {
+    if (!this.connected) return;
+    this.socket.emit('reaction', { emoji });
   }
 
   leaveMatch() {

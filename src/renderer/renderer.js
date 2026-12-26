@@ -293,9 +293,18 @@ export class Renderer {
     if (dt > 0) {
       this.zoom += (this.zoomTarget - this.zoom) * damp(camCfg.smoothRate, dt);
       const follow = clamp((this.zoom - 1) * camCfg.followGain, 0, camCfg.followMax);
-      const hum = game.human && game.human.alive ? game.human : null;
-      const tx = hum ? hum.pos.x * follow : 0;
-      const ty = hum ? hum.pos.y * follow : 0;
+      // Spectateur : la caméra cadre pleinement le joueur suivi.
+      const specTarget =
+        typeof game.spectateTarget === 'function' ? game.spectateTarget() : null;
+      const hum =
+        specTarget && specTarget.alive
+          ? specTarget
+          : game.human && game.human.alive
+            ? game.human
+            : null;
+      const effFollow = specTarget && specTarget.alive ? 1 : follow;
+      const tx = hum ? hum.pos.x * effFollow : 0;
+      const ty = hum ? hum.pos.y * effFollow : 0;
       const kf = damp(camCfg.followRate, dt);
       this.camX += (tx - this.camX) * kf;
       this.camY += (ty - this.camY) * kf;
@@ -336,6 +345,33 @@ export class Renderer {
     /* ---------- 3. TNT ---------- */
     for (const t of game.tnt.list) {
       drawTnt(ctx, t, project, this.scale, this.time);
+      // Saisie de dynamite : anneau du porteur (or) et indicateur
+      // « saisissable » (pointillés pulsants) quand l'humain est à portée.
+      const humP = game.human;
+      if (humP?.alive && !game.spectating) {
+        const [txs, tys] = project(t.x, t.y);
+        const heldByMe = t.heldBy && t.heldBy === humP.id;
+        const grabbable =
+          !t.heldBy &&
+          !game.holdTntId &&
+          Math.hypot(humP.pos.x - t.x, humP.pos.y - t.y) <= CONFIG.tntGrab.grabRadius;
+        if (heldByMe || grabbable) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(txs, tys, 30 + Math.sin(this.time * (heldByMe ? 6 : 3.4)) * 3.5, 0, Math.PI * 2);
+          if (heldByMe) {
+            ctx.strokeStyle = '#f08c00';
+            ctx.lineWidth = 3;
+          } else {
+            ctx.setLineDash([6, 5]);
+            ctx.lineDashOffset = -this.time * 30;
+            ctx.strokeStyle = 'rgba(112,72,232,0.9)';
+            ctx.lineWidth = 2.4;
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     }
 
     /* ---------- 3b. Mines magnétiques ---------- */

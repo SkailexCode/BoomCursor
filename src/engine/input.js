@@ -52,6 +52,14 @@ export class Input {
     this._rightUpEdge = false;
     this._spaceHeld = false;
     this.lastRightHoldMs = 0; // durée du dernier maintien droit relâché
+    this._slowmoEdge = false; // front descendant de la touche G (Slow Motion)
+
+    // Tactile : déplacement RELATIF au doigt (le curseur n'est jamais
+    // caché sous le doigt, aucun pointer lock requis sur mobile).
+    this.touchRelative = false;
+    this._touchId = null;
+    this._touchLX = 0;
+    this._touchLY = 0;
 
     // Flèches maintenues (code physique, indépendant du layout clavier).
     this.keys = new Set();
@@ -126,8 +134,15 @@ export class Input {
       if (this.enabled) e.preventDefault();
     };
 
-    this._onTouchStart = () => {
+    this._onTouchStart = (e) => {
       if (!this.enabled) return;
+      const t0 = e.changedTouches?.[0];
+      if (t0 && this._touchId === null) {
+        this._touchId = t0.identifier;
+        this._touchLX = t0.clientX;
+        this._touchLY = t0.clientY;
+        this.touchRelative = true;
+      }
       this.clicks++;
       if (!this.leftHeld) {
         this.leftHeld = true;
@@ -136,7 +151,29 @@ export class Input {
       }
     };
 
-    this._onTouchEnd = () => {
+    this._onTouchMove = (e) => {
+      if (!this.enabled || this._touchId === null) return;
+      let t0 = null;
+      for (const tc of e.changedTouches || []) {
+        if (tc.identifier === this._touchId) t0 = tc;
+      }
+      if (!t0) return;
+      e.preventDefault();
+      const sens = CONFIG.touch?.sensitivity ?? 1.7;
+      const dx = (t0.clientX - this._touchLX) * sens;
+      const dy = (t0.clientY - this._touchLY) * sens;
+      this._touchLX = t0.clientX;
+      this._touchLY = t0.clientY;
+      if (Math.hypot(dx, dy) >= (CONFIG.touch?.deadzone ?? 0)) {
+        this.dx += dx;
+        this.dy += dy;
+      }
+    };
+
+    this._onTouchEnd = (e) => {
+      for (const tc of e.changedTouches || []) {
+        if (tc.identifier === this._touchId) this._touchId = null;
+      }
       if (this.leftHeld) {
         this.leftHeld = false;
         this._leftUpEdge = true;
@@ -156,6 +193,13 @@ export class Input {
           this.leftHeld = true;
           this._leftDownAt = performance.now();
           this._leftDownEdge = true;
+        }
+        return;
+      }
+      if (e.code === 'KeyG') {
+        const tg = e.target;
+        if (!e.repeat && !(tg && tg.closest && tg.closest('input, textarea, select, [contenteditable]'))) {
+          this._slowmoEdge = true;
         }
         return;
       }
@@ -216,7 +260,9 @@ export class Input {
     window.addEventListener('mouseup', this._onMouseUp, true);
     window.addEventListener('contextmenu', this._onContextMenu, true);
     window.addEventListener('touchstart', this._onTouchStart, { passive: true });
+    window.addEventListener('touchmove', this._onTouchMove, { passive: false });
     window.addEventListener('touchend', this._onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', this._onTouchEnd, { passive: true });
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('blur', this._onBlur);
@@ -231,7 +277,9 @@ export class Input {
     window.removeEventListener('mouseup', this._onMouseUp, true);
     window.removeEventListener('contextmenu', this._onContextMenu, true);
     window.removeEventListener('touchstart', this._onTouchStart);
+    window.removeEventListener('touchmove', this._onTouchMove);
     window.removeEventListener('touchend', this._onTouchEnd);
+    window.removeEventListener('touchcancel', this._onTouchEnd);
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);
@@ -383,6 +431,13 @@ export class Input {
   takeRightUp() {
     const e = this._rightUpEdge;
     this._rightUpEdge = false;
+    return e;
+  }
+
+  /** Front montant de la touche G (activation Slow Motion). */
+  takeSlowmoKey() {
+    const e = this._slowmoEdge;
+    this._slowmoEdge = false;
     return e;
   }
 

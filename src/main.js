@@ -22,6 +22,8 @@ import { AudioEngine } from './audio/audio.js';
 import { UI } from './ui/ui.js';
 import { HUD } from './ui/hud.js';
 import { EndScreen } from './ui/endscreen.js';
+import { MatchRecorder, downloadBlob, mimeExtension } from './replay/mediarec.js';
+import { ReplayPlayer } from './replay/player.js';
 import { Shop } from './ui/shop.js';
 import { HomeLive } from './ui/homelive.js';
 import { Net } from './network/net.js';
@@ -74,7 +76,62 @@ const endScreen = new EndScreen(document, {
     ui.openModal('skins');
   },
   onCopy: () => copyScore(),
+  onWatchReplay: () => {
+    const data = game.recorder?.lastData;
+    if (data && replayPlayer.open(data)) {
+      /* lecteur ouvert */
+    } else {
+      ui.toast('Aucun replay disponible pour cette partie', 'warn');
+    }
+  },
+  onExportVideo: (last15) => exportMatchVideo(last15),
 });
+
+/* Enregistrement vidéo de la partie (démarré à chaque 'start'). */
+const matchRecorder = new MatchRecorder(canvas, audio);
+const replayPlayer = new ReplayPlayer(document);
+
+/** Export vidéo 1 clic depuis l'écran de fin (complète ou 15 s). */
+async function exportMatchVideo(last15) {
+  if (!MatchRecorder.isSupported()) {
+    ui.toast('Export vidéo non supporté par ce navigateur', 'warn');
+    return;
+  }
+  ui.toast(last15 ? 'Export des 15 dernières secondes…' : 'Export de la partie complète…', 'info');
+  const blob = await matchRecorder.buildBlob({ lastSec: last15 ? CONFIG.recording.clipSec : 0 });
+  if (!blob) {
+    ui.toast('Aucune vidéo enregistrée pour cette partie', 'warn');
+    return;
+  }
+  downloadBlob(blob, `boomcursor-${last15 ? 'clip15' : 'partie'}.${mimeExtension(matchRecorder.mime)}`);
+  ui.toast('Vidéo téléchargée', 'info');
+}
+
+/* Réactions spectateur : cooldown d'affichage local (le serveur
+   applique aussi le sien). Flotteurs en bord d'écran uniquement. */
+let lastReactionAt = 0;
+let lastReactionFloatAt = 0;
+function tryReact(emoji) {
+  const now = performance.now();
+  if (now - lastReactionAt < (CONFIG.spectator?.reactionCooldownMs || 1200)) return;
+  lastReactionAt = now;
+  game.react(emoji);
+}
+function spawnReactionFloater(emoji) {
+  const now = performance.now();
+  if (now - lastReactionFloatAt < 260) return; // anti-spam visuel
+  lastReactionFloatAt = now;
+  const host = document.getElementById('screen-game') || document.body;
+  const el = document.createElement('div');
+  el.className = 'reaction-floater';
+  el.textContent = emoji;
+  const leftSide = Math.random() < 0.5;
+  el.style.left = leftSide ? '10px' : 'auto';
+  el.style.right = leftSide ? 'auto' : '10px';
+  el.style.top = `${18 + Math.random() * 46}%`;
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 2400);
+}
 
 const ui = new UI({
   settings,
@@ -183,7 +240,23 @@ const net = new Net({
       startOnlineGame(match);
     },
     onSnapshot: (snap) => {
-      if (game.online) game.netApply(snap);
+      if (game.online) {
+        game.netApply(snap);
+        // timeScale serveur (resync à chaque snapshot, fondu client).
+        if (snap.slowmo) game.netSlowmoState(snap.slowmo);
+        else if (game.netSlowmo) game.netSlowmoState({ leftSec: 0 });
+      }
+    },
+    onSlowmo: (slowmo) => {
+      if (game.online) game.netSlowmoState(slowmo);
+    },
+    onTntGrab: (grab) => {
+      if (game.online) game.netGrabState(grab);
+    },
+    onReaction: (reaction) => {
+      // Le serveur diffuse aussi à l'émetteur : on ignore la nôtre
+      // (déjà affichée localement par game.react).
+      if (game.online && reaction?.byId !== game.myId) game.netReaction(reaction);
     },
     onBooms: (booms) => {
       if (game.online) game.netApplyBooms(booms);
@@ -238,12 +311,8 @@ const net = new Net({
       if (game.online) game.netKillHuman(dead);
     },
     onMatchEnd: (payload) => {
-      // un spectateur ne doit pas rester bloqué sur une arène terminée
-      if (game.state === STATE.SPECTATE) {
-        quitToMenu();
-        ui.toast('Match terminé');
-        return;
-      }
+      // En spectateur : passer par la fin normale (écran de fin avec
+      // classement) plutôt que quitter brutalement l'arène.
       if (game.online) game.netMatchEnd(payload?.ranking);
     },
   },
@@ -424,6 +493,12 @@ function onGameEnd(result) {
   audio.stopTension();
 
   endScreen.show(result);
+  endScreen.setVideoState({
+    supported: MatchRecorder.isSupported(),
+    hasReplay: !!game.recorder?.hasData(),
+  });
+  document.getElementById('screen-game')?.classList.remove('is-slowmo');
+  audio.setSlowmoPitch(false);
 
   if (result.kind === 'win') audio.win();
   else audio.lose();
@@ -540,6 +615,57 @@ function consumeEvents() {
         if (game.online) net.sendVortex(ev.on);
         break;
 
+      case 'net-slowmo':
+        if (game.online) net.sendSlowmo();
+        break;
+
+      case 'net-grab-start':
+        if (game.online) net.sendGrabStart(ev.id);
+        break;
+
+      case 'net-grab-throw':
+        if (game.online) net.sendGrabThrow(ev.id, ev.vx, ev.vy);
+        break;
+
+      case 'net-reaction':
+        if (game.online) net.sendReaction(ev.emoji);
+        break;
+
+      case 'slowmo-start':
+        audio.setSlowmoPitch(true, CONFIG.slowmo.factor);
+        audio.slowmoCue();
+        document.getElementById('screen-game')?.classList.add('is-slowmo');
+        if (!ev.isHuman && ev.byName) ui.toast(`Slow Motion de ${ev.byName}`, 'event');
+        break;
+
+      case 'slowmo-end':
+        audio.setSlowmoPitch(false);
+        document.getElementById('screen-game')?.classList.remove('is-slowmo');
+        break;
+
+      case 'tnt-grab':
+        if (ev.isHuman) audio.grabCue();
+        break;
+
+      case 'tnt-throw':
+        if (ev.isHuman) audio.throwCue();
+        break;
+
+      case 'spectator-start':
+        // Bascule spectateur : on libère le pointeur, barre dédiée.
+        input.releaseLock();
+        hud.setSpectator(true);
+        updateSpectatorInfo();
+        break;
+
+      case 'spectator-target':
+        updateSpectatorInfo();
+        break;
+
+      case 'reaction':
+        spawnReactionFloater(ev.emoji);
+        break;
+
       case 'dash-wall':
         audio.denied();
         break;
@@ -587,7 +713,16 @@ function consumeEvents() {
 
       case 'pickup':
         audio.pickup(ev.kind);
-        if (ev.isHuman) ui.toast(ev.kind === 'shield' ? 'Bouclier +1' : 'Surcharge !', 'bonus');
+        if (ev.isHuman) {
+          ui.toast(
+            ev.kind === 'shield'
+              ? 'Bouclier +1'
+              : ev.kind === 'slowmo'
+                ? 'Slow Motion en réserve — G pour activer'
+                : 'Surcharge !',
+            'bonus',
+          );
+        }
         break;
 
       case 'shield-break':
@@ -644,11 +779,13 @@ function consumeEvents() {
         break;
 
       case 'end':
+        matchRecorder.stop();
         onGameEnd(ev.result);
         break;
 
       case 'start':
         audio.startTension();
+        matchRecorder.start();
         break;
 
       default:
@@ -695,6 +832,22 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (game.state === STATE.SPECTATE) {
+    // Spectateur : ←/→ changent de suivi, 1/2/3 = réactions.
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      game.cycleSpectate(-1);
+      updateSpectatorInfo();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      game.cycleSpectate(1);
+      updateSpectatorInfo();
+    } else if (e.key === '1') tryReact(CONFIG.spectator.reactions[0]);
+    else if (e.key === '2') tryReact(CONFIG.spectator.reactions[1]);
+    else if (e.key === '3') tryReact(CONFIG.spectator.reactions[2]);
+    return;
+  }
+
   if (game.state === STATE.GAMEOVER) {
     if (e.code === 'Space' || e.key === 'Enter') {
       e.preventDefault();
@@ -726,6 +879,43 @@ function spectateGame() {
   endScreen.hide();
   hud.setSpectator(true);
   audio.startTension();
+}
+
+/** Bandeau spectateur : nom suivi + survivants. */
+function updateSpectatorInfo() {
+  const target = typeof game.spectateTarget === 'function' ? game.spectateTarget() : null;
+  const totalPlayers = game.players.length;
+  const aliveText = `${game.players.filter((p) => p.alive).length}/${totalPlayers}`;
+  hud.setSpectatorInfo?.(target ? target.name : null, aliveText);
+}
+
+/* --- Bouton HUD Slow Motion (cliquable / tactile) --- */
+hud.onSlowmo = () => {
+  if (game.state === STATE.PLAYING) game.activateSlowmo();
+};
+
+/* --- Barre spectateur : suivi ←/→, réactions, aide clavier --- */
+document.getElementById('btn-spec-prev')?.addEventListener('click', () => {
+  game.cycleSpectate(-1);
+  updateSpectatorInfo();
+});
+document.getElementById('btn-spec-next')?.addEventListener('click', () => {
+  game.cycleSpectate(1);
+  updateSpectatorInfo();
+});
+document.querySelectorAll('.spec-react').forEach((btn) => {
+  btn.addEventListener('click', () => tryReact(btn.dataset.emoji));
+});
+
+/* --- Salon privé : bouton explicite « Copier le code » --- */
+document.getElementById('btn-copy-code')?.addEventListener('click', () => {
+  // Réutilise le handler existant du code géant (copie + feedback).
+  document.getElementById('room-code-out')?.click();
+});
+
+/* --- Tactile : classe dédiée (gros bouton Slow Motion, safe-area) --- */
+if (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window) {
+  document.body.classList.add('is-touch');
 }
 
 document.getElementById('btn-spectate')?.addEventListener('click', spectateGame);

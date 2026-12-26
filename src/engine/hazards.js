@@ -69,6 +69,34 @@ export class TntField {
       const t = this.list[i];
       t.fuse += dt;
 
+      // --- vol d'une dynamite lancée : friction + rebond aux limites ---
+      // (une dynamite tenue est positionnée par son porteur avant update)
+      if (!t.heldBy && (t.vx || t.vy)) {
+        const gcfg = CONFIG.tntGrab;
+        const WR = CONFIG.arena.worldRadius;
+        t.x += t.vx * dt;
+        t.y += t.vy * dt;
+        const dampF = Math.exp(-gcfg.friction * dt);
+        t.vx *= dampF;
+        t.vy *= dampF;
+        const dd = Math.hypot(t.x, t.y);
+        if (dd > WR && dd > 0) {
+          const nx = t.x / dd;
+          const ny = t.y / dd;
+          t.x = nx * WR;
+          t.y = ny * WR;
+          const vn = t.vx * nx + t.vy * ny;
+          if (vn > 0) {
+            t.vx -= (1 + gcfg.bounce) * vn * nx;
+            t.vy -= (1 + gcfg.bounce) * vn * ny;
+          }
+        }
+        if (Math.hypot(t.vx, t.vy) < 4) {
+          t.vx = 0;
+          t.vy = 0;
+        }
+      }
+
       // bips de décompte : 3, 2, 1 (plus grave et plus fort pour la méga)
       const remain = t.duration - t.fuse;
       const step = Math.ceil(remain);

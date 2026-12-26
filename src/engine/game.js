@@ -16,7 +16,17 @@ import { TntField, WindSystem } from './hazards.js';
 import { EventDirector } from './events.js';
 import { PickupField } from './pickups.js';
 import { LaserSystem, laserHit } from './laser.js';
-import { MineField, chargePower, chargeRatio, vortexAccel, inGrazeBand } from './mechanics.js';
+import {
+  MineField,
+  chargePower,
+  chargeRatio,
+  vortexAccel,
+  inGrazeBand,
+  slowmoStep,
+  clampThrowVelocity,
+  nearestGrabbableTnt,
+} from './mechanics.js';
+import { ReplayRecorder } from '../replay/recorder.js';
 import { createBots } from '../bots/bots.js';
 
 export const STATE = {
@@ -81,6 +91,16 @@ export class Game {
     this.netRanking = null;
     this._netTnt = new Map();
     this._explodedIds = new Set();
+
+    /* --- Slow Motion, saisie de dynamite, replay, spectateur --- */
+    this.timeScale = 1; // facteur de temps courant (fondu inclus)
+    this._soloSlowmoLeft = 0; // secondes réelles restantes (solo)
+    this.netSlowmo = null; // { left, byName, byId } piloté serveur
+    this.holdTntId = null; // dynamite tenue par l'humain (saisie/drag)
+    this.cursorVel = { x: 0, y: 0 }; // vélocité récente du curseur (lancer)
+    this._recAcc = 0; // accumulateur de cadence snapshot replay
+    this._specTarget = null; // joueur suivi en spectateur
+    this.recorder = new ReplayRecorder();
   }
 
   /* ------------------------------------------------------------ */
@@ -243,6 +263,16 @@ export class Game {
     this._netMines.clear();
     this._grazeCd.clear();
     this._mineBeepT = 0;
+    this.timeScale = 1;
+    this._soloSlowmoLeft = 0;
+    this.netSlowmo = null;
+    this.holdTntId = null;
+    this.cursorVel = { x: 0, y: 0 };
+    this._recAcc = 0;
+    this._specTarget = null;
+    this.focusPlayerId = null;
+    // Nouvelle partie : l'ancien replay est archivé puis remplacé.
+    this.recorder.begin(this.mode || 'solo');
   }
 
   pause() {
@@ -263,8 +293,190 @@ export class Game {
     if (this.state !== STATE.GAMEOVER) return false;
     this.spectating = true;
     this.state = STATE.SPECTATE;
+    this._specTarget = null;
+    this.cycleSpectate(1);
     this.emit({ type: 'announce', text: 'Mode spectateur', kind: 'info' });
+    this.emit({ type: 'spectator-start' });
     return true;
+  }
+
+  /** Joueur suivi par la caméra/du spect (null → l'humain). */
+  spectateTarget() {
+    return this._specTarget || null;
+  }
+
+  /** Change de joueur suivi (cycle parmi les survivants). */
+  cycleSpectate(dir = 1) {
+    const alive = this.players.filter((p) => p.alive && p !== this.human);
+    if (!alive.length) {
+      this._specTarget = null;
+      return null;
+    }
+    let i = alive.indexOf(this._specTarget);
+    i = (((i + dir) % alive.length) + alive.length) % alive.length;
+    this._specTarget = alive[i];
+    this.emit({ type: 'spectator-target', id: alive[i].id, name: alive[i].name });
+    return alive[i];
+  }
+
+  /** Bascule spectateur après élimination (la partie continue). */
+  #enterSpectate() {
+    if (this.spectating) return;
+    this.spectating = true;
+    this.state = STATE.SPECTATE;
+    this.holdTntId = null;
+    this._specTarget = null;
+    this.cycleSpectate(1);
+    this.emit({ type: 'spectator-start' });
+  }
+
+  /** Slow Motion actif ? Solo local ou timeScale serveur. */
+  #slowmoActive() {
+    if (this.online) return !!(this.netSlowmo && this.netSlowmo.left > 0);
+    return this._soloSlowmoLeft > 0;
+  }
+
+  /** Temps restant du slow motion (s réelles, ≥ 0). */
+  slowmoLeftSec() {
+    if (this.online) return Math.max(0, this.netSlowmo?.left || 0);
+    return Math.max(0, this._soloSlowmoLeft || 0);
+  }
+
+  /** Bouton HUD / tactile : active le bonus Slow Motion en réserve. */
+  activateSlowmo() {
+    return this.#trySlowmo();
+  }
+
+  /** Touche G / bouton HUD : active le bonus en réserve. */
+  #trySlowmo() {
+    const h = this.human;
+    if (!h?.alive || !h.slowmoStock) return false;
+    if (this.online) {
+      // Arbitrage serveur : il réserve le stock et diffuse le timeScale.
+      this.emit({ type: 'net-slowmo' });
+      return true;
+    }
+    h.slowmoStock = false;
+    this._soloSlowmoLeft = CONFIG.slowmo.durationMs / 1000;
+    this.emit({ type: 'slowmo-start', byName: h.name, byId: h.id, isHuman: true });
+    return true;
+  }
+
+  /** Saisie de dynamite (presse gauche / appui tactile prolongé). */
+  #tryGrab() {
+    const h = this.human;
+    if (!h?.alive || this.holdTntId || h.charging || h.vortexing) return false;
+    const t = nearestGrabbableTnt(this.tnt.list, h.pos.x, h.pos.y, CONFIG.tntGrab, h.id);
+    if (!t) return false;
+    this.holdTntId = t.id;
+    t.heldBy = h.id;
+    t.vx = 0;
+    t.vy = 0;
+    this.cursorVel = { x: 0, y: 0 };
+    this.emit({ type: 'tnt-grab', id: t.id, isHuman: true });
+    if (this.online) this.emit({ type: 'net-grab-start', id: t.id });
+    return true;
+  }
+
+  /** Relâchement : la dynamite devient projectile (vélocité curseur). */
+  #releaseGrab() {
+    if (!this.holdTntId) return false;
+    const id = this.holdTntId;
+    this.holdTntId = null;
+    const t = this.tnt.list.find((o) => o.id === id);
+    const v = clampThrowVelocity(this.cursorVel?.x || 0, this.cursorVel?.y || 0);
+    if (t && (!this.online || t.heldBy === this.human.id)) {
+      t.heldBy = null;
+      t.vx = v.vx;
+      t.vy = v.vy;
+    }
+    this.emit({ type: 'tnt-throw', id, vx: Math.round(v.vx), vy: Math.round(v.vy), isHuman: true });
+    if (this.online) this.emit({ type: 'net-grab-throw', id, vx: v.vx, vy: v.vy });
+    return true;
+  }
+
+  /** Vélocité récente du curseur (lissage exponentiel, pour les lancers). */
+  #trackCursorVel(vx, vy, dt) {
+    const k = Math.min(1, Math.max(0.05, dt * 18));
+    this.cursorVel.x += (vx - this.cursorVel.x) * k;
+    this.cursorVel.y += (vy - this.cursorVel.y) * k;
+  }
+
+  /** Snapshot replay (copie légère, sérialisable). */
+  #recordSnapshot() {
+    const players = this.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      alive: p.alive,
+      x: Math.round(p.pos.x * 10) / 10,
+      y: Math.round(p.pos.y * 10) / 10,
+      r: p.bodyRadius || CONFIG.cursor.bodyRadius,
+      shield: p.shield > 0,
+      overcharge: p.overcharge > 0,
+      stock: !!p.slowmoStock,
+      charge: Math.round((p.chargeRatio || 0) * 100) / 100,
+      vortex: !!p.vortexing,
+      rank: p.rank || null,
+      isHuman: p === this.human,
+      form: p.form,
+      skin: p.skin,
+    }));
+    const laser = this.online
+      ? this.laserNet
+        ? {
+            phase: this.laserNet.phase,
+            angle: this.laserNet.angle,
+            dir: this.laserNet.angVel >= 0 ? 1 : -1,
+            speed: Math.abs(this.laserNet.angVel),
+            left: this.laserNet.left,
+          }
+        : null
+      : this.laser.active
+        ? this.laser.snapshot()
+        : null;
+    this.recorder.recordFrame({
+      t: Math.round(this.time * 100) / 100,
+      timeScale: Math.round(this.timeScale * 100) / 100,
+      slowmo: this.#slowmoActive()
+        ? { left: Math.round(this.slowmoLeftSec() * 100) / 100, byName: this.netSlowmo?.byName || this.human?.name || null }
+        : null,
+      zone: {
+        x: Math.round(this.zone.x),
+        y: Math.round(this.zone.y),
+        r: Math.round(this.zone.radius),
+        tx: Math.round(this.zone.targetX ?? this.zone.x),
+        ty: Math.round(this.zone.targetY ?? this.zone.y),
+        tr: Math.round(this.zone.targetRadius ?? this.zone.radius),
+        phase: this.zone.phase || 0,
+      },
+      wind: { vx: Math.round((this.wind.vx || 0) * 10) / 10, vy: Math.round((this.wind.vy || 0) * 10) / 10 },
+      laser,
+      tnts: this.tnt.list.map((t) => ({
+        id: t.id,
+        x: Math.round(t.x * 10) / 10,
+        y: Math.round(t.y * 10) / 10,
+        r: t.radius,
+        fuse: Math.round((t.fuse || 0) * 100) / 100,
+        d: t.duration,
+        w: t.wave,
+        mega: !!t.mega,
+        heldBy: t.heldBy || null,
+        vx: Math.round(t.vx || 0),
+        vy: Math.round(t.vy || 0),
+      })),
+      pickups: this.pickups.list.map((pk) => ({
+        id: pk.id,
+        type: pk.type,
+        x: Math.round(pk.x),
+        y: Math.round(pk.y),
+        life: Math.round(pk.life * 10) / 10,
+        max: pk.max,
+      })),
+      players,
+      score: this.score,
+      kills: this.kills,
+    });
   }
 
   /* ------------------------------------------------------------ */
@@ -274,10 +486,25 @@ export class Game {
   update(dt, input) {
     if (this.state !== STATE.PLAYING && this.state !== STATE.SPECTATE) return;
 
+    const dtReal = dt;
+
     // Micro hit-stop sur les gros événements : ça « pèse ».
     if (this.hitStop > 0) {
       this.hitStop -= dt;
       dt *= 0.35;
+    }
+
+    /* --- Slow Motion : durée en temps RÉEL, simulation au facteur --- */
+    {
+      const wasSolo = this._soloSlowmoLeft > 0;
+      this.timeScale = slowmoStep(this.timeScale ?? 1, this.#slowmoActive(), dtReal);
+      if (this._soloSlowmoLeft > 0) this._soloSlowmoLeft -= dtReal;
+      if (this.netSlowmo && this.netSlowmo.left > 0) this.netSlowmo.left -= dtReal;
+      if (wasSolo && this._soloSlowmoLeft <= 0) {
+        this._soloSlowmoLeft = 0;
+        this.emit({ type: 'slowmo-end', isHuman: true });
+      }
+      if (this.timeScale < 0.999) dt *= this.timeScale;
     }
 
     this.time += dt;
@@ -342,6 +569,17 @@ export class Game {
 
     // Bousculades entre curseurs
     this.#resolveBumps();
+
+    // Dynamite tenue : elle suit la pointe du porteur (la mèche continue).
+    if (this.holdTntId && this.human?.alive) {
+      const ht = this.tnt.list.find((t) => t.id === this.holdTntId);
+      if (ht) {
+        ht.x = this.human.pos.x;
+        ht.y = this.human.pos.y;
+        ht.vx = 0;
+        ht.vy = 0;
+      }
+    }
 
     /* ---------- 4. Bonus ---------- */
     // En ligne, les bonus viennent du serveur (snapshots) : pas de
@@ -420,9 +658,14 @@ export class Game {
     this.lastAliveCount = alive.length;
 
     if (this.online) {
-      // la mort du joueur arrive du serveur (netKillHuman)
+      // la mort / la fin arrivent du serveur (netKillHuman / netMatchEnd)
     } else if (this.state === STATE.PLAYING && !this.human.alive) {
-      this.#end('dead');
+      // Éliminé mais il reste des survivants : on bascule spectateur
+      // au lieu de couper la partie (optionnel en survie : même règle).
+      if (alive.length > 1) this.#enterSpectate();
+      else this.#end('dead');
+    } else if (this.state === STATE.SPECTATE) {
+      if (alive.length <= 1 || this.time >= CONFIG.arena.maxDuration) this.#end('over');
     } else if (alive.length <= 1 && this.players.length > 1) {
       this.#end(this.human.alive ? 'win' : 'over');
     } else if (this.time >= CONFIG.arena.maxDuration) {
@@ -430,6 +673,15 @@ export class Game {
     }
 
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * CONFIG.feel.shakeDecay);
+
+    /* --- Replay : snapshot périodique (cadence config) --- */
+    if ((this.state === STATE.PLAYING || this.state === STATE.SPECTATE) && this.recorder.recording) {
+      this._recAcc += dt;
+      if (this._recAcc >= 1 / (CONFIG.replay?.snapshotHz || 25)) {
+        this._recAcc = 0;
+        this.#recordSnapshot();
+      }
+    }
   }
 
   /* ------------------------------------------------------------ */
@@ -450,6 +702,7 @@ export class Game {
       input.takeLeftUp();
       input.takeRightDown();
       input.takeRightUp();
+      if (typeof input.takeSlowmoKey === 'function') input.takeSlowmoKey();
       return;
     }
 
@@ -483,21 +736,48 @@ export class Game {
         my = (my / len) * budget;
       }
       // Charge/vortex : le lanceur se déplace au ralenti (exposition).
-      const slow = h.charging
+      // Porter une dynamite saisie ralentit aussi légèrement.
+      let slow = h.charging
         ? CONFIG.mousePlay.charge.slowFactor
         : h.vortexing
           ? CONFIG.mousePlay.vortex.casterSlow
           : 1;
+      if (this.holdTntId) slow *= CONFIG.tntGrab.carrySlow;
       if (slow !== 1) {
         mx *= slow;
         my *= slow;
       }
       h.addMouseDelta(mx, my, 1);
+      this.#trackCursorVel(mx / Math.max(dt, 1 / 240), my / Math.max(dt, 1 / 240), dt);
       if (len > 8) {
         // direction instantanée pour le dash
         const l = Math.hypot(d.dx, d.dy) || 1;
         h.lastDir.x = d.dx / l;
         h.lastDir.y = d.dy / l;
+      }
+    } else if (input.touchRelative) {
+      // Tactile : déplacement RELATIF au doigt (jamais sous la pointe).
+      const d = input.takeDelta();
+      d.dx += keyboard.dx;
+      d.dy += keyboard.dy;
+      let mx = d.dx * baseSens;
+      let my = d.dy * baseSens;
+      const budget = maxSpeed * Math.max(dt, 1 / 240);
+      const len = Math.hypot(mx, my);
+      if (len > budget) {
+        mx = (mx / len) * budget;
+        my = (my / len) * budget;
+      }
+      if (this.holdTntId) {
+        mx *= CONFIG.tntGrab.carrySlow;
+        my *= CONFIG.tntGrab.carrySlow;
+      }
+      h.addMouseDelta(mx, my, 1);
+      this.#trackCursorVel(mx / Math.max(dt, 1 / 240), my / Math.max(dt, 1 / 240), dt);
+      const l2 = Math.hypot(d.dx, d.dy);
+      if (l2 > 8) {
+        h.lastDir.x = d.dx / l2;
+        h.lastDir.y = d.dy / l2;
       }
     } else if (input.pointerSeen && this.camera) {
       const w = this.camera.screenToWorld(input.pointerX, input.pointerY);
@@ -516,8 +796,19 @@ export class Game {
 
     /* --- Verbes souris : impulsion chargée (maintien clic
        gauche), mine (tap clic droit), vortex (maintien clic droit) --- */
+    /* --- Slow Motion : touche G (front descendant) --- */
+    if (typeof input.takeSlowmoKey === 'function' && input.takeSlowmoKey()) {
+      this.#trySlowmo();
+    }
+
     const MP = CONFIG.mousePlay;
-    if (input.takeLeftDown() && !h.charging && h.dashReady && !h.vortexing) {
+    // Saisie de dynamite prioritaire : si une dynamite est à portée,
+    // la presse gauche la saisit au lieu de lancer une charge.
+    const leftDownEdge = input.takeLeftDown();
+    if (leftDownEdge && !this.holdTntId && !h.charging && !h.vortexing) {
+      this.#tryGrab();
+    }
+    if (leftDownEdge && !this.holdTntId && !h.charging && h.dashReady && !h.vortexing) {
       h.charging = true;
       h.chargeMs = 0;
       h.chargeRatio = 0;
@@ -530,7 +821,8 @@ export class Game {
       if (h.chargeMs >= MP.charge.maxMs) this.#releaseCharge(h);
     }
     if (input.takeLeftUp()) {
-      if (h.charging) this.#releaseCharge(h);
+      if (this.holdTntId) this.#releaseGrab();
+      else if (h.charging) this.#releaseCharge(h);
       else this.#tryDash(h); // tap en cooldown → feedback « denied » historique
     }
     input.takeClicks(); // ancien compteur, vidé (les fronts prennent le relais)
@@ -924,6 +1216,17 @@ export class Game {
       p.chargeRatio = 0;
     }
     if (p.vortexing) p.vortexing = false;
+    // Une dynamite tenue est lâchée à la mort du porteur (solo).
+    if (!this.online) {
+      for (const t of this.tnt.list) {
+        if (t.heldBy === p.id) {
+          t.heldBy = null;
+          t.vx = 0;
+          t.vy = 0;
+        }
+      }
+    }
+    if (p === this.human) this.holdTntId = null;
 
     const shielded = p.kill(cause, this.time);
     if (shielded === 'shielded') {
@@ -1031,6 +1334,8 @@ export class Game {
       events: this.director.count,
     };
 
+    // Replay : la partie est clôturée et disponible immédiatement.
+    if (this.recorder?.recording) this.recorder.finalize();
     this.emit({ type: 'end', result: this.result });
   }
 
@@ -1170,6 +1475,9 @@ export class Game {
             duration: raw.d,
             wave: raw.w,
             mega: !!raw.mega,
+            heldBy: raw.hb || null,
+            vx: raw.vx || 0,
+            vy: raw.vy || 0,
             lastBeep: 99,
             crackle: 0,
           };
@@ -1180,7 +1488,12 @@ export class Game {
           tnt.radius = raw.r;
           tnt.fuse = raw.fuse;
           tnt.duration = raw.d;
+          tnt.heldBy = raw.hb || null;
+          tnt.vx = raw.vx || 0;
+          tnt.vy = raw.vy || 0;
         }
+        // Confirmation serveur de notre saisie prédite (ou déni).
+        if (tnt.heldBy === this.myId) this.holdTntId = tnt.id;
         // bips 3 · 2 · 1 comme en solo
         const step = Math.ceil(tnt.duration - tnt.fuse);
         if (step <= 3 && step >= 1 && step !== tnt.lastBeep) {
@@ -1270,6 +1583,8 @@ export class Game {
         // [6] charge d'impulsion 0..100, [7] vortex actif (serveur)
         if (row.length > 6) p.chargeRatio = clamp((row[6] || 0) / 100, 0, 1);
         if (row.length > 7) p.vortexing = !!row[7];
+        // [8] bonus Slow Motion en réserve (humain uniquement)
+        if (row.length > 8 && p === this.human) p.slowmoStock = !!row[8];
         if (p !== this.human) {
           p.netTarget.x = x;
           p.netTarget.y = y;
@@ -1585,7 +1900,14 @@ export class Game {
               : 'Sorti de la zone',
       kind: 'dead',
     });
-    if (this.state === STATE.PLAYING || this.state === STATE.PAUSED) this.#end('dead');
+    if (this.state === STATE.PLAYING) {
+      // Il reste des survivants : bascule spectateur plutôt que couper.
+      const othersAlive = this.players.some((p) => p.alive && p !== h);
+      if (othersAlive) this.#enterSpectate();
+      else this.#end('dead');
+    } else if (this.state === STATE.PAUSED) {
+      this.#end('dead');
+    }
   }
 
   /** Fin de match décidée par le serveur (classement final). */
@@ -1598,9 +1920,58 @@ export class Game {
       if (!row.alive && p.alive && p !== this.human) p.alive = false;
       p.rank = row.rank || p.rank;
     }
-    if (this.state === STATE.PLAYING || this.state === STATE.PAUSED) {
+    if (this.state === STATE.PLAYING || this.state === STATE.PAUSED || this.state === STATE.SPECTATE) {
       this.#end(this.human.alive ? 'win' : 'over');
     }
+  }
+
+  /** timeScale Slow Motion piloté par le serveur (visible par tous). */
+  netSlowmoState(d = {}) {
+    const was = this.netSlowmo && this.netSlowmo.left > 0;
+    this.netSlowmo = {
+      left: Math.max(0, Number(d.leftSec) || 0),
+      byName: d.byName || null,
+      byId: d.byId || null,
+    };
+    if (this.netSlowmo.left > 0 && !was) {
+      this.emit({
+        type: 'slowmo-start',
+        byName: this.netSlowmo.byName,
+        byId: this.netSlowmo.byId,
+        isHuman: this.netSlowmo.byId === this.myId,
+      });
+    }
+  }
+
+  /** Accusés de saisie/lancer arbitrés par le serveur. */
+  netGrabState(d = {}) {
+    const t = this._netTnt.get(d.id) || this.tnt.list.find((o) => o.id === d.id);
+    if (!t) return;
+    if (d.op === 'throw') {
+      t.heldBy = null;
+      t.vx = d.vx || 0;
+      t.vy = d.vy || 0;
+      if (d.byId === this.myId) this.holdTntId = null;
+      this.emit({ type: 'tnt-throw', id: d.id, vx: Math.round(t.vx), vy: Math.round(t.vy), isHuman: d.byId === this.myId });
+    } else if (d.heldBy) {
+      t.heldBy = d.heldBy;
+      if (d.heldBy === this.myId) this.holdTntId = d.id;
+      this.emit({ type: 'tnt-grab', id: d.id, isHuman: d.heldBy === this.myId });
+    }
+  }
+
+  /** Réaction flottante (spectateur) : émise localement puis relayée. */
+  react(emoji) {
+    const h = this.human;
+    if (!h) return false;
+    this.emit({ type: 'reaction', emoji, byId: h.id, byName: h.name, isHuman: true });
+    if (this.online) this.emit({ type: 'net-reaction', emoji });
+    return true;
+  }
+
+  /** Réaction reçue d'un autre joueur. */
+  netReaction(d = {}) {
+    this.emit({ type: 'reaction', emoji: d.emoji, byId: d.byId, byName: d.byName, isHuman: false });
   }
 
   /* ------------------------------------------------------------ */
@@ -1611,6 +1982,17 @@ export class Game {
     ev.t = this.time;
     this.events.push(ev);
     if (this.events.length > 260) this.events.shift();
+    // Replay : copie scalaire de l'événement (les objets complexes —
+    // résultat de fin, entités — sont exclus pour garder un JSON léger).
+    if (this.recorder?.recording && ev.type !== 'end') {
+      const rec = { type: ev.type, t: ev.t };
+      for (const k of Object.keys(ev)) {
+        if (k === 'type' || k === 't') continue;
+        const v = ev[k];
+        if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') rec[k] = v;
+      }
+      this.recorder.recordEvent(rec);
+    }
   }
 
   drainEvents() {

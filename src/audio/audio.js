@@ -14,6 +14,8 @@ export class AudioEngine {
     this.ctx = null;
     this.master = null;
     this.noiseBuffer = null;
+    this.pitch = 1; // multiplicateur de hauteur (Slow Motion : 0,4)
+    this._streamDest = null; // destination MediaStream (export vidéo)
     this.volume = volume;
     this.muted = muted;
     this.enabled = true;
@@ -34,6 +36,24 @@ export class AudioEngine {
         this.master = this.ctx.createGain();
         this.master.gain.value = this.muted ? 0 : this.volume;
         this.master.connect(this.ctx.destination);
+        // Hauteur globale pilotable (Slow Motion) : on enveloppe la
+        // création d'oscillateurs, le detune est figé au start() avec
+        // le facteur courant — un seul point de branchement pour tous
+        // les sons synthétisés, sans toucher à chaque méthode.
+        const origCreateOsc = this.ctx.createOscillator.bind(this.ctx);
+        this.ctx.createOscillator = () => {
+          const o = origCreateOsc();
+          const origStart = o.start.bind(o);
+          o.start = (when = 0) => {
+            try {
+              o.detune.setValueAtTime(1200 * Math.log2(Math.max(0.05, this.pitch || 1)), this.ctx.currentTime);
+            } catch {
+              /* detune indisponible : hauteur inchangée */
+            }
+            return origStart(when);
+          };
+          return o;
+        };
         this.noiseBuffer = this.#makeNoise(1.2);
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -44,6 +64,64 @@ export class AudioEngine {
 
   get now() {
     return this.ctx ? this.ctx.currentTime : 0;
+  }
+
+  /** Active/coupe le pitch baissé du Slow Motion (facteur ex. 0,4). */
+  setSlowmoPitch(on, factor = 0.4) {
+    this.pitch = on ? factor : 1;
+  }
+
+  /**
+   * Destination MediaStream branchée sur le master : permet
+   * d'enregistrer l'audio du jeu dans les exports vidéo
+   * (MediaRecorder). Créée une seule fois, après unlock().
+   */
+  streamDestination() {
+    if (!this.ctx || !this.master) return null;
+    if (!this._streamDest) {
+      try {
+        this._streamDest = this.ctx.createMediaStreamDestination();
+        this.master.connect(this._streamDest);
+      } catch {
+        return null;
+      }
+    }
+    return this._streamDest;
+  }
+
+  /** Petit signal descendant à l'activation du Slow Motion. */
+  slowmoCue() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(880, t);
+    o.frequency.exponentialRampToValueAtTime(210, t + 0.32);
+    this.#env(g, t, 0.006, 0.3, 0.14);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.36);
+  }
+
+  /** Saisie de dynamite : petit clic sec. */
+  grabCue() {
+    this.click();
+  }
+
+  /** Lancer de dynamite : whoosh bref. */
+  throwCue() {
+    if (!this.#ready()) return;
+    const t = this.now;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(320, t);
+    o.frequency.exponentialRampToValueAtTime(760, t + 0.12);
+    this.#env(g, t, 0.004, 0.14, 0.1);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.16);
   }
 
   setVolume(v) {

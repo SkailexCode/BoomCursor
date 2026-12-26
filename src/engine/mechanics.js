@@ -10,7 +10,7 @@
  */
 
 import { CONFIG } from '../config.js';
-import { clamp } from '../utils/math.js';
+import { clamp, damp } from '../utils/math.js';
 
 /* ============================================================== */
 /* Impulsion chargée (maintenir clic gauche → relâcher)           */
@@ -140,4 +140,53 @@ export class MineField {
     }
     return out;
   }
+}
+
+/* ============================================================== */
+/* Slow Motion : fondu du facteur de temps (pur, testable)        */
+/* ============================================================== */
+
+/**
+ * Avance le facteur de temps courant vers sa cible (facteur si le
+ * slow motion est actif, sinon 1) avec un fondu de transitionMs.
+ * `dtReal` = delta temps réel (s), non ralenti.
+ */
+export function slowmoStep(current, active, dtReal, cfg = CONFIG.slowmo) {
+  const target = active ? cfg.factor : 1;
+  const rate = 3 / Math.max(0.05, cfg.transitionMs / 1000);
+  return current + (target - current) * damp(rate, Math.max(0, dtReal));
+}
+
+/* ============================================================== */
+/* Saisie de dynamite : helpers purs                              */
+/* ============================================================== */
+
+/** Borne une vélocité de lancer au plafond du config (anti-triche). */
+export function clampThrowVelocity(vx, vy, cfg = CONFIG.tntGrab) {
+  let x = Number.isFinite(Number(vx)) ? Number(vx) : 0;
+  let y = Number.isFinite(Number(vy)) ? Number(vy) : 0;
+  const l = Math.hypot(x, y);
+  if (l > cfg.maxThrowSpeed && l > 0) {
+    x = (x / l) * cfg.maxThrowSpeed;
+    y = (y / l) * cfg.maxThrowSpeed;
+  }
+  return { vx: x, vy: y };
+}
+
+/**
+ * Dynamite saisissable la plus proche d'un point : dans grabRadius,
+ * non tenue. `list` = objets TNT ({id,x,y,heldBy}). Renvoie null si rien.
+ */
+export function nearestGrabbableTnt(list, x, y, cfg = CONFIG.tntGrab, excludeOwnerId = null) {
+  let best = null;
+  let bestD = Infinity;
+  for (const t of list || []) {
+    if (t.heldBy && t.heldBy !== excludeOwnerId) continue;
+    const d = Math.hypot(t.x - x, t.y - y);
+    if (d <= cfg.grabRadius && d < bestD) {
+      best = t;
+      bestD = d;
+    }
+  }
+  return best;
 }
