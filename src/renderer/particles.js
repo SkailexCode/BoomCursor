@@ -81,9 +81,29 @@ export class Particles {
   explosion(x, y, radius, power = 1) {
     const p = clamp(power, 0.5, 1.5);
     // marque de brûlure au sol (dessous, persiste quelques secondes)
-    this.#push({ kind: 'scorch', x, y, vx: 0, vy: 0, life: 0, max: 3.4, radius, size: radius * 0.62 });
+    this.#push({
+      kind: 'scorch',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      life: 0,
+      max: 3.4,
+      radius,
+      size: radius * 0.62,
+    });
     // fumée semi-réaliste bakée : dissipation progressive (fondu + expansion)
-    this.#push({ kind: 'boomSmoke', x, y, vx: 0, vy: 0, life: 0, max: 1.05 + (p - 1) * 0.15, radius, power: p });
+    this.#push({
+      kind: 'boomSmoke',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      life: 0,
+      max: 1.05 + (p - 1) * 0.15,
+      radius,
+      power: p,
+    });
     this.#push({
       kind: 'comicBoom',
       x,

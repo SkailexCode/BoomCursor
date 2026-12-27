@@ -359,10 +359,30 @@ export const CONFIG = {
       { id: 'fantome', label: 'fantôme', margin: 1.1, speed: 0.98, wander: 0.9, dash: 0.6 },
     ],
     names: [
-      'SQUIDUU', 'Aymeric', 'PtitPoulet', 'Zorglub', 'Nina', 'Kraken',
-      'Mimilou', 'Tornade', 'ClicClac', 'Pixel', 'Boomer', 'Vroum',
-      'Clavier', 'Souricette', 'Rico', 'Lulu', 'BipBop', 'MamieClick',
-      'Kassos', 'Tilt', 'Brouteur', 'Minimax', 'Volt', 'Gling',
+      'SQUIDUU',
+      'Aymeric',
+      'PtitPoulet',
+      'Zorglub',
+      'Nina',
+      'Kraken',
+      'Mimilou',
+      'Tornade',
+      'ClicClac',
+      'Pixel',
+      'Boomer',
+      'Vroum',
+      'Clavier',
+      'Souricette',
+      'Rico',
+      'Lulu',
+      'BipBop',
+      'MamieClick',
+      'Kassos',
+      'Tilt',
+      'Brouteur',
+      'Minimax',
+      'Volt',
+      'Gling',
     ],
   },
 
@@ -423,6 +443,9 @@ export const CONFIG = {
     maxPlayers: 15,
     // Délai de grâce de reconnexion (salons privés) en ms.
     graceMs: 15000,
+    // Longueur du code d'un salon privé (alphabet serveur de 31 symboles :
+    // 31^6 combinaisons, tirage crypto côté serveur — source unique client/serveur).
+    roomCodeLength: 6,
   },
 
   /* ---------------------------------------------------------- */

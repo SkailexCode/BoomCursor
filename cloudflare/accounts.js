@@ -31,7 +31,8 @@ function bytesToBase64Url(bytes) {
 }
 
 function base64UrlToBytes(value) {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('invalid encoding');
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value))
+    throw new Error('invalid encoding');
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
   const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
@@ -48,7 +49,10 @@ function jsonResponse(data, status = 200, headers = {}) {
 }
 
 function redirect(location, headers = {}) {
-  return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...headers } });
+  return new Response(null, {
+    status: 302,
+    headers: { location, 'cache-control': 'no-store', ...headers },
+  });
 }
 
 function parseCookies(header = '') {
@@ -71,7 +75,9 @@ function cookie(name, value, { maxAge, secure = true } = {}) {
     'SameSite=Lax',
     secure ? 'Secure' : '',
     `Max-Age=${Math.max(0, Math.floor(maxAge))}`,
-  ].filter(Boolean).join('; ');
+  ]
+    .filter(Boolean)
+    .join('; ');
 }
 
 function appendCookies(response, cookies) {
@@ -98,7 +104,12 @@ function oauthCookie(request, env, value, maxAge) {
 /** N'accepte que des chemins locaux ; jamais une URL arbitraire de redirection. */
 export function safeReturnPath(value) {
   const path = String(value || '/');
-  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || /[\u0000-\u001f\u007f]/.test(path)) {
+  if (
+    !path.startsWith('/') ||
+    path.startsWith('//') ||
+    path.includes('\\') ||
+    /[\u0000-\u001f\u007f]/.test(path)
+  ) {
     return '/';
   }
   return path.slice(0, 1024);
@@ -134,10 +145,16 @@ export function sanitizeAccountProfile(input = {}, current = {}) {
   };
   const skin = pick('skin', CONFIG.skins, CONFIG.skins[0].id);
   const skinDef = CONFIG.skins.find((item) => item.id === skin) || CONFIG.skins[0];
-  const name = cleanText(
-    source.name ?? source.pseudo ?? previous.name ?? previous.pseudo ?? previous.username ?? 'Curseur',
-    12,
-  ) || 'Curseur';
+  const name =
+    cleanText(
+      source.name ??
+        source.pseudo ??
+        previous.name ??
+        previous.pseudo ??
+        previous.username ??
+        'Curseur',
+      12,
+    ) || 'Curseur';
   return {
     name,
     skin,
@@ -152,7 +169,10 @@ function discordUser(user) {
   const id = String(user?.id || '');
   if (!/^\d{1,32}$/.test(id)) throw new Error('invalid Discord user');
   const username = cleanText(user.username || user.global_name || 'Curseur', 32) || 'Curseur';
-  const avatar = typeof user.avatar === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(user.avatar) ? user.avatar : null;
+  const avatar =
+    typeof user.avatar === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(user.avatar)
+      ? user.avatar
+      : null;
   return { id, username, avatar };
 }
 
@@ -180,8 +200,11 @@ async function hmacKey(secret) {
 
 /** Signe une charge utile de session { sub, exp } (exp en secondes Unix). */
 export async function signSession(payload, secret) {
-  if (!secret || !payload?.sub || !Number.isFinite(payload?.exp)) throw new Error('invalid session');
-  const encoded = bytesToBase64Url(encoder.encode(JSON.stringify({ sub: String(payload.sub), exp: payload.exp })));
+  if (!secret || !payload?.sub || !Number.isFinite(payload?.exp))
+    throw new Error('invalid session');
+  const encoded = bytesToBase64Url(
+    encoder.encode(JSON.stringify({ sub: String(payload.sub), exp: payload.exp })),
+  );
   const key = await hmacKey(secret);
   const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(encoded));
   return `${encoded}.${bytesToBase64Url(new Uint8Array(signature))}`;
@@ -219,7 +242,10 @@ export function accountConfig(env) {
     clientId,
     clientSecret,
     sessionSecret,
-    sessionSeconds: Math.min(30 * 24 * 60 * 60, Math.max(60, Number(env?.ACCOUNT_SESSION_SECONDS) || DEFAULT_SESSION_SECONDS)),
+    sessionSeconds: Math.min(
+      30 * 24 * 60 * 60,
+      Math.max(60, Number(env?.ACCOUNT_SESSION_SECONDS) || DEFAULT_SESSION_SECONDS),
+    ),
   };
 }
 
@@ -278,14 +304,15 @@ async function oauthCallback(request, env, config, deps) {
   const state = separator > 0 ? stored.slice(0, separator) : '';
   let returnTo = '/';
   try {
-    if (separator > 0) returnTo = safeReturnPath(decoder.decode(base64UrlToBytes(stored.slice(separator + 1))));
+    if (separator > 0)
+      returnTo = safeReturnPath(decoder.decode(base64UrlToBytes(stored.slice(separator + 1))));
   } catch {
     returnTo = '/';
   }
-  const fail = () => appendCookies(
-    redirect(withQuery(returnTo, 'account', 'error')),
-    [clearCookie(OAUTH_COOKIE, request, env)],
-  );
+  const fail = () =>
+    appendCookies(redirect(withQuery(returnTo, 'account', 'error')), [
+      clearCookie(OAUTH_COOKIE, request, env),
+    ]);
 
   try {
     if (url.searchParams.get('error')) return fail();
@@ -294,14 +321,18 @@ async function oauthCallback(request, env, config, deps) {
     const callbackUri = redirectUri(request, env);
     const user = await discordIdentity(config, code, callbackUri, deps.fetchImpl);
     const now = deps.now();
-    await env.DB.prepare(`
+    await env.DB.prepare(
+      `
       INSERT INTO players (discord_id, username, avatar, updated_at)
       VALUES (?, ?, ?, ?)
       ON CONFLICT(discord_id) DO UPDATE SET
         username = excluded.username,
         avatar = excluded.avatar,
         updated_at = excluded.updated_at
-    `).bind(user.id, user.username, user.avatar, now).run();
+    `,
+    )
+      .bind(user.id, user.username, user.avatar, now)
+      .run();
     const session = await signSession(
       { sub: user.id, exp: Math.floor(now / 1000) + config.sessionSeconds },
       config.sessionSecret,
@@ -332,7 +363,8 @@ export async function handleAccountsRequest(request, env, deps = {}) {
 
   try {
     if (path === '/api/auth/discord') {
-      if (method !== 'GET') return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'GET' });
+      if (method !== 'GET')
+        return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'GET' });
       if (!config.enabled) return jsonResponse({ error: 'Accounts are not configured' }, 503);
       const state = randomToken();
       const returnTo = safeReturnPath(url.searchParams.get('returnTo'));
@@ -346,23 +378,30 @@ export async function handleAccountsRequest(request, env, deps = {}) {
         state,
       }).toString();
       const response = redirect(authorize.toString());
-      return appendCookies(response, [oauthCookie(request, env, `${state}.${encodedReturn}`, OAUTH_STATE_SECONDS)]);
+      return appendCookies(response, [
+        oauthCookie(request, env, `${state}.${encodedReturn}`, OAUTH_STATE_SECONDS),
+      ]);
     }
 
     if (path === '/api/auth/discord/callback') {
-      if (method !== 'GET') return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'GET' });
+      if (method !== 'GET')
+        return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'GET' });
       if (!config.enabled) return jsonResponse({ error: 'Accounts are not configured' }, 503);
       return oauthCallback(request, env, config, { fetchImpl, now });
     }
 
     if (path === '/api/auth/me') {
-      if (method !== 'GET') return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'GET' });
-      if (!config.enabled) return jsonResponse({ enabled: false, authenticated: false, profile: null });
+      if (method !== 'GET')
+        return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'GET' });
+      if (!config.enabled)
+        return jsonResponse({ enabled: false, authenticated: false, profile: null });
       const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
       const session = await verifySession(token, config.sessionSecret, now());
       if (!session) {
         const response = jsonResponse({ enabled: true, authenticated: false, profile: null });
-        return token ? appendCookies(response, [clearCookie(SESSION_COOKIE, request, env)]) : response;
+        return token
+          ? appendCookies(response, [clearCookie(SESSION_COOKIE, request, env)])
+          : response;
       }
       const row = await loadPlayer(env, session.sub);
       if (!row) return jsonResponse({ enabled: true, authenticated: false, profile: null });
@@ -370,7 +409,8 @@ export async function handleAccountsRequest(request, env, deps = {}) {
     }
 
     if (path === '/api/auth/logout') {
-      if (method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'POST' });
+      if (method !== 'POST')
+        return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'POST' });
       const response = jsonResponse({ ok: true, enabled: config.enabled });
       return appendCookies(response, [
         clearCookie(SESSION_COOKIE, request, env),
@@ -379,7 +419,8 @@ export async function handleAccountsRequest(request, env, deps = {}) {
     }
 
     if (path === '/api/account/profile') {
-      if (method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'POST' });
+      if (method !== 'POST')
+        return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'POST' });
       if (!config.enabled) return jsonResponse({ error: 'Accounts are not configured' }, 503);
       const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
       const session = await verifySession(token, config.sessionSecret, now());
@@ -396,11 +437,24 @@ export async function handleAccountsRequest(request, env, deps = {}) {
       }
       const profile = sanitizeAccountProfile(input, current);
       const updatedAt = now();
-      await env.DB.prepare(`
+      await env.DB.prepare(
+        `
         UPDATE players SET
           username = ?, skin = ?, trail = ?, form = ?, blast = ?, color = ?, updated_at = ?
         WHERE discord_id = ?
-      `).bind(profile.name, profile.skin, profile.trail, profile.form, profile.blast, profile.color, updatedAt, session.sub).run();
+      `,
+      )
+        .bind(
+          profile.name,
+          profile.skin,
+          profile.trail,
+          profile.form,
+          profile.blast,
+          profile.color,
+          updatedAt,
+          session.sub,
+        )
+        .run();
       return jsonResponse({ ok: true, profile: { ...profile, username: profile.name } });
     }
 

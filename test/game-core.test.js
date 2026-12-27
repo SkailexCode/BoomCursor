@@ -47,7 +47,7 @@ test('game-core : salon privé à deux, seul l’hôte lance, snapshots émis', 
 
   core.message(host, 'room:create', { name: 'Host', color: '#e8590c' });
   const code = host.find('room:state')?.code;
-  assert.match(code, /^[A-Z0-9]{4}$/);
+  assert.match(code, /^[A-Z0-9]{6}$/);
 
   core.message(friend, 'room:join', { code, profile: { name: 'Friend' } });
   assert.equal(friend.find('room:state')?.players?.length, 2);
@@ -89,12 +89,12 @@ test('game-core : téléportage ramené, dash en spam accepté une seule fois', 
 
   const me = host.find('match:start').players.find((p) => p.id === 'h');
   const t0 = Date.now();
-  let now = tickFor(core, t0, 4);
+  tickFor(core, t0, 4);
 
   // Positions honnêtes répétées (comme le client à 20 Hz) puis saut brutal.
   for (let i = 0; i < 6; i++) core.message(host, 'pos', { x: me.x, y: me.y });
   core.message(host, 'pos', { x: 900, y: 900 });
-  now = tickFor(core, now, 6);
+  tickFor(core, t0 + 4 * 50, 6);
   const row = host.find('match:snap')?.p?.find((r) => r[0] === 'h');
   assert.ok(row, 'ligne du joueur dans le snapshot');
   const moved = Math.hypot(row[1] - me.x, row[2] - me.y);

@@ -33,7 +33,15 @@ const FORM_SCALE = {
 /**
  * Dessine la flèche de curseur.
  */
-export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, shadow = true, form = 'arrow', stretch = 1 } = {}) {
+export function drawCursorShape(
+  ctx,
+  x,
+  y,
+  size,
+  tilt,
+  color,
+  { outline = 2.2, shadow = true, form = 'arrow', stretch = 1 } = {},
+) {
   const s = size / ARROW_H;
   const [fx, fy] = FORM_SCALE[form] || FORM_SCALE.arrow;
   ctx.save();
@@ -46,8 +54,14 @@ export function drawCursorShape(ctx, x, y, size, tilt, color, { outline = 2.2, s
   // la hitbox ne bouge pas. Repli vectoriel si canvas indisponible.
   const sprite = getCursorSprite(form, color);
   if (sprite) {
-    const s = size / ARROW_H;
-    ctx.drawImage(sprite.canvas, -sprite.axU * s, -sprite.ayU * s, sprite.wU * s, sprite.hU * s);
+    const ss = size / ARROW_H;
+    ctx.drawImage(
+      sprite.canvas,
+      -sprite.axU * ss,
+      -sprite.ayU * ss,
+      sprite.wU * ss,
+      sprite.hU * ss,
+    );
     ctx.restore();
     return;
   }
@@ -350,7 +364,13 @@ function drawStatusRings(ctx, sx, sy, radius, player, isSelf, time) {
 /**
  * Dessine un curseur complet (traînée + flèche + pseudo + jauge).
  */
-export function drawPlayer(ctx, player, project, scale, { isSelf = false, time = 0, showName = true } = {}) {
+export function drawPlayer(
+  ctx,
+  player,
+  project,
+  scale,
+  { isSelf = false, time = 0, showName = true } = {},
+) {
   if (!player.alive) return;
   const [sx, sy] = project(player.pos.x, player.pos.y);
 
@@ -409,11 +429,19 @@ export function drawPlayer(ctx, player, project, scale, { isSelf = false, time =
   }
   const stretch = 1 + clamp(speed / 2800, 0, 0.38);
 
-  drawCursorShape(ctx, sx - clampedSize * 0.18, sy - clampedSize * 0.32, clampedSize, CONFIG.cursor.tilt + lean, player.color, {
-    outline: isSelf ? 2.4 : 2,
-    form: player.form,
-    stretch,
-  });
+  drawCursorShape(
+    ctx,
+    sx - clampedSize * 0.18,
+    sy - clampedSize * 0.32,
+    clampedSize,
+    CONFIG.cursor.tilt + lean,
+    player.color,
+    {
+      outline: isSelf ? 2.4 : 2,
+      form: player.form,
+      stretch,
+    },
+  );
 
   if (showName) drawNamePill(ctx, sx, sy + clampedSize * 0.72, player.name, { isSelf });
 }

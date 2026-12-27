@@ -13,7 +13,7 @@
  */
 
 import { CONFIG } from '../config.js';
-import { TAU, clamp, clampZoom, damp, zoomFactorFromWheel } from '../utils/math.js';
+import { clamp, clampZoom, damp, zoomFactorFromWheel } from '../utils/math.js';
 import { drawArena } from './arena.js';
 import { drawPlayer } from './cursors.js';
 import { drawTnt, drawMine, drawPickup, WindVisuals, drawLaser } from './hazards.js';
@@ -114,7 +114,10 @@ export class Renderer {
   /** Molette : deltaY > 0 (bas) dézoome, deltaY < 0 (haut) zoome. */
   zoomByWheel(deltaY) {
     if (!Number.isFinite(deltaY) || !deltaY) return;
-    this.zoomTarget = clampZoom(this.zoomTarget * zoomFactorFromWheel(deltaY, CONFIG.camera), CONFIG.camera);
+    this.zoomTarget = clampZoom(
+      this.zoomTarget * zoomFactorFromWheel(deltaY, CONFIG.camera),
+      CONFIG.camera,
+    );
   }
 
   /** Pas de zoom clavier (± ×1,18). */
@@ -159,8 +162,16 @@ export class Renderer {
         break;
       }
       case 'shockwave': {
-        this.particles.ring(ev.x, ev.y, ev.radius, { color: ev.color || '#1b1712', width: 4, max: 0.34 });
-        this.particles.ring(ev.x, ev.y, ev.radius * 0.62, { color: '#f2ede3', width: 2, max: 0.26 });
+        this.particles.ring(ev.x, ev.y, ev.radius, {
+          color: ev.color || '#1b1712',
+          width: 4,
+          max: 0.34,
+        });
+        this.particles.ring(ev.x, ev.y, ev.radius * 0.62, {
+          color: '#f2ede3',
+          width: 2,
+          max: 0.26,
+        });
         this.particles.burst(ev.x, ev.y, ev.color || '#e8590c', ev.isHuman ? 10 : 5, 240);
         this.shakeAmp = Math.min(CONFIG.feel.shakeMax, this.shakeAmp + (ev.isHuman ? 4 : 2));
         break;
@@ -176,7 +187,11 @@ export class Renderer {
           life: 0.95,
         });
         if (ev.combo > 1) {
-          this.particles.text(ev.x, ev.y - 14, `+${ev.score}`, { color: '#1b1712', size: 12, life: 0.8 });
+          this.particles.text(ev.x, ev.y - 14, `+${ev.score}`, {
+            color: '#1b1712',
+            size: 12,
+            life: 0.8,
+          });
         }
         this.shakeAmp = Math.min(CONFIG.feel.shakeMax, this.shakeAmp + 1.2);
         break;
@@ -192,12 +207,20 @@ export class Renderer {
           life: 0.95,
         });
         if (ev.combo > 1) {
-          this.particles.text(ev.x, ev.y - 12, `+${ev.score}`, { color: '#1b1712', size: 12, life: 0.8 });
+          this.particles.text(ev.x, ev.y - 12, `+${ev.score}`, {
+            color: '#1b1712',
+            size: 12,
+            life: 0.8,
+          });
         }
         break;
       }
       case 'mine-place': {
-        this.particles.ring(ev.x, ev.y, 40, { color: ev.color || '#c92a2a', width: 2.4, max: 0.35 });
+        this.particles.ring(ev.x, ev.y, 40, {
+          color: ev.color || '#c92a2a',
+          width: 2.4,
+          max: 0.35,
+        });
         break;
       }
       case 'dash-wall': {
@@ -218,7 +241,11 @@ export class Renderer {
         this.particles.ring(ev.x, ev.y, 70, { color: '#1971c2', width: 4, max: 0.42 });
         this.particles.burst(ev.x, ev.y, '#1971c2', 12, 260);
         if (ev.isHuman) {
-          this.particles.text(ev.x, ev.y - 28, 'BOUCLIER !', { color: '#1971c2', size: 13, life: 0.9 });
+          this.particles.text(ev.x, ev.y - 28, 'BOUCLIER !', {
+            color: '#1971c2',
+            size: 13,
+            life: 0.9,
+          });
         }
         break;
       }
@@ -294,8 +321,7 @@ export class Renderer {
       this.zoom += (this.zoomTarget - this.zoom) * damp(camCfg.smoothRate, dt);
       const follow = clamp((this.zoom - 1) * camCfg.followGain, 0, camCfg.followMax);
       // Spectateur : la caméra cadre pleinement le joueur suivi.
-      const specTarget =
-        typeof game.spectateTarget === 'function' ? game.spectateTarget() : null;
+      const specTarget = typeof game.spectateTarget === 'function' ? game.spectateTarget() : null;
       const hum =
         specTarget && specTarget.alive
           ? specTarget
@@ -327,11 +353,15 @@ export class Renderer {
 
     /* ---------- 1. Arène (espace monde) ---------- */
     ctx.save();
-    ctx.translate(this.cx + this.shakeX - this.camX * this.scale, this.cy + this.shakeY - this.camY * this.scale);
+    ctx.translate(
+      this.cx + this.shakeX - this.camX * this.scale,
+      this.cy + this.shakeY - this.camY * this.scale,
+    );
     ctx.scale(this.scale, this.scale);
     drawArena(ctx, { zone: game.zone, time: this.time, scale: this.scale });
     const laserState = game.getLaserState?.();
-    if (laserState) drawLaser(ctx, laserState, game.zone.radius, this.time, this.scale, game.zone.x, game.zone.y);
+    if (laserState)
+      drawLaser(ctx, laserState, game.zone.radius, this.time, this.scale, game.zone.x, game.zone.y);
     ctx.restore();
 
     /* ---------- 2. Traînées de vent ---------- */
@@ -400,5 +430,4 @@ export class Renderer {
     // La vignette de bord est gérée en CSS (#danger-vignette, cf. hud.js) :
     // un dégradé plein écran en canvas coûtait très cher pour rien.
   }
-
 }

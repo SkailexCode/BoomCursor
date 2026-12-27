@@ -46,7 +46,10 @@ export class AudioEngine {
           const origStart = o.start.bind(o);
           o.start = (when = 0) => {
             try {
-              o.detune.setValueAtTime(1200 * Math.log2(Math.max(0.05, this.pitch || 1)), this.ctx.currentTime);
+              o.detune.setValueAtTime(
+                1200 * Math.log2(Math.max(0.05, this.pitch || 1)),
+                this.ctx.currentTime,
+              );
             } catch {
               /* detune indisponible : hauteur inchangée */
             }

@@ -80,7 +80,7 @@ export class TntField {
    * @returns liste d'explosions {x, y, radius, wave, power, mega}
    */
   update(dt, ctx) {
-    const { zone, players, human } = ctx;
+    const { zone } = ctx;
     const k = this.#k(zone.time);
     const booms = [];
 
@@ -135,7 +135,15 @@ export class TntField {
       if (t.fuse >= t.duration) {
         this.list.splice(i, 1);
         const power = t.mega ? 1.5 : t.radius / this.cfg.radiusTo;
-        booms.push({ id: t.id, x: t.x, y: t.y, radius: t.radius, wave: t.wave, power, mega: !!t.mega });
+        booms.push({
+          id: t.id,
+          x: t.x,
+          y: t.y,
+          radius: t.radius,
+          wave: t.wave,
+          power,
+          mega: !!t.mega,
+        });
         ctx.events.push({
           type: 'boom',
           x: t.x,
@@ -292,7 +300,10 @@ export class TntField {
     if (zone.radius <= 0) return 'mega';
     this.wave++;
     const m = this.cfg.mega;
-    const spaceScale = Math.min(1, 0.5 + 0.5 * (zone.radius / CONFIG.ZONE_PHASES.classic.startRadius));
+    const spaceScale = Math.min(
+      1,
+      0.5 + 0.5 * (zone.radius / CONFIG.ZONE_PHASES.classic.startRadius),
+    );
     const alive = players.filter((p) => p.alive);
     const target =
       human && human.alive && this.rng() < 0.55
@@ -378,7 +389,8 @@ export class WindSystem {
       const ramp = this.cfg.ramp;
       let env;
       if (this.elapsed < ramp) env = this.elapsed / ramp;
-      else if (this.elapsed > this.duration - ramp) env = Math.max(0, (this.duration - this.elapsed) / ramp);
+      else if (this.elapsed > this.duration - ramp)
+        env = Math.max(0, (this.duration - this.elapsed) / ramp);
       else env = 1;
       this.envelope = clamp(env, 0, 1);
 
@@ -430,8 +442,12 @@ export class WindSystem {
     }
     this.dirX = Math.cos(angle);
     this.dirY = Math.sin(angle);
-    this.strength = lerp(this.cfg.strengthFrom, this.cfg.strengthTo, k) * this.rng.range(0.85, 1.15) * mult;
-    this.duration = lerp(this.cfg.durationFrom, this.cfg.durationTo, k) * this.rng.range(0.9, 1.1) * (mult > 1.2 ? 1.2 : 1);
+    this.strength =
+      lerp(this.cfg.strengthFrom, this.cfg.strengthTo, k) * this.rng.range(0.85, 1.15) * mult;
+    this.duration =
+      lerp(this.cfg.durationFrom, this.cfg.durationTo, k) *
+      this.rng.range(0.9, 1.1) *
+      (mult > 1.2 ? 1.2 : 1);
     this.elapsed = 0;
     this.active = true;
     this.envelope = 0;

@@ -75,7 +75,7 @@ export function drawArena(ctx, { zone, time, scale }) {
     ctx.moveTo(safe, 0);
     ctx.arc(0, 0, safe, 0, TAU, true);
   }
-  ctx.fillStyle = `rgba(${stormRGB},${hc ? 0.16 : 0.20})`;
+  ctx.fillStyle = `rgba(${stormRGB},${hc ? 0.16 : 0.2})`;
   ctx.fill('evenodd');
   ctx.clip('evenodd');
 
@@ -165,7 +165,8 @@ export function drawArena(ctx, { zone, time, scale }) {
   /* ---------------- couloir et flèche half / shift ---------------- */
   const dist = hasTarget ? Math.hypot(targetX, targetY) : 0;
   const exceeds = hasTarget && (dist + targetR > safe + px(4) || dist > safe + px(4));
-  const showTrail = (state === 'half' || state === 'shift') && hasTarget && exceeds && dist > px(24);
+  const showTrail =
+    (state === 'half' || state === 'shift') && hasTarget && exceeds && dist > px(24);
   if (showTrail) {
     const ux = targetX / dist;
     const uy = targetY / dist;
@@ -187,9 +188,15 @@ export function drawArena(ctx, { zone, time, scale }) {
     ctx.lineWidth = px(2);
     const ah = px(11);
     ctx.beginPath();
-    ctx.moveTo(ux * tip + Math.cos(ang + Math.PI - 0.42) * ah, uy * tip + Math.sin(ang + Math.PI - 0.42) * ah);
+    ctx.moveTo(
+      ux * tip + Math.cos(ang + Math.PI - 0.42) * ah,
+      uy * tip + Math.sin(ang + Math.PI - 0.42) * ah,
+    );
     ctx.lineTo(ux * tip, uy * tip);
-    ctx.lineTo(ux * tip + Math.cos(ang + Math.PI + 0.42) * ah, uy * tip + Math.sin(ang + Math.PI + 0.42) * ah);
+    ctx.lineTo(
+      ux * tip + Math.cos(ang + Math.PI + 0.42) * ah,
+      uy * tip + Math.sin(ang + Math.PI + 0.42) * ah,
+    );
     ctx.stroke();
     ctx.restore();
   }
@@ -205,7 +212,9 @@ export function drawArena(ctx, { zone, time, scale }) {
     ctx.stroke();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = mainC;
-    ctx.lineWidth = px((hc ? 4 : 3.2) + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.8 : 0));
+    ctx.lineWidth = px(
+      (hc ? 4 : 3.2) + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.8 : 0),
+    );
     ctx.beginPath();
     ctx.arc(0, 0, safe, 0, TAU);
     ctx.stroke();

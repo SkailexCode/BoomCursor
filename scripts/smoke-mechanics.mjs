@@ -31,13 +31,23 @@ function connect(name) {
   };
   socket.on('message', (data) => {
     let msg;
-    try { msg = JSON.parse(String(data)); } catch { return; }
-    if (msg.event === '__id') { wrapper.id = msg.payload?.id || null; return; }
+    try {
+      msg = JSON.parse(String(data));
+    } catch {
+      return;
+    }
+    if (msg.event === '__id') {
+      wrapper.id = msg.payload?.id || null;
+      return;
+    }
     if (msg.event === '__pong') return;
     fire(msg.event, msg.payload);
   });
   socket.on('open', () => fire('connect'));
-  socket.on('error', (e) => { console.error(`[${name}] erreur WS:`, e.message); fire('connect_error', e); });
+  socket.on('error', (e) => {
+    console.error(`[${name}] erreur WS:`, e.message);
+    fire('connect_error', e);
+  });
   const wrapper = {
     id: null,
     on(ev, cb) {
@@ -47,13 +57,18 @@ function connect(name) {
       return wrapper;
     },
     off(ev, cb) {
-      handlers.set(ev, (handlers.get(ev) || []).filter((f) => f !== cb));
+      handlers.set(
+        ev,
+        (handlers.get(ev) || []).filter((f) => f !== cb),
+      );
       return wrapper;
     },
     emit(ev, payload) {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: ev, payload }));
     },
-    disconnect() { socket.close(); },
+    disconnect() {
+      socket.close();
+    },
   };
   return wrapper;
 }
@@ -100,7 +115,14 @@ const host = connect('host');
 const friend = connect('friend');
 await Promise.all([waitFor(host, 'connect', 8000), waitFor(friend, 'connect', 8000)]);
 
-const profile = (name) => ({ name, color: '#e8590c', skin: 'orange', trail: 'fade', form: 'arrow', blast: 'classic' });
+const profile = (name) => ({
+  name,
+  color: '#e8590c',
+  skin: 'orange',
+  trail: 'fade',
+  form: 'arrow',
+  blast: 'classic',
+});
 host.emit('room:create', profile('Host'));
 const roomState = await waitFor(host, 'room:state', 8000, (p) => p?.code);
 friend.emit('room:join', { code: roomState.code, profile: profile('Friend') });
@@ -111,18 +133,30 @@ check('match démarré', !!start);
 
 const hostRow = await snapRow(host, host.id);
 const friendRow = await snapRow(friend, friend.id);
-check('snapshots reçus (lignes étendues ≥ 8 champs)', !!hostRow && hostRow.length >= 8, `row=${hostRow}`);
+check(
+  'snapshots reçus (lignes étendues ≥ 8 champs)',
+  !!hostRow && hostRow.length >= 8,
+  `row=${hostRow}`,
+);
 
 /* --- 1. Impulsion chargée via payload clampé (repli serveur) --- */
 const dashPromise = waitFor(friend, 'match:dash', 4000, (p) => p?.id === host.id);
 host.emit('dash', { x: hostRow[1], y: hostRow[2], dx: 1, dy: 0, chargeMs: 900 });
 const dash1 = await dashPromise.catch(() => null);
 check('dash chargé (payload) : charge = 100 %', dash1?.charge === 1, `charge=${dash1?.charge}`);
-check('dash chargé (payload) : rayon ×1,35', dash1?.radius === Math.round(195 * 1.35), `radius=${dash1?.radius}`);
+check(
+  'dash chargé (payload) : rayon ×1,35',
+  dash1?.radius === Math.round(195 * 1.35),
+  `radius=${dash1?.radius}`,
+);
 
 /* Cooldown : un second dash immédiat doit être refusé */
 let secondDash = null;
-const secondPromise = waitFor(host, 'match:dash', 1200, (p) => p?.id === host.id).then((p) => { secondDash = p; }).catch(() => {});
+const secondPromise = waitFor(host, 'match:dash', 1200, (p) => p?.id === host.id)
+  .then((p) => {
+    secondDash = p;
+  })
+  .catch(() => {});
 host.emit('dash', { x: hostRow[1], y: hostRow[2], dx: 1, dy: 0, chargeMs: 900 });
 await secondPromise;
 check('cooldown serveur : second dash refusé', secondDash === null);
@@ -133,7 +167,11 @@ friend.emit('charge-start');
 await sleep(1000);
 friend.emit('dash', { x: friendRow[1], y: friendRow[2], dx: 0, dy: 1, chargeMs: 0 });
 const dash2 = await dash2Promise.catch(() => null);
-check('dash chargé (mesure serveur) : charge ≥ 90 %', dash2 && dash2.charge >= 0.9, `charge=${dash2?.charge}`);
+check(
+  'dash chargé (mesure serveur) : charge ≥ 90 %',
+  dash2 && dash2.charge >= 0.9,
+  `charge=${dash2?.charge}`,
+);
 
 /* --- 3. Vortex : drapeau snapshot on/off --- */
 friend.emit('vortex', { on: true });
@@ -150,11 +188,24 @@ const minePromise = waitFor(friend, 'match:mine', 4000, (p) => p?.ownerId === ho
 host.emit('mine');
 const mine = await minePromise.catch(() => null);
 check('mine posée et diffusée', !!mine?.id, `id=${mine?.id}`);
-const boomPromise = waitFor(friend, 'match:mine-boom', 6000, (p) => p?.ownerId === host.id && !p?.expired);
+const boomPromise = waitFor(
+  friend,
+  'match:mine-boom',
+  6000,
+  (p) => p?.ownerId === host.id && !p?.expired,
+);
 const boom = await boomPromise.catch(() => null);
-check('mine détonée à l’approche (poseur debout dessus)', !!boom, boom ? `en (${boom.x}, ${boom.y})` : 'timeout');
+check(
+  'mine détonée à l’approche (poseur debout dessus)',
+  !!boom,
+  boom ? `en (${boom.x}, ${boom.y})` : 'timeout',
+);
 
 host.disconnect();
 friend.disconnect();
-console.log(failures === 0 ? '\nSMOKE MÉCANIQUES : TOUT PASSE ✅' : `\nSMOKE MÉCANIQUES : ${failures} ÉCHEC(S) ❌`);
+console.log(
+  failures === 0
+    ? '\nSMOKE MÉCANIQUES : TOUT PASSE ✅'
+    : `\nSMOKE MÉCANIQUES : ${failures} ÉCHEC(S) ❌`,
+);
 process.exit(failures === 0 ? 0 : 1);

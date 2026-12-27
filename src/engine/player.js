@@ -25,7 +25,17 @@ import { clamp, damp } from '../utils/math.js';
 let nextId = 1;
 
 export class Player {
-  constructor({ name, isBot = false, skin, color, trail = 'fade', form = 'arrow', blast = 'classic', x = 0, y = 0 }) {
+  constructor({
+    name,
+    isBot = false,
+    skin,
+    color,
+    trail = 'fade',
+    form = 'arrow',
+    blast = 'classic',
+    x = 0,
+    y = 0,
+  }) {
     this.id = isBot ? `bot-${nextId++}` : 'you';
     this.name = name;
     this.isBot = isBot;

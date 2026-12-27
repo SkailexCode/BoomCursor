@@ -16,7 +16,7 @@ import { hexAlpha } from '../renderer/cursors.js';
 export class EndScreen {
   constructor(
     root = document,
-    { onReplay, onMenu, onSpectate, onSkins, onCopy, onWatchReplay, onExportVideo, onExportClip } = {},
+    { onReplay, onMenu, onSpectate, onSkins, onCopy, onWatchReplay, onExportVideo } = {},
   ) {
     this.overlay = root.getElementById('overlay-end');
     this.el = {
@@ -52,8 +52,14 @@ export class EndScreen {
     this.el.skins?.addEventListener('click', stop(onSkins));
     this.el.copy?.addEventListener('click', stop(onCopy));
     this.el.watchReplay?.addEventListener('click', stop(onWatchReplay));
-    this.el.exportVideo?.addEventListener('click', stop(() => onExportVideo?.(false)));
-    this.el.exportClip?.addEventListener('click', stop(() => onExportVideo?.(true)));
+    this.el.exportVideo?.addEventListener(
+      'click',
+      stop(() => onExportVideo?.(false)),
+    );
+    this.el.exportClip?.addEventListener(
+      'click',
+      stop(() => onExportVideo?.(true)),
+    );
   }
 
   /** @param {object} result résultat du Game */
@@ -66,7 +72,8 @@ export class EndScreen {
     if (this.el.exportVideo) this.el.exportVideo.hidden = !supported;
     if (this.el.exportClip) this.el.exportClip.hidden = !supported;
     if (this.el.note && !supported) {
-      this.el.note.textContent = 'Export vidéo non supporté par ce navigateur — le replay reste regardable.';
+      this.el.note.textContent =
+        'Export vidéo non supporté par ce navigateur — le replay reste regardable.';
     }
   }
 
@@ -83,7 +90,13 @@ export class EndScreen {
     el.badge.classList.toggle('is-top3', top3);
     el.badge.classList.toggle('is-win', win);
 
-    el.title.textContent = survie ? 'Survie terminée' : win ? 'Victoire !' : top3 ? 'Sur le podium' : 'Éliminé !';
+    el.title.textContent = survie
+      ? 'Survie terminée'
+      : win
+        ? 'Victoire !'
+        : top3
+          ? 'Sur le podium'
+          : 'Éliminé !';
     el.title.classList.toggle('is-win', win || top3);
 
     const causeTxt =

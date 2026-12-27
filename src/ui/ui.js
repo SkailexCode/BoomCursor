@@ -264,8 +264,16 @@ export class UI {
     this._lastQueueCount = count;
     if (kicker) {
       if (connecting) kicker.textContent = 'CONNEXION AU SERVEUR…';
-      else if (online && count >= need) kicker.textContent = you ? 'FILE COMPLÈTE · À TOI DE JOUER' : 'FILE COMPLÈTE · DÉPART IMMINENT';
-      else kicker.textContent = online ? (you ? 'TU ES DANS LA FILE' : 'ARÈNE PUBLIQUE') : 'SERVEUR HORS LIGNE';
+      else if (online && count >= need)
+        kicker.textContent = you
+          ? 'FILE COMPLÈTE · À TOI DE JOUER'
+          : 'FILE COMPLÈTE · DÉPART IMMINENT';
+      else
+        kicker.textContent = online
+          ? you
+            ? 'TU ES DANS LA FILE'
+            : 'ARÈNE PUBLIQUE'
+          : 'SERVEUR HORS LIGNE';
     }
     if (cta) {
       if (connecting) {
@@ -610,10 +618,19 @@ export class UI {
     const errorBox = document.getElementById('room-error');
     const errorText = document.getElementById('room-error-text');
 
-    let serverState = { status: 'connecting', detail: 'Vérification du serveur WebSocket natif…', url: '', latencyMs: null };
+    let serverState = {
+      status: 'connecting',
+      detail: 'Vérification du serveur WebSocket natif…',
+      url: '',
+      latencyMs: null,
+    };
     let pendingAction = null;
 
-    const normalize = (v) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    const normalize = (v) =>
+      (v || '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, CONFIG.network.roomCodeLength);
 
     const syncButtons = () => {
       const busy = !!pendingAction;
@@ -677,13 +694,13 @@ export class UI {
             ? `Connecté à ${serverState.url}`
             : 'Liaison temps réel prête pour les salons privés.';
         } else if (st === 'connecting') {
-          statusDetail.textContent = serverState.detail || 'Vérification du serveur WebSocket natif…';
+          statusDetail.textContent =
+            serverState.detail || 'Vérification du serveur WebSocket natif…';
         } else {
           let hostInfo = '';
           if (serverState.url) hostInfo = ` (${serverState.url})`;
           if (serverState.reason === 'static-host') {
-            statusDetail.textContent =
-              `${serverState.detail} Ouvre le jeu depuis l'adresse serveur hébergée ou ajoute ?server=https://… à l'URL.`;
+            statusDetail.textContent = `${serverState.detail} Ouvre le jeu depuis l'adresse serveur hébergée ou ajoute ?server=https://… à l'URL.`;
           } else {
             statusDetail.textContent = `${serverState.detail || 'Impossible de joindre le serveur WebSocket natif.'}${hostInfo}`;
           }
@@ -691,7 +708,11 @@ export class UI {
       }
 
       if (st === 'online' && errorBox && !errorBox.hidden) {
-        if (/serveur|socket\.io|délai dépassé|injoignable|hébergeur statique/i.test(errorText?.textContent || '')) {
+        if (
+          /serveur|socket\.io|délai dépassé|injoignable|hébergeur statique/i.test(
+            errorText?.textContent || '',
+          )
+        ) {
           this.setRoomError('');
         }
       }
@@ -715,7 +736,7 @@ export class UI {
 
     codeInput?.addEventListener('input', () => {
       codeInput.value = normalize(codeInput.value);
-      if (codeInput.value.length === 4) this.setRoomError('');
+      if (codeInput.value.length === CONFIG.network.roomCodeLength) this.setRoomError('');
     });
 
     // Salon présent dans l'URL (?room=XXXX)
@@ -807,9 +828,9 @@ export class UI {
     joinBtn?.addEventListener('click', () => {
       this.audio.unlock();
       const code = normalize(codeInput.value);
-      if (code.length < 4) {
+      if (code.length < CONFIG.network.roomCodeLength) {
         this.audio.error?.();
-        const msg = 'Entre un code de salon à 4 caractères.';
+        const msg = `Entre un code de salon à ${CONFIG.network.roomCodeLength} caractères.`;
         this.setRoomError(msg);
         this.toast(msg, 'warn');
         return;
@@ -930,7 +951,7 @@ export class UI {
     if (title && sub && note) {
       title.textContent = online ? 'En ligne' : 'Pause';
       sub.textContent = online
-        ? "La partie continue sans toi. Reprends vite, ou quitte le match."
+        ? 'La partie continue sans toi. Reprends vite, ou quitte le match.'
         : 'Le pointeur est libéré. Clique pour reprendre.';
       note.textContent = online
         ? 'Échap pour reprendre'

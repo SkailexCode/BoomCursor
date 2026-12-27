@@ -17,13 +17,39 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createGameCore } from './game-core.js';
-
+import {
+  WS_MAX_PAYLOAD_BYTES,
+  parseAllowedOrigins,
+  isAllowedOrigin,
+  securityHeaders,
+  ipFromNodeRequest,
+} from './core/security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const DEFAULT_STATIC_DIR = fs.existsSync(path.join(ROOT, 'dist', 'index.html')) ? 'dist' : '.';
 const STATIC_DIR = path.resolve(ROOT, process.env.STATIC_DIR || DEFAULT_STATIC_DIR);
 const PORT = Number(process.env.PORT || 3000);
+/* Durcissement : origines WS autorisées (ALLOWED_ORIGINS, virgules),
+   en-têtes de sécurité, IP réelle seulement derrière un proxy de confiance. */
+const ALLOWED_ORIGINS = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
+const SECURITY_HEADERS = securityHeaders(ALLOWED_ORIGINS);
+const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
+const logger = {
+  info(...args) {
+    if (process.env.LOG_FORMAT === 'json') {
+      console.log(
+        JSON.stringify({
+          ts: new Date().toISOString(),
+          level: 'info',
+          msg: args.map(String).join(' '),
+        }),
+      );
+    } else {
+      console.log(`[${new Date().toISOString()}]`, ...args);
+    }
+  },
+};
 
 /** Places dans une partie. */
 const MAX_PLAYERS = 15;
@@ -61,14 +87,15 @@ const staticCache = new Map();
 function cacheControlFor(filePath, ext) {
   if (ext === '.html') return 'no-cache, no-store, must-revalidate';
   const base = filePath.split('/').pop();
-  if (/^index-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(base)) return 'public, max-age=31536000, immutable';
+  if (/^index-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(base))
+    return 'public, max-age=31536000, immutable';
   if (filePath.startsWith('/assets/')) return 'public, max-age=86400';
   return 'public, max-age=60';
 }
 
-
 const core = createGameCore({
   queueMaxWait: Number(process.env.QUEUE_MAX_WAIT || 18000),
+  logger,
 });
 setInterval(() => core.tick(), 50);
 
@@ -82,6 +109,7 @@ const server = http.createServer((req, res) => {
       'access-control-allow-headers': 'content-type',
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
+      ...SECURITY_HEADERS,
     };
     if (req.method === 'OPTIONS') {
       res.writeHead(204, corsHeaders).end();
@@ -97,6 +125,7 @@ const server = http.createServer((req, res) => {
     'access-control-allow-methods': 'GET, HEAD, OPTIONS',
     'access-control-allow-headers': 'content-type',
     'x-content-type-options': 'nosniff',
+    ...SECURITY_HEADERS,
     'referrer-policy': 'no-referrer',
   };
 
@@ -174,7 +203,9 @@ const server = http.createServer((req, res) => {
     const compressible = ['.html', '.js', '.mjs', '.css', '.json', '.svg'].includes(ext);
     if (compressible && /(?:^|,)\s*gzip\b/.test(req.headers['accept-encoding'] || '')) {
       if (entry.gz) {
-        res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' }).end(entry.gz);
+        res
+          .writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' })
+          .end(entry.gz);
         return;
       }
       zlib.gzip(entry.data, (gzErr, gz) => {
@@ -183,7 +214,9 @@ const server = http.createServer((req, res) => {
           return;
         }
         entry.gz = gz;
-        res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' }).end(gz);
+        res
+          .writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' })
+          .end(gz);
       });
       return;
     }
@@ -213,12 +246,19 @@ const server = http.createServer((req, res) => {
   });
 });
 
-
 /* ------------------------------------------------------------------ */
 /* Cœur de jeu + transport WebSocket natif (`/ws`, JSON)              */
 /* ------------------------------------------------------------------ */
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({
+  noServer: true,
+  // Les messages du jeu sont minuscules : 64 Kio borne largement les abus.
+  maxPayload: WS_MAX_PAYLOAD_BYTES,
+  verifyClient: (info, cb) => {
+    if (isAllowedOrigin(info.origin, ALLOWED_ORIGINS)) cb(true);
+    else cb(false, 403, 'Origin not allowed');
+  },
+});
 server.on('upgrade', (req, socket, head) => {
   let pathname = '/';
   try {
@@ -233,10 +273,10 @@ server.on('upgrade', (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   const session = {
     id: crypto.randomUUID(),
-    data: { matchId: null, room: null, _rl: {} },
+    data: { matchId: null, room: null, _rl: {}, ip: ipFromNodeRequest(req, TRUST_PROXY) },
     send(event, payload) {
       if (ws.readyState === 1) ws.send(JSON.stringify({ event, payload: payload ?? null }));
     },
@@ -268,8 +308,33 @@ wss.on('connection', (ws) => {
 /* Démarrage                                                          */
 /* ------------------------------------------------------------------ */
 
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info(`[shutdown] signal ${signal} reçu, fermeture propre…`);
+  const force = setTimeout(() => process.exit(0), 5000);
+  force.unref?.();
+  for (const client of wss.clients) {
+    try {
+      client.close(1001, 'server shutdown');
+    } catch {
+      /* socket déjà fermée */
+    }
+  }
+  wss.close(() => {
+    server.closeIdleConnections?.();
+    server.close(() => {
+      clearTimeout(force);
+      process.exit(0);
+    });
+  });
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`BoomCursor — serveur prêt sur http://0.0.0.0:${PORT}`);
-  console.log(`  statique : ${STATIC_DIR}`);
-  console.log(`  file publique : ${MAX_PLAYERS} joueurs · attente max ${QUEUE_MAX_WAIT} ms`);
+  logger.info(`BoomCursor — serveur prêt sur http://0.0.0.0:${PORT}`);
+  logger.info(`  statique : ${STATIC_DIR}`);
+  logger.info(`  file publique : ${MAX_PLAYERS} joueurs · attente max ${QUEUE_MAX_WAIT} ms`);
 });

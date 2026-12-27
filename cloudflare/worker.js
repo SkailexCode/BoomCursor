@@ -23,6 +23,13 @@
 
 import { createGameCore } from '../server/game-core.js';
 import { handleAccountsRequest } from './accounts.js';
+import {
+  parseAllowedOrigins,
+  isAllowedOrigin,
+  securityHeaders,
+  applySecurityHeaders,
+  ipFromHeaders,
+} from '../server/core/security.js';
 
 // Le front peut être hébergé sur une autre origine (ex. GitHub Pages) :
 // son appel cross-origin à `/health` exige ces en-têtes CORS pour que le
@@ -67,13 +74,33 @@ export class GameServer {
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
       }
-      return Response.json(this.core.health(), { headers: CORS_HEADERS });
+      return Response.json(this.core.health(), {
+        headers: {
+          ...CORS_HEADERS,
+          ...securityHeaders(parseAllowedOrigins(this.env?.ALLOWED_ORIGINS)),
+        },
+      });
     }
     if (!url.pathname.endsWith('/ws')) {
-      return new Response('Not found', { status: 404, headers: CORS_HEADERS });
+      return new Response('Not found', {
+        status: 404,
+        headers: {
+          ...CORS_HEADERS,
+          ...securityHeaders(parseAllowedOrigins(this.env?.ALLOWED_ORIGINS)),
+        },
+      });
     }
     if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
       return new Response('Upgrade required', { status: 426, headers: CORS_HEADERS });
+    }
+
+    if (
+      !isAllowedOrigin(
+        request.headers.get('Origin'),
+        parseAllowedOrigins(this.env?.ALLOWED_ORIGINS),
+      )
+    ) {
+      return new Response('Forbidden origin', { status: 403, headers: CORS_HEADERS });
     }
 
     const pair = new WebSocketPair();
@@ -83,7 +110,7 @@ export class GameServer {
 
     const session = {
       id: crypto.randomUUID(),
-      data: { matchId: null, room: null, _rl: {} },
+      data: { matchId: null, room: null, _rl: {}, ip: ipFromHeaders(request.headers) },
       _closed: false,
       send(event, payload) {
         try {
@@ -128,12 +155,13 @@ export default {
     // Les comptes sont same-origin avec les assets du Worker. Sans binding
     // D1 + secrets Discord, cette route répond simplement « non configuré ».
     const accountResponse = await handleAccountsRequest(request, env);
-    if (accountResponse) return accountResponse;
+    const allowedOrigins = parseAllowedOrigins(env?.ALLOWED_ORIGINS);
+    if (accountResponse) return applySecurityHeaders(accountResponse, allowedOrigins);
     if (url.pathname.endsWith('/ws') || url.pathname.endsWith('/health')) {
       const stub = env.GAME.get(env.GAME.idFromName('global'));
       return stub.fetch(request);
     }
-    if (env.ASSETS) return env.ASSETS.fetch(request);
-    return new Response('Not found', { status: 404 });
+    if (env.ASSETS) return applySecurityHeaders(await env.ASSETS.fetch(request), allowedOrigins);
+    return applySecurityHeaders(new Response('Not found', { status: 404 }), allowedOrigins);
   },
 };

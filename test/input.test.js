@@ -38,7 +38,9 @@ test('flèches en mode repli : le pointeur virtuel est amorcé puis déplacé', 
 test('keydown/keyup suivent les flèches et ignorent les champs texte', () => {
   const handlers = {};
   globalThis.window = {
-    addEventListener: (type, fn) => { handlers[type] = fn; },
+    addEventListener: (type, fn) => {
+      handlers[type] = fn;
+    },
     removeEventListener: () => {},
   };
   globalThis.document = {
@@ -52,7 +54,13 @@ test('keydown/keyup suivent les flèches et ignorent les champs texte', () => {
     input.enabled = true;
 
     let prevented = false;
-    handlers.keydown({ code: 'ArrowLeft', target: {}, preventDefault: () => { prevented = true; } });
+    handlers.keydown({
+      code: 'ArrowLeft',
+      target: {},
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
     assert.equal(input.keys.has('ArrowLeft'), true);
     assert.equal(prevented, true);
 
@@ -62,7 +70,9 @@ test('keydown/keyup suivent les flèches et ignorent les champs texte', () => {
     handlers.keydown({
       code: 'ArrowRight',
       target: { closest: () => true },
-      preventDefault: () => { prevented = true; },
+      preventDefault: () => {
+        prevented = true;
+      },
     });
     assert.equal(input.keys.has('ArrowRight'), false);
 

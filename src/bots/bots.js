@@ -35,7 +35,8 @@ export class BotBrain {
     this.persona = persona || CONFIG.bots.personas[0];
 
     // Réactivité : un bot faible met ~0,4 s à réaliser qu'une TNT vient de tomber.
-    this.thinkInterval = lerp(0.4, 0.12, skill) * lerp(1.15, 0.9, this.persona.wander > 1.3 ? 1 : 0);
+    this.thinkInterval =
+      lerp(0.4, 0.12, skill) * lerp(1.15, 0.9, this.persona.wander > 1.3 ? 1 : 0);
     this.timer = rng() * 0.3;
 
     this.speed =
@@ -103,7 +104,11 @@ export class BotBrain {
     // le couloir interpolé sert uniquement à anticiper le déplacement.
     const future = zone.futureCircle
       ? zone.futureCircle(this.lookahead)
-      : { x: zone.targetX ?? zone.x, y: zone.targetY ?? zone.y, r: zone.targetRadius ?? zone.radius };
+      : {
+          x: zone.targetX ?? zone.x,
+          y: zone.targetY ?? zone.y,
+          r: zone.targetRadius ?? zone.radius,
+        };
     const lookX = future.x;
     const lookY = future.y;
     const futureR = Math.max(0, future.r);
@@ -125,7 +130,9 @@ export class BotBrain {
       if (!laser || laser.phase === 'idle' || zone.radius <= 0) return 0;
       const halfWidth = (CONFIG.laser.halfWidth || 5) + this.margin;
       return laserHit(x, y, laser.angle, zone.radius, halfWidth, zone.x || 0, zone.y || 0)
-        ? laser.phase === 'active' ? 1 : 0.45
+        ? laser.phase === 'active'
+          ? 1
+          : 0.45
         : 0;
     };
 
@@ -221,7 +228,10 @@ export class BotBrain {
       const d = Math.hypot(p.pos.x - t.x, p.pos.y - t.y);
       if (d < boomR) {
         const remain = Math.max(0, t.duration - t.fuse);
-        maxDanger = Math.max(maxDanger, clamp(1 - d / boomR, 0, 1) * clamp(1.4 - remain * 0.35, 0.2, 1.4));
+        maxDanger = Math.max(
+          maxDanger,
+          clamp(1 - d / boomR, 0, 1) * clamp(1.4 - remain * 0.35, 0.2, 1.4),
+        );
       }
     }
     const outOfZone = clamp((currentDistance - hardLimit) / 80, 0, 1.6);
@@ -257,7 +267,8 @@ export function createBots(rng, count = CONFIG.bots.count) {
     const persona = personas[Math.floor(rng() * personas.length)];
 
     const angle = (i / count) * TAU + rng() * 0.3;
-    const radius = CONFIG.ZONE_PHASES.classic.startRadius * CONFIG.arena.spawnRadiusFactor * rng.range(0.75, 1);
+    const radius =
+      CONFIG.ZONE_PHASES.classic.startRadius * CONFIG.arena.spawnRadiusFactor * rng.range(0.75, 1);
     const player = new Player({
       name,
       isBot: true,

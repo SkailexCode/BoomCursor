@@ -32,13 +32,23 @@ function connect(name) {
   };
   socket.on('message', (data) => {
     let msg;
-    try { msg = JSON.parse(String(data)); } catch { return; }
-    if (msg.event === '__id') { wrapper.id = msg.payload?.id || null; return; }
+    try {
+      msg = JSON.parse(String(data));
+    } catch {
+      return;
+    }
+    if (msg.event === '__id') {
+      wrapper.id = msg.payload?.id || null;
+      return;
+    }
     if (msg.event === '__pong') return;
     fire(msg.event, msg.payload);
   });
   socket.on('open', () => fire('connect'));
-  socket.on('error', (e) => { console.error(`[${name}] erreur WS:`, e.message); fire('connect_error', e); });
+  socket.on('error', (e) => {
+    console.error(`[${name}] erreur WS:`, e.message);
+    fire('connect_error', e);
+  });
   const wrapper = {
     id: null,
     on(ev, cb) {
@@ -48,13 +58,18 @@ function connect(name) {
       return wrapper;
     },
     off(ev, cb) {
-      handlers.set(ev, (handlers.get(ev) || []).filter((f) => f !== cb));
+      handlers.set(
+        ev,
+        (handlers.get(ev) || []).filter((f) => f !== cb),
+      );
       return wrapper;
     },
     emit(ev, payload) {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: ev, payload }));
     },
-    disconnect() { socket.close(); },
+    disconnect() {
+      socket.close();
+    },
   };
   return wrapper;
 }
@@ -89,18 +104,22 @@ function waitFor(socket, event, timeoutMs, pred = () => true) {
 
 const host = connect('host');
 const friend = connect('friend');
-await Promise.all([
-  waitFor(host, 'connect', 8000),
-  waitFor(friend, 'connect', 8000),
-]);
+await Promise.all([waitFor(host, 'connect', 8000), waitFor(friend, 'connect', 8000)]);
 console.log(`connectés : host=${host.id} friend=${friend.id}`);
 
 /* --- salon privé : création + jonction par code --- */
-const profile = (name) => ({ name, color: '#e8590c', skin: 'orange', trail: 'fade', form: 'arrow', blast: 'classic' });
+const profile = (name) => ({
+  name,
+  color: '#e8590c',
+  skin: 'orange',
+  trail: 'fade',
+  form: 'arrow',
+  blast: 'classic',
+});
 host.emit('room:create', profile('Host'));
 const roomState = await waitFor(host, 'room:state', 8000, (p) => p?.code);
 const code = roomState.code;
-check('salon créé avec code', /^[A-Z0-9]{4}$/.test(code), code);
+check('salon créé avec code', /^[A-Z0-9]{6}$/.test(code), code);
 
 friend.emit('room:join', { code, profile: profile('Friend') });
 const joined = await waitFor(
@@ -119,7 +138,11 @@ const startF = waitFor(friend, 'match:start', 8000);
 host.emit('room:start');
 const [startHost, startFriend] = await Promise.all([startP, startF]);
 check('match démarré des deux côtés', !!startHost && !!startFriend, `total=${startHost?.total}`);
-check('salon complété par des bots (8 curseurs)', startHost.total === 8, `total=${startHost.total}`);
+check(
+  'salon complété par des bots (8 curseurs)',
+  startHost.total === 8,
+  `total=${startHost.total}`,
+);
 
 const myStart = startFriend.players.find((p) => p.id === friend.id);
 check('position de spawn connue', !!myStart, `(${myStart?.x}, ${myStart?.y})`);
@@ -129,8 +152,12 @@ let lastSnap = null;
 const dashEvents = [];
 const pickupSpawns = [];
 const arenaEvents = [];
-friend.on('match:snap', (s) => { lastSnap = s; });
-friend.on('match:dash', (d) => { if (d.id === friend.id) dashEvents.push(d); });
+friend.on('match:snap', (s) => {
+  lastSnap = s;
+});
+friend.on('match:dash', (d) => {
+  if (d.id === friend.id) dashEvents.push(d);
+});
 friend.on('match:pickup-spawn', (d) => pickupSpawns.push(d));
 friend.on('match:event', (d) => arenaEvents.push(d));
 // Fenêtre courte : on valide l'anti-triche AVANT la première TNT
@@ -149,7 +176,11 @@ friend.emit('pos', { x: 900, y: 900 });
 await sleep(350);
 const selfRow = lastSnap?.p?.find((r) => r[0] === friend.id);
 const distSpawn = selfRow ? Math.hypot(selfRow[1] - myStart.x, selfRow[2] - myStart.y) : Infinity;
-check('téléportage refusé (position toujours près du spawn)', distSpawn < 350, `déplacement=${Math.round(distSpawn)} px vivant=${selfRow?.[3]}`);
+check(
+  'téléportage refusé (position toujours près du spawn)',
+  distSpawn < 350,
+  `déplacement=${Math.round(distSpawn)} px vivant=${selfRow?.[3]}`,
+);
 
 /* --- anti-spam dash : deux dashs immédiats = un seul accepté --- */
 for (let i = 0; i < 4; i++) {
@@ -160,7 +191,11 @@ friend.emit('dash', { x: myStart.x, y: myStart.y, dx: 1, dy: 0 });
 await sleep(100);
 friend.emit('dash', { x: myStart.x, y: myStart.y, dx: 1, dy: 0 });
 await sleep(400);
-check('cooldown dash serveur respecté (1 dash accepté)', dashEvents.length === 1, `dashs=${dashEvents.length}`);
+check(
+  'cooldown dash serveur respecté (1 dash accepté)',
+  dashEvents.length === 1,
+  `dashs=${dashEvents.length}`,
+);
 
 /* --- bonus autoritaires : un pickup finit par apparaître (fenêtre
        élargie : intervalle serveur 7,5–13 s, hors de la zone à risque) --- */
@@ -179,7 +214,7 @@ if (WITH_EVENTS) {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline && arenaEvents.length === 0) await sleep(300);
   check(
-    'un événement d\'arène est annoncé en ligne',
+    "un événement d'arène est annoncé en ligne",
     arenaEvents.some((e) => e.type === 'arena-event'),
     JSON.stringify(arenaEvents[0] || null),
   );
@@ -187,5 +222,7 @@ if (WITH_EVENTS) {
 
 host.disconnect();
 friend.disconnect();
-console.log(failures === 0 ? '\nSMOKE MULTI : TOUT PASSE ✅' : `\nSMOKE MULTI : ${failures} ÉCHEC(S) ❌`);
+console.log(
+  failures === 0 ? '\nSMOKE MULTI : TOUT PASSE ✅' : `\nSMOKE MULTI : ${failures} ÉCHEC(S) ❌`,
+);
 process.exit(failures === 0 ? 0 : 1);

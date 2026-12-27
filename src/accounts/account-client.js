@@ -72,7 +72,8 @@ export class AccountClient {
   }
 
   login(returnTo = '/') {
-    if (!this.state.enabled) throw new Error('Les comptes ne sont pas configurés sur cet hébergeur.');
+    if (!this.state.enabled)
+      throw new Error('Les comptes ne sont pas configurés sur cet hébergeur.');
     const target = `/api/auth/discord?returnTo=${encodeURIComponent(returnTo)}`;
     window.location.assign(target);
   }

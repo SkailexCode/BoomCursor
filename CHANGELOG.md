@@ -5,7 +5,18 @@ entrées ci-dessous retracent les chantiers de structure et de qualité.
 
 ## [Non publié]
 
+### Sécurité et qualité (durcissement)
+
+- Refactor terminé : helpers dédupliqués dans `server/game-core.js` (source unique `server/core/helpers.js`, garde-fou par test + ESLint).
+- WebSocket durci : `maxPayload` 64 Kio, allowlist d'origine (`ALLOWED_ORIGINS`, motifs exacts ou `*.domaine`), rate-limit **par IP** en plus du par-socket sur file/salons.
+- Codes de salon privé : 6 caractères tirés en `crypto.getRandomValues` (31^6 combinaisons), longueur centralisée dans `CONFIG.network.roomCodeLength`.
+- En-têtes de sécurité sur Node et Worker (CSP, HSTS, `X-Frame-Options DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`) + CSP en `<meta>` pour GitHub Pages.
+- `/health` enrichi (uptime + métriques : connexions, rate-limits, événements anti-triche `pos-clamped`/`dash-origin-clamped`) ; logger injectable (`LOG_FORMAT=json`) ; arrêt propre sur SIGINT/SIGTERM.
+- Qualité : ESLint + Prettier en CI, smoke-tests bout-en-bout en workflow dédié (nightly + PR serveur), Dependabot, `.nvmrc` (Node 20), `SECURITY.md`/`CONTRIBUTING.md`.
+- Cache-busting CSS manuel retiré : Vite bundle et hashe les feuilles.
+
 ### Comptes joueurs (optionnel)
+
 - Connexion Discord OAuth2 avec state CSRF et callback same-origin.
 - Sessions signées HMAC en cookies HttpOnly, sans access token Discord côté client.
 - Profil pseudo + équipement persisté dans Cloudflare D1 (`cloudflare/schema.sql`).
@@ -14,6 +25,7 @@ entrées ci-dessous retracent les chantiers de structure et de qualité.
   ne sont pas encore liées aux comptes.
 
 ### Correctifs d'intégration
+
 - Injection du callback `endMatch` dans `Match` et diffusion de `match:end`
   avant le détachement de la dernière session (régression du refactor corrigée).
 - Suppression d'un ancien fragment HTML dupliqué après `</html>`.
@@ -21,6 +33,7 @@ entrées ci-dessous retracent les chantiers de structure et de qualité.
 ## [0.6.0] — 2026-12-26
 
 ### Refactor — cœur de jeu serveur découpé (lisibilité & maintenabilité)
+
 - **`server/game-core.js`** (1800 → ~706 lignes) délégué :
   - `server/core/constants.js` : constantes partagées (`MAX_PLAYERS`, `TICK_MS`,
     `SNAPSHOT_MS`, bornes d'anti-triche, `GRACE_MS`), dérivées de `CONFIG`.
@@ -35,6 +48,7 @@ entrées ci-dessous retracent les chantiers de structure et de qualité.
   durcissement statique `/.git` & `/.env` → 404).
 
 ### Qualité
+
 - `CHANGELOG.md` ajouté.
 - `.env.example` clarifié (port 3000 = défaut, exposé par les hébergeurs type
   AI Studio).
@@ -43,6 +57,7 @@ entrées ci-dessous retracent les chantiers de structure et de qualité.
   dérivation des bornes d'anti-triche depuis `CONFIG`).
 
 ### Non modifié (volontairement)
+
 - `src/engine/game.js` : classe `Game` de simulation cliente reste monolithique
   mais **cohésive** — elle s'appuie sur ~20 méthodes privées (`#…`) pour
   encapsuler l'état. La scinder en modules séparés exigerait de « publier » ces

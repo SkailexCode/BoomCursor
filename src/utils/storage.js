@@ -29,13 +29,13 @@ const safeSet = (key, value) => {
 };
 
 export const DEFAULT_SETTINGS = {
-  sensitivity: 1,          // multiplicateur 0.35 → 2.5
-  smoothing: 0.45,         // 0 = très lissé, 1 = brut
-  maxSpeed: 3000,          // px monde / s
-  volume: 0.65,            // 0 → 1
+  sensitivity: 1, // multiplicateur 0.35 → 2.5
+  smoothing: 0.45, // 0 = très lissé, 1 = brut
+  maxSpeed: 3000, // px monde / s
+  volume: 0.65, // 0 → 1
   muted: false,
   contrast: false, // mode contraste élevé / daltonien
-  shareStats: true,        // placeholder pour de futurs stats/leaderboard
+  shareStats: true, // placeholder pour de futurs stats/leaderboard
 };
 
 export function loadSettings() {
