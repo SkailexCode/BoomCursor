@@ -19,6 +19,10 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci --no-audit --no-fund
+      - name: Lint (ESLint)
+        run: npm run lint
+      - name: Format (Prettier, vérification)
+        run: npm run format:check
       - name: Tests unitaires (moteur pur)
         run: npm test
       - name: Build de production

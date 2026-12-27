@@ -105,7 +105,10 @@ async function exportMatchVideo(last15) {
     ui.toast('Aucune vidéo enregistrée pour cette partie', 'warn');
     return;
   }
-  downloadBlob(blob, `boomcursor-${last15 ? 'clip15' : 'partie'}.${mimeExtension(matchRecorder.mime)}`);
+  downloadBlob(
+    blob,
+    `boomcursor-${last15 ? 'clip15' : 'partie'}.${mimeExtension(matchRecorder.mime)}`,
+  );
   ui.toast('Vidéo téléchargée', 'info');
 }
 
@@ -179,7 +182,6 @@ const shop = new Shop({
 let serverOnline = false;
 let lastMode = 'online';
 let lastRoom = null;
-let running = false;
 let lockEverAcquired = false;
 let lastBoomAt = 0;
 let lastFuseAt = 0;
@@ -217,7 +219,9 @@ const net = new Net({
         ui.openModal('private');
         const field = document.getElementById('room-code');
         if (field) field.value = code;
-        ui.setRoomError?.(net.status.detail || 'Serveur hors ligne : impossible de rejoindre ce salon.');
+        ui.setRoomError?.(
+          net.status.detail || 'Serveur hors ligne : impossible de rejoindre ce salon.',
+        );
       }
     },
     onClose: () => {
@@ -324,8 +328,11 @@ let pendingInviteCode = null;
 try {
   const roomParam = new URL(window.location.href).searchParams.get('room');
   if (roomParam) {
-    const clean = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-    if (clean.length === 4) pendingInviteCode = clean;
+    const clean = roomParam
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, CONFIG.network.roomCodeLength);
+    if (clean.length === CONFIG.network.roomCodeLength) pendingInviteCode = clean;
   }
 } catch {
   /* noop */
@@ -347,7 +354,13 @@ accountUI.init();
 void accounts.refresh();
 
 ui.setServerStatus?.(net.status);
-ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false, connecting: true });
+ui.setQueue({
+  count: 0,
+  need: CONFIG.network.maxPlayers,
+  you: false,
+  online: false,
+  connecting: true,
+});
 game.settings = settings;
 
 const homeLive = new HomeLive('home-live');
@@ -370,12 +383,14 @@ net.connect(ui.queueProfile());
 /** Applique un profil cloud validé par le Worker au profil local du jeu. */
 function applyAccountProfile(remote) {
   if (!remote) return;
-  const name = String(remote.name || remote.username || '').trim().slice(0, 12);
+  const name = String(remote.name || remote.username || '')
+    .trim()
+    .slice(0, 12);
   if (name) {
     profile.pseudo = name;
-    const input = document.getElementById('pseudo');
+    const pseudoInput = document.getElementById('pseudo');
     const capsName = document.getElementById('caps-name');
-    if (input) input.value = name;
+    if (pseudoInput) pseudoInput.value = name;
     if (capsName) capsName.textContent = name;
   }
   const collections = {
@@ -407,11 +422,22 @@ function prepareStage() {
     else canvas.parentElement?.classList.add('is-unlocked');
   });
   // Décompte cinématique 3 · 2 · 1 · GO ! (son + visuel synchronisés)
-  setTimeout(() => { audio.launch(1); ui.showLaunchCount(3); }, 60);
-  setTimeout(() => { audio.launch(1); ui.showLaunchCount(2); }, 520);
-  setTimeout(() => { audio.launch(1); ui.showLaunchCount(1); }, 980);
-  setTimeout(() => { audio.launch(3); ui.showLaunchCount(0); }, 1440);
-  running = true;
+  setTimeout(() => {
+    audio.launch(1);
+    ui.showLaunchCount(3);
+  }, 60);
+  setTimeout(() => {
+    audio.launch(1);
+    ui.showLaunchCount(2);
+  }, 520);
+  setTimeout(() => {
+    audio.launch(1);
+    ui.showLaunchCount(1);
+  }, 980);
+  setTimeout(() => {
+    audio.launch(3);
+    ui.showLaunchCount(0);
+  }, 1440);
 }
 
 /** Partie en ligne : la liste des curseurs vient du serveur. */
@@ -435,7 +461,12 @@ function startOnlineGame(match) {
   });
 
   ui.closeModals();
-  ui.toast(lastRoom ? `Salon ${lastRoom} · ${match.total} curseurs` : `${match.total} curseurs · bonne chance`, 'info');
+  ui.toast(
+    lastRoom
+      ? `Salon ${lastRoom} · ${match.total} curseurs`
+      : `${match.total} curseurs · bonne chance`,
+    'info',
+  );
 }
 
 /** Repli hors ligne : arène locale contre des bots. */
@@ -521,7 +552,6 @@ function quitToMenu() {
   ui.refreshSettingsUI();
   ui.setQueue({ ...net.queue, online: serverOnline });
   homeLive.start();
-  running = false;
 }
 
 function onGameEnd(result) {
@@ -567,7 +597,10 @@ async function copyScore() {
     }
   }
   audio.click();
-  ui.toast(ok ? 'Score copié · colle-le sur Discord' : 'Copie impossible ici', ok ? 'info' : 'warn');
+  ui.toast(
+    ok ? 'Score copié · colle-le sur Discord' : 'Copie impossible ici',
+    ok ? 'info' : 'warn',
+  );
 }
 
 /** Zoom de l'accueil vers l'arène. */

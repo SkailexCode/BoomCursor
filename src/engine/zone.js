@@ -267,9 +267,8 @@ export class Zone {
     const total = this.phases.shift.count + 3;
     if (this.state === 'closed') return 1;
     const duration = this.duration;
-    const fraction = this.clock === 'moving' && duration > 0
-      ? clamp(this.stateTime / duration, 0, 1)
-      : 0;
+    const fraction =
+      this.clock === 'moving' && duration > 0 ? clamp(this.stateTime / duration, 0, 1) : 0;
     return clamp((this.phase + fraction) / total, 0, 1);
   }
 
@@ -375,9 +374,10 @@ export class Zone {
       return;
     }
 
-    const r = kind === 'classic'
-      ? Math.min(p.classic.endRadius, Math.max(0, this.radius - p.classic.containmentMargin))
-      : p.shift.radius;
+    const r =
+      kind === 'classic'
+        ? Math.min(p.classic.endRadius, Math.max(0, this.radius - p.classic.containmentMargin))
+        : p.shift.radius;
     let desired;
     if (kind === 'classic') {
       desired = Math.max(0, this.radius - r - p.classic.containmentMargin) * 0.55;
@@ -393,10 +393,11 @@ export class Zone {
     }
 
     const candidates = [];
-    const add = (angle, distance) => candidates.push({
-      x: this.x + Math.cos(angle) * distance,
-      y: this.y + Math.sin(angle) * distance,
-    });
+    const add = (angle, distance) =>
+      candidates.push({
+        x: this.x + Math.cos(angle) * distance,
+        y: this.y + Math.sin(angle) * distance,
+      });
     for (let i = 0; i < 36; i++) {
       const a = this.rng() * TAU;
       const d = desired * this._range(0.72, 1.18);

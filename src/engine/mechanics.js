@@ -55,7 +55,11 @@ export function vortexAccel(dist, cfg = CONFIG.mousePlay.vortex) {
 /* ============================================================== */
 
 /** Vrai si la distance tombe dans la couronne de frôlement (hors contact). */
-export function inGrazeBand(dist, cfg = CONFIG.mousePlay.graze, bodyRadius = CONFIG.cursor.bodyRadius) {
+export function inGrazeBand(
+  dist,
+  cfg = CONFIG.mousePlay.graze,
+  bodyRadius = CONFIG.cursor.bodyRadius,
+) {
   return dist >= bodyRadius && dist <= bodyRadius + cfg.band;
 }
 

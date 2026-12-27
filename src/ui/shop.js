@@ -167,7 +167,8 @@ export class Shop {
     }
 
     if (this.noteEl) {
-      this.noteEl.textContent = 'Tout est disponible : choisis ton style, il est gardé sur cet appareil.';
+      this.noteEl.textContent =
+        'Tout est disponible : choisis ton style, il est gardé sur cet appareil.';
     }
 
     this.#syncGhost();
@@ -260,7 +261,13 @@ export class Shop {
           ctx.globalAlpha = a * 0.55;
           ctx.fillStyle = this.ghost.color;
           ctx.beginPath();
-          ctx.arc(trail[i].x, trail[i].y, (style === 'spark' ? 2.2 : 2.8) * (i / trail.length) * 2.2, 0, TAU);
+          ctx.arc(
+            trail[i].x,
+            trail[i].y,
+            (style === 'spark' ? 2.2 : 2.8) * (i / trail.length) * 2.2,
+            0,
+            TAU,
+          );
           ctx.fill();
         } else {
           ctx.globalAlpha = a * 0.5;
@@ -276,10 +283,18 @@ export class Shop {
 
       // curseur : taille proportionnelle à l'aperçu
       const csize = Math.max(24, Math.min(46, h * 0.44));
-      drawCursorShape(ctx, px - csize * 0.17, py - csize * 0.3, csize, CONFIG.cursor.tilt, this.ghost.color, {
-        outline: 2.4,
-        form: this.profile.form,
-      });
+      drawCursorShape(
+        ctx,
+        px - csize * 0.17,
+        py - csize * 0.3,
+        csize,
+        CONFIG.cursor.tilt,
+        this.ghost.color,
+        {
+          outline: 2.4,
+          form: this.profile.form,
+        },
+      );
 
       // démo d'explosion du style équipé
       this.blastTimer -= dt;
@@ -288,7 +303,11 @@ export class Shop {
         const bx = w * (0.24 + Math.random() * 0.52);
         const by = h * (0.3 + Math.random() * 0.4);
         this.particles.death(bx, by, this.ghost.color, this.profile.blast);
-        this.particles.ring(bx, by, 40, { color: hexAlpha(this.ghost.color, 0.9), width: 2.4, max: 0.44 });
+        this.particles.ring(bx, by, 40, {
+          color: hexAlpha(this.ghost.color, 0.9),
+          width: 2.4,
+          max: 0.44,
+        });
       }
       this.particles.update(dt);
       this.particles.draw(ctx, (x, y) => [x, y], 1);

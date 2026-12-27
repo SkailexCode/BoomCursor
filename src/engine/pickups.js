@@ -57,7 +57,12 @@ export class PickupField {
 
     // --- apparition ---
     this.timer -= dt;
-    if (this.timer <= 0 && this.list.length < this.cfg.maxOnField && ctx.time > 6 && zone.radius > 0) {
+    if (
+      this.timer <= 0 &&
+      this.list.length < this.cfg.maxOnField &&
+      ctx.time > 6 &&
+      zone.radius > 0
+    ) {
       const interval = lerp(this.cfg.intervalFrom, this.cfg.intervalTo, k);
       this.timer = interval * this.rng.range(0.85, 1.2);
 

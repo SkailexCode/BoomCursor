@@ -44,13 +44,13 @@ test('constants : bornes d’anti-triche dérivées de CONFIG', () => {
 
 /* ---------------- makeCode ---------------- */
 
-test('makeCode : codes à 4 caractères, uniques, alphabet restreint', () => {
+test('makeCode : codes à 6 caractères, uniques, alphabet restreint', () => {
   const existing = new Map();
   const codes = new Set();
   for (let i = 0; i < 200; i++) {
     const code = makeCode(existing);
-    assert.equal(code.length, 4);
-    assert.match(code, /^[A-Z0-9]{4}$/);
+    assert.equal(code.length, 6);
+    assert.match(code, /^[A-Z0-9]{6}$/);
     assert.ok(!codes.has(code), `doublon ${code}`);
     codes.add(code);
     existing.set(code, {});
@@ -104,7 +104,17 @@ test('publicPlayer : portrait réseau arrondi, sans état sensible', () => {
   };
   const out = publicPlayer(p);
   assert.deepEqual(Object.keys(out).sort(), [
-    'alive', 'blast', 'bot', 'color', 'form', 'id', 'name', 'skin', 'trail', 'x', 'y',
+    'alive',
+    'blast',
+    'bot',
+    'color',
+    'form',
+    'id',
+    'name',
+    'skin',
+    'trail',
+    'x',
+    'y',
   ]);
   assert.equal(out.x, 13);
   assert.equal(out.y, -3);

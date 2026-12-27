@@ -1,6 +1,6 @@
 {
   "name": "boomcursor",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "description": "BoomCursor — battle royale de curseurs dans une arène circulaire qui se referme.",
@@ -13,7 +13,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "scripts": {
     "dev": "vite build && PORT=3000 node server/index.js",
@@ -24,12 +24,18 @@
     "test": "node --test test/",
     "smoke": "node scripts/smoke-multi.mjs",
     "cf:dev": "npm run build && wrangler dev",
-    "cf:deploy": "npm run build && wrangler deploy"
+    "cf:deploy": "npm run build && wrangler deploy",
+    "lint": "eslint .",
+    "format": "prettier --write '**/*.{js,mjs,json,jsonc,yml,yaml,css,html,md}'",
+    "format:check": "prettier --check '**/*.{js,mjs,json,jsonc,yml,yaml,css,html,md}'"
   },
   "dependencies": {
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
     "vite": "^6.4.6",
     "wrangler": "4.86.0"
   }

@@ -99,7 +99,10 @@ test('comptes : sanitisation du profil et retour local sécurisé', () => {
   assert.equal(profile.skin, 'orange');
   assert.equal(profile.trail, 'spark');
   assert.equal(profile.color, '#e8590c');
-  assert.equal(sanitizeAccountProfile({ skin: 'pink' }, { username: 'Alice', skin: 'blue' }).name, 'Alice');
+  assert.equal(
+    sanitizeAccountProfile({ skin: 'pink' }, { username: 'Alice', skin: 'blue' }).name,
+    'Alice',
+  );
   assert.equal(safeReturnPath('//evil.example'), '/');
   assert.equal(safeReturnPath('https://evil.example'), '/');
   assert.equal(safeReturnPath('/?room=ABCD'), '/?room=ABCD');
@@ -107,7 +110,10 @@ test('comptes : sanitisation du profil et retour local sécurisé', () => {
 
 test('comptes : session signée, altération et expiration rejetées', async () => {
   const token = await signSession({ sub: '123456', exp: Math.floor(NOW / 1000) + 60 }, SECRET);
-  assert.deepEqual(await verifySession(token, SECRET, NOW), { sub: '123456', exp: Math.floor(NOW / 1000) + 60 });
+  assert.deepEqual(await verifySession(token, SECRET, NOW), {
+    sub: '123456',
+    exp: Math.floor(NOW / 1000) + 60,
+  });
   assert.equal(await verifySession(`${token.slice(0, -1)}x`, SECRET, NOW), null);
   assert.equal(await verifySession(token, 'another-secret-that-is-long-enough', NOW), null);
   const expired = await signSession({ sub: '123456', exp: Math.floor(NOW / 1000) - 1 }, SECRET);
@@ -133,7 +139,10 @@ test('comptes : OAuth redirige vers Discord avec state, sans exposer le secret',
   assert.equal(location.searchParams.get('client_id'), 'discord-client-id');
   assert.equal(location.searchParams.get('scope'), 'identify');
   assert.ok(location.searchParams.get('state'));
-  assert.equal(location.searchParams.get('redirect_uri'), 'https://game.example/api/auth/discord/callback');
+  assert.equal(
+    location.searchParams.get('redirect_uri'),
+    'https://game.example/api/auth/discord/callback',
+  );
   assert.ok(cookieValue(responseCookies(response), OAUTH_COOKIE));
   assert.equal(response.headers.get('location').includes(env.DISCORD_CLIENT_SECRET), false);
 });
@@ -151,16 +160,20 @@ test('comptes : callback Discord crée le profil D1 et une session HttpOnly', as
   const state = authorize.searchParams.get('state');
   const oauth = cookieValue(responseCookies(start), OAUTH_COOKIE);
   const fetchImpl = async (url) => {
-    if (String(url).includes('/oauth2/token')) return jsonResponse({ access_token: 'discord-token-ne-pas-exposer' });
+    if (String(url).includes('/oauth2/token'))
+      return jsonResponse({ access_token: 'discord-token-ne-pas-exposer' });
     if (String(url).includes('/users/@me')) {
       return jsonResponse({ id: '123456', username: 'Alice', avatar: 'avatar_hash' });
     }
     throw new Error(`unexpected fetch ${url}`);
   };
   const callback = await handleAccountsRequest(
-    new Request(`https://game.example/api/auth/discord/callback?code=code&state=${encodeURIComponent(state)}`, {
-      headers: { cookie: `${OAUTH_COOKIE}=${oauth}` },
-    }),
+    new Request(
+      `https://game.example/api/auth/discord/callback?code=code&state=${encodeURIComponent(state)}`,
+      {
+        headers: { cookie: `${OAUTH_COOKIE}=${oauth}` },
+      },
+    ),
     env,
     { now, fetchImpl },
   );
@@ -172,20 +185,34 @@ test('comptes : callback Discord crée le profil D1 et une session HttpOnly', as
   const cookies = responseCookies(callback);
   const session = cookieValue(cookies, SESSION_COOKIE);
   assert.ok(session);
-  assert.match(cookies.find((line) => line.startsWith(`${SESSION_COOKIE}=`)), /HttpOnly/);
-  assert.match(cookies.find((line) => line.startsWith(`${SESSION_COOKIE}=`)), /Secure/);
+  assert.match(
+    cookies.find((line) => line.startsWith(`${SESSION_COOKIE}=`)),
+    /HttpOnly/,
+  );
+  assert.match(
+    cookies.find((line) => line.startsWith(`${SESSION_COOKIE}=`)),
+    /Secure/,
+  );
   assert.equal((await verifySession(session, SECRET, NOW))?.sub, '123456');
   assert.equal(callback.headers.get('location').includes('discord-token-ne-pas-exposer'), false);
 });
 
 test('comptes : me lit le profil et refuse une session falsifiée', async () => {
   const { db } = makeDb({
-    discord_id: '123456', username: 'Alice', skin: 'blue', trail: 'dots', form: 'chunky', blast: 'star', color: '#1971c2',
+    discord_id: '123456',
+    username: 'Alice',
+    skin: 'blue',
+    trail: 'dots',
+    form: 'chunky',
+    blast: 'star',
+    color: '#1971c2',
   });
   const env = { ...ENV(), DB: db };
   const token = await signSession({ sub: '123456', exp: Math.floor(NOW / 1000) + 60 }, SECRET);
   const response = await handleAccountsRequest(
-    new Request('https://game.example/api/auth/me', { headers: { cookie: `${SESSION_COOKIE}=${token}` } }),
+    new Request('https://game.example/api/auth/me', {
+      headers: { cookie: `${SESSION_COOKIE}=${token}` },
+    }),
     env,
     { now: () => NOW },
   );
@@ -195,7 +222,9 @@ test('comptes : me lit le profil et refuse une session falsifiée', async () => 
   assert.equal(body.profile.skin, 'blue');
 
   const forged = await handleAccountsRequest(
-    new Request('https://game.example/api/auth/me', { headers: { cookie: `${SESSION_COOKIE}=${token}x` } }),
+    new Request('https://game.example/api/auth/me', {
+      headers: { cookie: `${SESSION_COOKIE}=${token}x` },
+    }),
     env,
     { now: () => NOW },
   );
@@ -204,7 +233,13 @@ test('comptes : me lit le profil et refuse une session falsifiée', async () => 
 
 test('comptes : mise à jour authentifiée conserve les valeurs valides', async () => {
   const { db } = makeDb({
-    discord_id: '123456', username: 'Alice', skin: 'blue', trail: 'dots', form: 'arrow', blast: 'classic', color: '#1971c2',
+    discord_id: '123456',
+    username: 'Alice',
+    skin: 'blue',
+    trail: 'dots',
+    form: 'arrow',
+    blast: 'classic',
+    color: '#1971c2',
   });
   const env = { ...ENV(), DB: db };
   const token = await signSession({ sub: '123456', exp: Math.floor(NOW / 1000) + 60 }, SECRET);

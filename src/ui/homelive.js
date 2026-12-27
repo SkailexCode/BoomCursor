@@ -21,7 +21,13 @@ const DOT = '#d8cfbd';
 /** #rrggbb + alpha → rgba() : robuste sur tous les navigateurs. */
 function alpha(hex, a) {
   const h = (hex || '').replace('#', '');
-  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const full =
+    h.length === 3
+      ? h
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : h;
   const n = parseInt(full.slice(0, 6), 16);
   if (Number.isNaN(n)) return `rgba(27,23,18,${a})`;
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
@@ -120,7 +126,7 @@ export class HomeLive {
     const theme = document.documentElement.dataset.theme || 'light';
     if (this._pal && this._pal.theme === theme) return this._pal;
     const cs = getComputedStyle(this.canvas);
-    const g = (name, fallback) => (cs.getPropertyValue(name).trim() || fallback);
+    const g = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
     this._pal = {
       theme,
       paper: g('--cream', PAPER),
@@ -174,7 +180,8 @@ export class HomeLive {
     ctx.drawImage(this._dotCanvas, 0, 0);
 
     // on centre l'arène sur la zone utile (le rail occupe la gauche)
-    const railPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-w')) || 0;
+    const railPx =
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-w')) || 0;
     const cx = w * 0.5 + (railPx * dpr) / 2;
     const cy = h * 0.47;
     const baseR = Math.min(w * 0.36, h * 0.46);

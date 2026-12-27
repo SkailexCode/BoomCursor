@@ -87,7 +87,13 @@ function radGrad(ctx, x, y, r, stops) {
 /* ============================================================== */
 
 const CURSOR_PTS = [
-  [0, 0], [0, 16], [4.5, 12], [7.4, 18.5], [10.1, 17.4], [7.2, 11], [12, 10.5],
+  [0, 0],
+  [0, 16],
+  [4.5, 12],
+  [7.4, 18.5],
+  [10.1, 17.4],
+  [7.2, 11],
+  [12, 10.5],
 ];
 const FORM_SCALE = {
   arrow: [1, 1],
@@ -299,19 +305,67 @@ function bakeTntBody(hc) {
 
   const stops = hc
     ? {
-        center: [[0, '#9a3412'], [0.22, '#ea580c'], [0.4, '#fdba74'], [0.62, '#f97316'], [1, '#7c2d12']],
-        left: [[0, '#7c2d12'], [0.35, '#c2410c'], [0.58, '#fb923c'], [1, '#431407']],
-        right: [[0, '#431407'], [0.4, '#ea580c'], [0.66, '#f97316'], [1, '#7c2d12']],
-        strap: [[0, '#44403c'], [0.35, '#000000'], [1, '#0c0a09']],
-        kraft: [[0, '#ffffff'], [0.55, '#f5f5f4'], [1, '#d6d3d1']],
+        center: [
+          [0, '#9a3412'],
+          [0.22, '#ea580c'],
+          [0.4, '#fdba74'],
+          [0.62, '#f97316'],
+          [1, '#7c2d12'],
+        ],
+        left: [
+          [0, '#7c2d12'],
+          [0.35, '#c2410c'],
+          [0.58, '#fb923c'],
+          [1, '#431407'],
+        ],
+        right: [
+          [0, '#431407'],
+          [0.4, '#ea580c'],
+          [0.66, '#f97316'],
+          [1, '#7c2d12'],
+        ],
+        strap: [
+          [0, '#44403c'],
+          [0.35, '#000000'],
+          [1, '#0c0a09'],
+        ],
+        kraft: [
+          [0, '#ffffff'],
+          [0.55, '#f5f5f4'],
+          [1, '#d6d3d1'],
+        ],
         edge: '#431407',
       }
     : {
-        center: [[0, '#7f1d1d'], [0.22, '#dc2626'], [0.4, '#f87171'], [0.62, '#dc2626'], [1, '#5c1111']],
-        left: [[0, '#5c1111'], [0.35, '#b91c1c'], [0.58, '#ef4444'], [1, '#450a0a']],
-        right: [[0, '#450a0a'], [0.4, '#b91c1c'], [0.66, '#dc2626'], [1, '#5c1111']],
-        strap: [[0, '#44403c'], [0.35, '#292524'], [1, '#0c0a09']],
-        kraft: [[0, '#f5efe2'], [0.55, '#e7dcc8'], [1, '#cfc1a5']],
+        center: [
+          [0, '#7f1d1d'],
+          [0.22, '#dc2626'],
+          [0.4, '#f87171'],
+          [0.62, '#dc2626'],
+          [1, '#5c1111'],
+        ],
+        left: [
+          [0, '#5c1111'],
+          [0.35, '#b91c1c'],
+          [0.58, '#ef4444'],
+          [1, '#450a0a'],
+        ],
+        right: [
+          [0, '#450a0a'],
+          [0.4, '#b91c1c'],
+          [0.66, '#dc2626'],
+          [1, '#5c1111'],
+        ],
+        strap: [
+          [0, '#44403c'],
+          [0.35, '#292524'],
+          [1, '#0c0a09'],
+        ],
+        kraft: [
+          [0, '#f5efe2'],
+          [0.55, '#e7dcc8'],
+          [1, '#cfc1a5'],
+        ],
         edge: '#450a0a',
       };
 
@@ -340,38 +394,54 @@ function bakeTntBody(hc) {
   };
   stick(-39, -44, 26, 92, 9, 'left', 1.6);
   ctx.fillStyle = hc ? '#9a3412' : '#7f1d1d';
-  ctx.beginPath(); ctx.ellipse(-26, -42, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(-26, -42, 12, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = stops.edge;
-  ctx.beginPath(); ctx.ellipse(-26, -42, 8, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(-26, -42, 8, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
 
   stick(13, -44, 26, 92, 9, 'right', 1.6);
   ctx.fillStyle = hc ? '#9a3412' : '#7f1d1d';
-  ctx.beginPath(); ctx.ellipse(26, -42, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(26, -42, 12, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = stops.edge;
-  ctx.beginPath(); ctx.ellipse(26, -42, 8, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(26, -42, 8, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
 
   stick(-14.5, -50, 29, 102, 10, 'center', 1.8);
   ctx.fillStyle = hc ? '#c2410c' : '#991b1b';
-  ctx.beginPath(); ctx.ellipse(0, -47, 13.5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, -47, 13.5, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.strokeStyle = stops.edge;
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.fillStyle = stops.edge;
-  ctx.beginPath(); ctx.ellipse(0, -47, 9, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, -47, 9, 2.6, 0, 0, Math.PI * 2);
+  ctx.fill();
 
   // Reflets satinés verticaux.
   ctx.fillStyle = '#ffffff';
   ctx.globalAlpha = hc ? 0.4 : 0.28;
-  rr(ctx, -8, -39, 4.5, 80, 2.2); ctx.fill();
+  rr(ctx, -8, -39, 4.5, 80, 2.2);
+  ctx.fill();
   ctx.globalAlpha = hc ? 0.3 : 0.18;
-  rr(ctx, -32, -34, 3.2, 68, 1.6); ctx.fill();
+  rr(ctx, -32, -34, 3.2, 68, 1.6);
+  ctx.fill();
   ctx.globalAlpha = 1;
 
   // Sangles : ombre portée puis dégradé + liseré + rivets.
   ctx.fillStyle = '#1c1917';
   ctx.globalAlpha = 0.28;
-  rr(ctx, -41, -13, 82, 14, 2); ctx.fill();
-  rr(ctx, -41, 18, 82, 14, 2); ctx.fill();
+  rr(ctx, -41, -13, 82, 14, 2);
+  ctx.fill();
+  rr(ctx, -41, 18, 82, 14, 2);
+  ctx.fill();
   ctx.globalAlpha = 1;
   for (const sy of [-22, 10]) {
     rr(ctx, -41, sy, 82, 12, 3);
@@ -386,9 +456,16 @@ function bakeTntBody(hc) {
     ctx.fill();
     ctx.globalAlpha = 1;
   }
-  for (const [rx, ry] of [[-33, -16], [33, -16], [-33, 16], [33, 16]]) {
+  for (const [rx, ry] of [
+    [-33, -16],
+    [33, -16],
+    [-33, 16],
+    [33, 16],
+  ]) {
     ctx.fillStyle = '#a8a29e';
-    ctx.beginPath(); ctx.arc(rx, ry, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.strokeStyle = '#1c1917';
     ctx.lineWidth = 0.8;
     ctx.stroke();
@@ -397,7 +474,8 @@ function bakeTntBody(hc) {
   // Étiquette kraft « TNT » (ombre décalée + dégradé papier).
   ctx.fillStyle = '#1c1917';
   ctx.globalAlpha = 0.28;
-  rr(ctx, -26, -7, 52, 20, 3); ctx.fill();
+  rr(ctx, -26, -7, 52, 20, 3);
+  ctx.fill();
   ctx.globalAlpha = 1;
   rr(ctx, -26, -9, 52, 20, 3);
   ctx.fillStyle = linGrad(ctx, 0, -9, 0, 11, stops.kraft);
@@ -468,23 +546,46 @@ export function getHatchTile(hcOverride = null) {
 const EXP_SIZE = 216;
 const EXP_HALF = 108;
 const SMOKE_CIRCLES = [
-  [-48, -26, 36], [46, -24, 38], [-42, 32, 34], [44, 28, 36], [0, -48, 38],
-  [6, 44, 32], [-64, 4, 28], [66, 2, 30], [-24, -44, 26], [26, 42, 24],
+  [-48, -26, 36],
+  [46, -24, 38],
+  [-42, 32, 34],
+  [44, 28, 36],
+  [0, -48, 38],
+  [6, 44, 32],
+  [-64, 4, 28],
+  [66, 2, 30],
+  [-24, -44, 26],
+  [26, 42, 24],
 ];
 const TONGUE_CIRCLES = [
-  [-26, -18, 30], [24, -16, 28], [-22, 16, 26], [24, 18, 25],
-  [0, -28, 30], [0, 22, 24], [-34, 2, 24], [36, 2, 24],
+  [-26, -18, 30],
+  [24, -16, 28],
+  [-22, 16, 26],
+  [24, 18, 25],
+  [0, -28, 30],
+  [0, 22, 24],
+  [-34, 2, 24],
+  [36, 2, 24],
 ];
 const STREAKS = [
-  [41.7, 5.1, 67.5, 8.3, '#fef08a', 2.2], [44.6, 22.7, 69.5, 35.4, '#f97316', 1.4],
-  [39.6, 42.4, 60.0, 64.4, '#fb923c', 2.2], [16.4, 38.7, 38.3, 90.2, '#fef08a', 1.4],
-  [2.6, 49.9, 3.6, 67.9, '#fb923c', 2.2], [-17.0, 55.5, -22.8, 74.6, '#f97316', 1.4],
-  [-25.3, 33.5, -53.0, 70.3, '#fef08a', 2.2], [-41.9, 27.2, -82.2, 53.4, '#f97316', 1.4],
-  [-56.5, 13.0, -66.3, 15.3, '#fb923c', 2.2], [-41.7, -5.1, -77.4, -9.5, '#fef08a', 1.4],
-  [-44.6, -22.7, -78.4, -40.0, '#fb923c', 2.2], [-39.6, -42.4, -66.8, -71.7, '#f97316', 1.4],
-  [-16.4, -38.7, -26.6, -62.6, '#fef08a', 2.2], [-2.6, -49.9, -4.1, -77.9, '#f97316', 1.4],
-  [17.0, -55.5, 25.7, -84.2, '#fb923c', 2.2], [25.3, -33.5, 59.0, -78.3, '#fef08a', 1.4],
-  [41.9, -27.2, 57.0, -37.0, '#fb923c', 2.2], [56.5, -13.0, 76.0, -17.5, '#f97316', 1.4],
+  [41.7, 5.1, 67.5, 8.3, '#fef08a', 2.2],
+  [44.6, 22.7, 69.5, 35.4, '#f97316', 1.4],
+  [39.6, 42.4, 60.0, 64.4, '#fb923c', 2.2],
+  [16.4, 38.7, 38.3, 90.2, '#fef08a', 1.4],
+  [2.6, 49.9, 3.6, 67.9, '#fb923c', 2.2],
+  [-17.0, 55.5, -22.8, 74.6, '#f97316', 1.4],
+  [-25.3, 33.5, -53.0, 70.3, '#fef08a', 2.2],
+  [-41.9, 27.2, -82.2, 53.4, '#f97316', 1.4],
+  [-56.5, 13.0, -66.3, 15.3, '#fb923c', 2.2],
+  [-41.7, -5.1, -77.4, -9.5, '#fef08a', 1.4],
+  [-44.6, -22.7, -78.4, -40.0, '#fb923c', 2.2],
+  [-39.6, -42.4, -66.8, -71.7, '#f97316', 1.4],
+  [-16.4, -38.7, -26.6, -62.6, '#fef08a', 2.2],
+  [-2.6, -49.9, -4.1, -77.9, '#f97316', 1.4],
+  [17.0, -55.5, 25.7, -84.2, '#fb923c', 2.2],
+  [25.3, -33.5, 59.0, -78.3, '#fef08a', 1.4],
+  [41.9, -27.2, 57.0, -37.0, '#fb923c', 2.2],
+  [56.5, -13.0, 76.0, -17.5, '#f97316', 1.4],
 ];
 const DEBRIS = [
   // x, y, w, h, rotation°, centre x, centre y, couleur
@@ -547,8 +648,16 @@ function bakeExplosion(hc) {
     ctx.fill();
     ctx.globalAlpha = 0.88;
     const smokeStops = hc
-      ? [[0, '#57534e'], [0.55, '#292524'], [1, 'rgba(12,10,9,0.75)']]
-      : [[0, '#78716c'], [0.55, '#44403c'], [1, 'rgba(28,25,23,0.7)']];
+      ? [
+          [0, '#57534e'],
+          [0.55, '#292524'],
+          [1, 'rgba(12,10,9,0.75)'],
+        ]
+      : [
+          [0, '#78716c'],
+          [0.55, '#44403c'],
+          [1, 'rgba(28,25,23,0.7)'],
+        ];
     for (const [x, y, r] of SMOKE_CIRCLES) {
       const g = ctx.createRadialGradient(x - r * 0.18, y - r * 0.22, r * 0.1, x, y, r);
       for (const [o, col] of smokeStops) g.addColorStop(o, col);
@@ -567,22 +676,40 @@ function bakeExplosion(hc) {
     ctx.lineCap = 'round';
     // anneau doux extérieur (passes successives = halo sans flou coûteux)
     const ringC = hc ? '#2563eb' : '#fb923c';
-    for (const [w, a] of [[11, 0.1], [7, 0.16], [4, 0.26]]) {
+    for (const [w, a] of [
+      [11, 0.1],
+      [7, 0.16],
+      [4, 0.26],
+    ]) {
       ctx.globalAlpha = a * 0.7;
       ctx.strokeStyle = hc ? '#dbeafe' : '#fff7ed';
       ctx.lineWidth = w;
-      ctx.beginPath(); ctx.arc(0, 0, 86, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 86, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.globalAlpha = 0.55;
     ctx.strokeStyle = ringC;
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, 85, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 85, 0, Math.PI * 2);
+    ctx.stroke();
 
     // langues de feu
     ctx.globalAlpha = 0.92;
     const tongueStops = hc
-      ? [[0, '#ffffff'], [0.42, '#fdba74'], [0.82, '#f97316'], [1, 'rgba(194,65,12,0)']]
-      : [[0, '#fef08a'], [0.42, '#fb923c'], [0.82, '#c2410c'], [1, 'rgba(124,45,18,0)']];
+      ? [
+          [0, '#ffffff'],
+          [0.42, '#fdba74'],
+          [0.82, '#f97316'],
+          [1, 'rgba(194,65,12,0)'],
+        ]
+      : [
+          [0, '#fef08a'],
+          [0.42, '#fb923c'],
+          [0.82, '#c2410c'],
+          [1, 'rgba(124,45,18,0)'],
+        ];
     for (const [x, y, r] of TONGUE_CIRCLES) {
       const g = ctx.createRadialGradient(x - r * 0.1, y - r * 0.12, r * 0.1, x, y, r);
       for (const [o, col] of tongueStops) g.addColorStop(o, col);
@@ -594,31 +721,58 @@ function bakeExplosion(hc) {
 
     // cœur incandescent
     ctx.globalAlpha = 1;
-    ctx.fillStyle = radGrad(ctx, -2, -2, 34, hc
-      ? [[0, '#ffffff'], [0.38, '#ffffff'], [0.76, '#fb923c'], [1, 'rgba(234,88,12,0)']]
-      : [[0, '#ffffff'], [0.38, '#fef08a'], [0.76, '#f97316'], [1, 'rgba(220,38,38,0)']]);
-    ctx.beginPath(); ctx.arc(-2, -2, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = radGrad(
+      ctx,
+      -2,
+      -2,
+      34,
+      hc
+        ? [
+            [0, '#ffffff'],
+            [0.38, '#ffffff'],
+            [0.76, '#fb923c'],
+            [1, 'rgba(234,88,12,0)'],
+          ]
+        : [
+            [0, '#ffffff'],
+            [0.38, '#fef08a'],
+            [0.76, '#f97316'],
+            [1, 'rgba(220,38,38,0)'],
+          ],
+    );
+    ctx.beginPath();
+    ctx.arc(-2, -2, 34, 0, Math.PI * 2);
+    ctx.fill();
     ctx.globalAlpha = 0.92;
     ctx.fillStyle = radGrad(ctx, -3, -4, 18, [
       [0, 'rgba(255,255,255,0.95)'],
       [1, 'rgba(255,255,255,0)'],
     ]);
-    ctx.beginPath(); ctx.arc(-3, -4, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-3, -4, 18, 0, Math.PI * 2);
+    ctx.fill();
 
     // traînées d'étincelles
     ctx.globalAlpha = 0.88;
     for (const [x1, y1, x2, y2, col, w] of STREAKS) {
       ctx.strokeStyle = hc && col === '#fef08a' ? '#ffffff' : col;
       ctx.lineWidth = w;
-      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
     }
 
     // débris projetés
-    for (const [x, y, w, h, rot, cxp, cyp, col] of DEBRIS) {
+    for (const [, , w, h, rot, cxp, cyp, col] of DEBRIS) {
       ctx.save();
       ctx.translate(cxp, cyp);
       ctx.rotate((rot * Math.PI) / 180);
-      ctx.fillStyle = hc ? (col === '#7f1d1d' || col === '#b91c1c' || col === '#991b1b' ? '#2563eb' : '#111827') : col;
+      ctx.fillStyle = hc
+        ? col === '#7f1d1d' || col === '#b91c1c' || col === '#991b1b'
+          ? '#2563eb'
+          : '#111827'
+        : col;
       rr(ctx, -w / 2, -h / 2, w, h, 1.2);
       ctx.fill();
       ctx.restore();

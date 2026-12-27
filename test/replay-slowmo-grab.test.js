@@ -47,18 +47,40 @@ test('nearestGrabbableTnt : portée, tenue par autrui exclue, plus proche', () =
   assert.equal(nearestGrabbableTnt(list, 0, 0, CONFIG.tntGrab, 'moi')?.id, 'c');
   assert.equal(nearestGrabbableTnt([{ id: 'x', x: 9999, y: 0, heldBy: null }], 0, 0), null);
   // tenue par moi-même : re-saisissable (reprendre après un faux départ)
-  assert.equal(nearestGrabbableTnt([{ id: 'm', x: 5, y: 0, heldBy: 'moi' }], 0, 0, CONFIG.tntGrab, 'moi')?.id, 'm');
+  assert.equal(
+    nearestGrabbableTnt([{ id: 'm', x: 5, y: 0, heldBy: 'moi' }], 0, 0, CONFIG.tntGrab, 'moi')?.id,
+    'm',
+  );
 });
 
 test('TNT en vol : friction exponentielle + rebond aux limites', () => {
   const field = new TntField(makeRng(7), CONFIG);
   field.list = [
     {
-      id: 't1', x: CONFIG.arena.worldRadius - 30, y: 0, radius: 90, fuse: 0, duration: 30,
-      wave: 1, mega: false, lastBeep: 99, crackle: 0, heldBy: null, vx: 900, vy: 0,
+      id: 't1',
+      x: CONFIG.arena.worldRadius - 30,
+      y: 0,
+      radius: 90,
+      fuse: 0,
+      duration: 30,
+      wave: 1,
+      mega: false,
+      lastBeep: 99,
+      crackle: 0,
+      heldBy: null,
+      vx: 900,
+      vy: 0,
     },
   ];
-  const ctx = { time: 0, zone: { x: 0, y: 0, radius: 10000 }, players: [], human: null, tnt: field, wind: { vx: 0, vy: 0 }, events: [] };
+  const ctx = {
+    time: 0,
+    zone: { x: 0, y: 0, radius: 10000 },
+    players: [],
+    human: null,
+    tnt: field,
+    wind: { vx: 0, vy: 0 },
+    events: [],
+  };
   field.update(0.5, ctx);
   const t = field.list[0];
   assert.ok(Math.hypot(t.x, t.y) <= CONFIG.arena.worldRadius + 0.001, 'reste dans le terrain');
@@ -95,9 +117,24 @@ test('ReplayRecorder : cycle begin → frames/events → finalize → hasData', 
 test('PickupField : le slow-mo donne le stock et reste unique au sol', () => {
   const field = new PickupField(makeRng(3), CONFIG);
   field.reset();
-  const player = { id: 'h', x: 100, y: 100, alive: true, shield: 0, overcharge: 0, slowmoStock: false, pickupsTaken: 0, pos: { x: 100, y: 100 } };
+  const player = {
+    id: 'h',
+    x: 100,
+    y: 100,
+    alive: true,
+    shield: 0,
+    overcharge: 0,
+    slowmoStock: false,
+    pickupsTaken: 0,
+    pos: { x: 100, y: 100 },
+  };
   field.list = [{ id: 'pkS', type: 'slowmo', x: 100, y: 100, life: 0, max: CONFIG.pickups.life }];
-  field.update(0.016, { time: 1, zone: { x: 0, y: 0, radius: 10000 }, players: [player], events: [] });
+  field.update(0.016, {
+    time: 1,
+    zone: { x: 0, y: 0, radius: 10000 },
+    players: [player],
+    events: [],
+  });
   assert.equal(player.slowmoStock, true);
   // déjà un slow-mo au sol : le prochain spawn ne peut pas en créer un second
   field.list = [{ id: 'pkS2', type: 'slowmo', x: 0, y: 0, life: 0, max: 14 }];
@@ -105,7 +142,12 @@ test('PickupField : le slow-mo donne le stock et reste unique au sol', () => {
   assert.equal(spawned.type, 'slowmo');
   // ramassage d'un second slow-mo alors qu'on en a déjà un : stock conservé
   field.list = [{ id: 'pkS3', type: 'slowmo', x: 100, y: 100, life: 0, max: 14 }];
-  field.update(0.016, { time: 2, zone: { x: 0, y: 0, radius: 10000 }, players: [player], events: [] });
+  field.update(0.016, {
+    time: 2,
+    zone: { x: 0, y: 0, radius: 10000 },
+    players: [player],
+    events: [],
+  });
   assert.equal(player.slowmoStock, true);
 });
 

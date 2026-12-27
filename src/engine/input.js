@@ -186,7 +186,8 @@ export class Input {
       // pour les joueurs au clavier), hors champs texte et boutons.
       if (e.code === 'Space') {
         const t0 = e.target;
-        if (t0 && t0.closest && t0.closest('input, textarea, select, [contenteditable], button, a')) return;
+        if (t0 && t0.closest && t0.closest('input, textarea, select, [contenteditable], button, a'))
+          return;
         e.preventDefault();
         if (!e.repeat && !this._spaceHeld) {
           this._spaceHeld = true;
@@ -198,7 +199,10 @@ export class Input {
       }
       if (e.code === 'KeyG') {
         const tg = e.target;
-        if (!e.repeat && !(tg && tg.closest && tg.closest('input, textarea, select, [contenteditable]'))) {
+        if (
+          !e.repeat &&
+          !(tg && tg.closest && tg.closest('input, textarea, select, [contenteditable]'))
+        ) {
           this._slowmoEdge = true;
         }
         return;

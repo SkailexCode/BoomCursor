@@ -94,9 +94,13 @@ export class AccountUI {
     }
     if (authenticated) {
       const profile = state.profile;
-      if (this.usernameEl) this.usernameEl.textContent = profile.username || profile.name || 'Curseur';
-      if (this.avatarEl) this.avatarEl.textContent = (profile.username || profile.name || '?').trim().charAt(0).toUpperCase() || '?';
-      if (this.pseudoInput && document.activeElement !== this.pseudoInput) this.pseudoInput.value = profile.name || '';
+      if (this.usernameEl)
+        this.usernameEl.textContent = profile.username || profile.name || 'Curseur';
+      if (this.avatarEl)
+        this.avatarEl.textContent =
+          (profile.username || profile.name || '?').trim().charAt(0).toUpperCase() || '?';
+      if (this.pseudoInput && document.activeElement !== this.pseudoInput)
+        this.pseudoInput.value = profile.name || '';
       if (!this.appliedRemoteProfile) {
         this.appliedRemoteProfile = true;
         this.applyProfile?.(profile);
@@ -106,7 +110,8 @@ export class AccountUI {
       const status = this.callbackStatus;
       this.callbackStatus = null;
       if (status === 'connected' && authenticated) this.toast?.('Compte Discord connecté', 'info');
-      if (status === 'error') this.showError('La connexion Discord a échoué. Réessaie ou continue en invité.');
+      if (status === 'error')
+        this.showError('La connexion Discord a échoué. Réessaie ou continue en invité.');
     }
   }
 

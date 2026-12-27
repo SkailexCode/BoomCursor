@@ -58,7 +58,11 @@ function resolveServerConfig() {
 
   let envUrl = '';
   try {
-    envUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_GAME_SERVER_URL) || '';
+    envUrl =
+      (typeof import.meta !== 'undefined' &&
+        import.meta.env &&
+        import.meta.env.VITE_GAME_SERVER_URL) ||
+      '';
   } catch {
     envUrl = '';
   }
@@ -98,7 +102,6 @@ function isCrossOriginUrl(targetUrl) {
     return true;
   }
 }
-
 
 /**
  * Transport WebSocket natif, API minimale compatible avec l'ancien
@@ -143,7 +146,11 @@ class NativeSocket {
 
   off(event, cb) {
     if (!cb) this._handlers.delete(event);
-    else this._handlers.set(event, (this._handlers.get(event) || []).filter((f) => f !== cb));
+    else
+      this._handlers.set(
+        event,
+        (this._handlers.get(event) || []).filter((f) => f !== cb),
+      );
     return this;
   }
 
@@ -243,7 +250,8 @@ class NativeSocket {
       }
       if (msg.event === '__pong') {
         if (this._pingAt) {
-          const dt = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - this._pingAt;
+          const dt =
+            (typeof performance !== 'undefined' ? performance.now() : Date.now()) - this._pingAt;
           this._pingAt = 0;
           if (dt > 0 && dt < 30000) this._fire('ping', Math.max(1, Math.round(dt)));
         }
@@ -412,7 +420,9 @@ export class Net {
 
       const latencyMs = Math.max(
         1,
-        Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
+        Math.round(
+          (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt,
+        ),
       );
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
 
@@ -445,7 +455,8 @@ export class Net {
       }
 
       if (!data || data.ok !== true) {
-        const looksHtml = contentType.includes('text/html') || /^\s*<!doctype|^\s*<html/i.test(rawText);
+        const looksHtml =
+          contentType.includes('text/html') || /^\s*<!doctype|^\s*<html/i.test(rawText);
         this.#setStatus({
           status: 'offline',
           reason: looksHtml ? 'static-host' : 'http-error',
@@ -552,7 +563,10 @@ export class Net {
           // Reconnexion rapide : retrouver sa place (lobby ou partie)
           socket.emit('room:rejoin', { code: this.room, token: sess.token, profile: this.profile });
         } else if (!queued.length) {
-          socket.emit('room:join', { code: this.room, profile: this.#profileWithToken(this.profile) });
+          socket.emit('room:join', {
+            code: this.room,
+            profile: this.#profileWithToken(this.profile),
+          });
         }
       }
     });
@@ -688,7 +702,10 @@ export class Net {
   /* ---------------- lien d'invitation ---------------- */
 
   buildInviteUrl(code) {
-    const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    const clean = String(code || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, CONFIG.network.roomCodeLength);
     // Le lien doit rester jouable quand la page (ex. GitHub Pages) et le
     // serveur de jeu (ex. VPS/Render) sont sur des origines différentes :
     // dès que l'URL du serveur est distante (paramètre, env de build ou
@@ -703,7 +720,9 @@ export class Net {
       }
       return url.toString();
     } catch {
-      return needsServerParam ? `room=${clean}&server=${encodeURIComponent(this.url)}` : `room=${clean}`;
+      return needsServerParam
+        ? `room=${clean}&server=${encodeURIComponent(this.url)}`
+        : `room=${clean}`;
     }
   }
 
@@ -749,14 +768,19 @@ export class Net {
   joinRoom(code, profile) {
     if (this.pendingAction) return;
     this.profile = profile || this.profile;
-    const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-    if (clean.length < 4) {
-      this.handlers.onRoomError?.('Code à 4 caractères');
+    const clean = String(code || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, CONFIG.network.roomCodeLength);
+    if (clean.length < CONFIG.network.roomCodeLength) {
+      this.handlers.onRoomError?.(`Code à ${CONFIG.network.roomCodeLength} caractères`);
       return;
     }
     this.room = clean;
     this.#setPending('join');
-    this.ensure(() => this.socket.emit('room:join', { code: clean, profile: this.#profileWithToken(this.profile) }));
+    this.ensure(() =>
+      this.socket.emit('room:join', { code: clean, profile: this.#profileWithToken(this.profile) }),
+    );
   }
 
   leaveRoom() {
@@ -794,7 +818,13 @@ export class Net {
 
   sendDash(x, y, dx, dy, chargeMs = 0) {
     if (!this.connected) return;
-    this.socket.emit('dash', { x: Math.round(x), y: Math.round(y), dx, dy, chargeMs: Math.round(chargeMs) || 0 });
+    this.socket.emit('dash', {
+      x: Math.round(x),
+      y: Math.round(y),
+      dx,
+      dy,
+      chargeMs: Math.round(chargeMs) || 0,
+    });
   }
 
   /** Début de charge d'impulsion : le serveur mesure la durée. */
@@ -860,7 +890,8 @@ export class Net {
         this.roomState = null;
         if (this.pendingAction) this.#setPending(null);
         this.handlers.onRoomError?.(
-          this.status.detail || 'Serveur de jeu injoignable : les salons privés ne sont pas disponibles.',
+          this.status.detail ||
+            'Serveur de jeu injoignable : les salons privés ne sont pas disponibles.',
         );
       }
     });

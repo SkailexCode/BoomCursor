@@ -13,9 +13,13 @@ function serverMatch(phase) {
   const Match = createMatch({
     sessions: new Map(),
     sendTo() {},
-    sendToMatch(id, event, payload) { sent.push({ id, event, payload }); },
+    sendToMatch(id, event, payload) {
+      sent.push({ id, event, payload });
+    },
     allocMatchId: () => 'zone-test',
-    endMatch: () => { ended++; },
+    endMatch: () => {
+      ended++;
+    },
   });
   const match = new Match('private', 'TEST');
   match.addClient('human', { name: 'Human' });
@@ -60,17 +64,51 @@ test('serveur : closed élimine même avec bouclier et invulnérabilité puis te
 
 test('client : les snapshots donnent des cibles lissées, pas des sauts', () => {
   const game = new Game();
-  game.startOnline({ roster: [{ id: 'h', name: 'H', x: 0, y: 0 }], myId: 'h', seed: 1, matchId: 'm' });
+  game.startOnline({
+    roster: [{ id: 'h', name: 'H', x: 0, y: 0 }],
+    myId: 'h',
+    seed: 1,
+    matchId: 'm',
+  });
   const initial = {
     t: 0,
-    zone: { x: 0, y: 0, r: 600, tx: 0, ty: 0, tr: 600, prevX: 0, prevY: 0, prevR: 600, phase: 0, state: 'classic', clock: 'wait', phaseLeft: 8, moves: 0 },
-    wind: { vx: 0, vy: 0 }, tnt: [], pickups: [], p: [],
+    zone: {
+      x: 0,
+      y: 0,
+      r: 600,
+      tx: 0,
+      ty: 0,
+      tr: 600,
+      prevX: 0,
+      prevY: 0,
+      prevR: 600,
+      phase: 0,
+      state: 'classic',
+      clock: 'wait',
+      phaseLeft: 8,
+      moves: 0,
+    },
+    wind: { vx: 0, vy: 0 },
+    tnt: [],
+    pickups: [],
+    p: [],
   };
   game.netApply(initial);
   game.netApply({
     ...initial,
     t: 0.1,
-    zone: { ...initial.zone, x: 100, y: 50, r: 500, tx: 100, ty: 50, tr: 360, state: 'classic', clock: 'moving', phaseLeft: 14 },
+    zone: {
+      ...initial.zone,
+      x: 100,
+      y: 50,
+      r: 500,
+      tx: 100,
+      ty: 50,
+      tr: 360,
+      state: 'classic',
+      clock: 'moving',
+      phaseLeft: 14,
+    },
   });
   assert.equal(game.zone.x, 0, 'le centre rendu ne saute pas au snapshot');
   assert.equal(game.zone.radius, 600);
@@ -126,10 +164,40 @@ test('replay : centre, rayon, cible et horloge sont interpolés et conservés', 
     score: 0,
     kills: 0,
   });
-  const data = { frames: [
-    frame(0, { x: 0, y: 0, r: 600, tx: 100, ty: 50, tr: 360, prevX: 0, prevY: 0, prevR: 600, phase: 0, state: 'classic', clock: 'wait', phaseLeft: 8 }),
-    frame(1, { x: 100, y: 50, r: 360, tx: 300, ty: 100, tr: 198, prevX: 0, prevY: 0, prevR: 600, phase: 1, state: 'half', clock: 'moving', phaseLeft: 14 }),
-  ] };
+  const data = {
+    frames: [
+      frame(0, {
+        x: 0,
+        y: 0,
+        r: 600,
+        tx: 100,
+        ty: 50,
+        tr: 360,
+        prevX: 0,
+        prevY: 0,
+        prevR: 600,
+        phase: 0,
+        state: 'classic',
+        clock: 'wait',
+        phaseLeft: 8,
+      }),
+      frame(1, {
+        x: 100,
+        y: 50,
+        r: 360,
+        tx: 300,
+        ty: 100,
+        tr: 198,
+        prevX: 0,
+        prevY: 0,
+        prevR: 600,
+        phase: 1,
+        state: 'half',
+        clock: 'moving',
+        phaseLeft: 14,
+      }),
+    ],
+  };
   const mid = frameAt(data, 0.5);
   assert.equal(mid.zone.x, 50);
   assert.equal(mid.zone.y, 25);

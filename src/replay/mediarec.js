@@ -17,7 +17,12 @@
 
 import { CONFIG } from '../config.js';
 
-const MIME_CANDIDATES = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+const MIME_CANDIDATES = [
+  'video/mp4',
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+];
 
 /** Premier mimeType supporté, ou null si l'export est impossible. */
 export function pickMimeType() {
@@ -150,7 +155,10 @@ export class MatchRecorder {
     if (lastSec > 0) {
       const cutoff = performance.now() - lastSec * 1000;
       const recent = this.chunks.filter((c) => c.t >= cutoff);
-      parts = [this.chunks[0].data, ...recent.filter((c) => c !== this.chunks[0]).map((c) => c.data)];
+      parts = [
+        this.chunks[0].data,
+        ...recent.filter((c) => c !== this.chunks[0]).map((c) => c.data),
+      ];
     } else {
       parts = this.chunks.map((c) => c.data);
     }

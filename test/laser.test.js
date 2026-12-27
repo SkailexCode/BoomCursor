@@ -27,7 +27,10 @@ test('laser : cycle télégraphe → actif → retour au calme, angle qui tourne
   let guard = 0;
   while (laser.phase === 'idle' && guard++ < 400) step(0.25);
   assert.equal(laser.phase, 'warning');
-  assert.ok(events.some((e) => e.type === 'laser-warning'), 'événement laser-warning émis');
+  assert.ok(
+    events.some((e) => e.type === 'laser-warning'),
+    'événement laser-warning émis',
+  );
 
   // Télégraphe : angle fixe pendant warnDuration
   const warnAngle = laser.angle;
@@ -98,7 +101,7 @@ test('game-core : grâce de reconnexion privé — token, pas de doublon, expira
   core.connect(host);
   core.message(host, 'room:create', { name: 'Host', color: '#e8590c', token: 'tok-host-1' });
   const code = host.find('room:state')?.code;
-  assert.match(code, /^[A-Z0-9]{4}$/);
+  assert.match(code, /^[A-Z0-9]{6}$/);
 
   // Micro-coupure : la place est conservée pendant le délai de grâce
   core.disconnect(host);

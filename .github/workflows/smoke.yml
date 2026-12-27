@@ -1,0 +1,75 @@
+# Smoke-tests multijoueur bout-en-bout contre un vrai serveur Node.
+#
+# Volontairement séparés de la CI rapide (.github/workflows/ci.yml) :
+# ils démarrent un serveur et simulent de vrais clients WebSocket
+# (salon privé, anti-triche, bonus, mécaniques souris, grab/slow-mo).
+# Déclenchement : manuel, nightly, et sur les PR qui touchent le
+# serveur ou les scripts de smoke.
+
+name: Smoke tests
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Chaque nuit à 03:00 UTC : attrape les régressions lentes même sans PR.
+    - cron: '0 3 * * *'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'scripts/**'
+      - 'src/config.js'
+      - 'package.json'
+      - '.github/workflows/smoke.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Build de production
+        run: npm run build
+      - name: Démarrer le serveur (port 3100)
+        run: |
+          PORT=3100 node server/index.js > /tmp/server.log 2>&1 &
+          echo $! > /tmp/server.pid
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3100/health > /dev/null; then
+              echo "Serveur prêt."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Le serveur n'a pas démarré :" >&2
+          cat /tmp/server.log >&2
+          exit 1
+      - name: Smoke multijoueur (salon + anti-triche + bonus)
+        run: node scripts/smoke-multi.mjs
+        env:
+          BOOM_URL: http://127.0.0.1:3100
+      - name: Smoke mécaniques souris (charge, mine, vortex)
+        run: node scripts/smoke-mechanics.mjs
+        env:
+          BOOM_URL: http://127.0.0.1:3100
+      - name: Smoke grab / slow-mo / spectateur
+        run: node scripts/smoke-grab-slowmo.mjs
+        env:
+          BOOM_URL: http://127.0.0.1:3100
+      - name: Arrêter le serveur et montrer ses logs
+        if: always()
+        run: |
+          kill "$(cat /tmp/server.pid)" 2>/dev/null || true
+          sleep 1
+          tail -n 50 /tmp/server.log || true

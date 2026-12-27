@@ -78,7 +78,11 @@ export class HUD {
       this.el.slowmo.classList.toggle('is-active', active);
       this.el.slowmo.classList.toggle('has-stock', stock && !active);
       if (this.el.slowmoFill && active) {
-        const pct = clamp((left / Math.max(0.1, (CONFIG.slowmo?.durationMs || 4000) / 1000)) * 100, 0, 100);
+        const pct = clamp(
+          (left / Math.max(0.1, (CONFIG.slowmo?.durationMs || 4000) / 1000)) * 100,
+          0,
+          100,
+        );
         this.el.slowmoFill.style.width = `${pct.toFixed(1)}%`;
       }
     }
@@ -241,7 +245,9 @@ export class HUD {
       arrow.textContent = '→';
       const tail = document.createElement('span');
       tail.className = 'kf-tail';
-      tail.textContent = d.killerName ? `mine de ${d.killerIsHuman ? 'Toi' : d.killerName}` : 'mine';
+      tail.textContent = d.killerName
+        ? `mine de ${d.killerIsHuman ? 'Toi' : d.killerName}`
+        : 'mine';
       row.appendChild(arrow);
       row.appendChild(tail);
       row.classList.add('is-mine');
@@ -321,7 +327,8 @@ export class HUD {
     this.el.ping.hidden = !show;
     if (!show) return;
     const txt = `${Math.round(ms)} ms`;
-    if (this.el.pingValue && this.el.pingValue.textContent !== txt) this.el.pingValue.textContent = txt;
+    if (this.el.pingValue && this.el.pingValue.textContent !== txt)
+      this.el.pingValue.textContent = txt;
     const q = ms < 80 ? 'good' : ms < 180 ? 'mid' : 'bad';
     this.el.ping.dataset.quality = q;
     this.el.ping.title = `Ping : ${Math.round(ms)} ms (${q === 'good' ? 'bon' : q === 'mid' ? 'moyen' : 'élevé'})`;

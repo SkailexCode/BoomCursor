@@ -83,7 +83,9 @@ test('géométrie : half chevauche, shift reste jouable et final garde son centr
         if (z.state === 'half' && z.clock === 'wait') {
           const d = distance(z, { x: z.targetX, y: z.targetY });
           assert.ok(d < z.radius + z.targetRadius - CONFIG.ZONE_PHASES.half.minOverlap + EPS);
-          assert.ok(d > Math.abs(z.radius - z.targetRadius) + CONFIG.ZONE_PHASES.half.minOverlap - EPS);
+          assert.ok(
+            d > Math.abs(z.radius - z.targetRadius) + CONFIG.ZONE_PHASES.half.minOverlap - EPS,
+          );
           assert.ok(d + z.targetRadius > z.radius + CONFIG.ZONE_PHASES.half.minOverlap - EPS);
         }
         if (z.state === 'shift' && z.clock === 'wait') {
@@ -93,7 +95,9 @@ test('géométrie : half chevauche, shift reste jouable et final garde son centr
             d >= z.radius + z.targetRadius + CONFIG.ZONE_PHASES.shift.gap - EPS ||
               d >= z.radius + z.targetRadius * 0.5 - EPS,
           );
-          assert.ok(Math.hypot(z.targetX, z.targetY) + z.targetRadius <= CONFIG.arena.worldRadius + EPS);
+          assert.ok(
+            Math.hypot(z.targetX, z.targetY) + z.targetRadius <= CONFIG.arena.worldRadius + EPS,
+          );
         }
         if (z.state === 'final') finalCenter = { x: z.x, y: z.y };
         oldState = z.state;
@@ -146,10 +150,23 @@ test('dynamite déjà posée : elle suit la zone active au lieu de rester dans l
   const z = new Zone(cfg, makeRng(23));
   const field = new TntField(makeRng(23), CONFIG);
   field.timer = 999;
-  field.list = [{
-    id: 'old', x: z.targetX, y: z.targetY, radius: 40, fuse: 0, duration: 30,
-    wave: 1, mega: false, lastBeep: 99, crackle: 0, heldBy: null, vx: 0, vy: 0,
-  }];
+  field.list = [
+    {
+      id: 'old',
+      x: z.targetX,
+      y: z.targetY,
+      radius: 40,
+      fuse: 0,
+      duration: 30,
+      wave: 1,
+      mega: false,
+      lastBeep: 99,
+      crackle: 0,
+      heldBy: null,
+      vx: 0,
+      vy: 0,
+    },
+  ];
   field.update(1 / 60, { time: 1, zone: z, players: [], human: null, events: [] });
   const t = field.list[0];
   assert.ok(distance(t, z) <= z.radius + EPS);

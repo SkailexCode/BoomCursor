@@ -17,19 +17,15 @@
       "/api/auth/discord/callback",
       "/api/auth/me",
       "/api/auth/logout",
-      "/api/account/profile"
-    ]
+      "/api/account/profile",
+    ],
   },
   // Un Durable Object singleton héberge tout l'état temps réel
   // (file, salons, matchs) via le cœur partagé server/game-core.js.
   "durable_objects": {
-    "bindings": [
-      { "name": "GAME", "class_name": "GameServer" }
-    ]
+    "bindings": [{ "name": "GAME", "class_name": "GameServer" }],
   },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GameServer"] }
-  ],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameServer"] }],
   // Comptes Discord (optionnel) : après `wrangler d1 create boomcursor`,
   // remplace COLLE_ICI par le database_id affiché et décommente ce bloc.
   // Puis exécute cloudflare/schema.sql avec `wrangler d1 execute`.
@@ -37,6 +33,8 @@
   //   { "binding": "DB", "database_name": "boomcursor", "database_id": "COLLE_ICI" }
   // ],
   "vars": {
-    "QUEUE_MAX_WAIT": "18000"
-  }
+    "QUEUE_MAX_WAIT": "18000",
+    // Origines WebSocket supplémentaires (virgules, motifs *.domaine) — voir .env.example.
+    "ALLOWED_ORIGINS": "",
+  },
 }

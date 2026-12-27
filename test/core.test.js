@@ -27,7 +27,10 @@ test('RNG déterministe : même graine, même suite', () => {
   const seqB = Array.from({ length: 20 }, () => b());
   assert.deepEqual(seqA, seqB);
   const c = makeRng(7);
-  assert.notDeepEqual(Array.from({ length: 5 }, () => c()), seqA.slice(0, 5));
+  assert.notDeepEqual(
+    Array.from({ length: 5 }, () => c()),
+    seqA.slice(0, 5),
+  );
 });
 
 test('RNG : range/int bornés', () => {

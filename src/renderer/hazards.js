@@ -12,12 +12,18 @@
 import { CONFIG } from '../config.js';
 import { TAU, clamp, lerp } from '../utils/math.js';
 import { roundRect, hexAlpha } from './cursors.js';
-import { COLORS, FONTS, isHighContrast } from './theme.js';
-import { getTntSprite, getGlowSprite, fusePoint, FUSE_TIP, SPARK_RAYS, SPARK_DOTS } from './spriteArt.js';
+import { COLORS, isHighContrast } from './theme.js';
+import {
+  getTntSprite,
+  getGlowSprite,
+  fusePoint,
+  FUSE_TIP,
+  SPARK_RAYS,
+  SPARK_DOTS,
+} from './spriteArt.js';
 
 const INK = '#1b1712';
 const ORANGE = '#e8590c';
-const CREAM = '#f2ede3';
 const RED = '#c92a2a';
 
 /* ============================================================== */
@@ -146,7 +152,10 @@ export function drawTnt(ctx, t, project, scale, time) {
   // volutes de fumée qui s'échappent du front de brûlure
   ctx.strokeStyle = '#78716c';
   ctx.lineWidth = 3;
-  for (const [off, ph] of [[0, 0], [-7, 2.1]]) {
+  for (const [off, ph] of [
+    [0, 0],
+    [-7, 2.1],
+  ]) {
     ctx.globalAlpha = 0.22;
     ctx.beginPath();
     ctx.moveTo(spx + off, spy - 3);
@@ -175,14 +184,14 @@ export function drawTnt(ctx, t, project, scale, time) {
   }
   ctx.lineCap = 'round';
   for (let i = 0; i < SPARK_RAYS.length; i++) {
-    const r = SPARK_RAYS[i];
+    const ray = SPARK_RAYS[i];
     const f = 0.7 + hash(i) * 0.55;
-    ctx.strokeStyle = r.c;
-    ctx.lineWidth = r.w;
+    ctx.strokeStyle = ray.c;
+    ctx.lineWidth = ray.w;
     ctx.globalAlpha = 0.75 + hash(i + 31) * 0.25;
     ctx.beginPath();
-    ctx.moveTo(spx + (r.x1 - FUSE_TIP[0]) * f, spy + (r.y1 - FUSE_TIP[1]) * f);
-    ctx.lineTo(spx + (r.x2 - FUSE_TIP[0]) * f, spy + (r.y2 - FUSE_TIP[1]) * f);
+    ctx.moveTo(spx + (ray.x1 - FUSE_TIP[0]) * f, spy + (ray.y1 - FUSE_TIP[1]) * f);
+    ctx.lineTo(spx + (ray.x2 - FUSE_TIP[0]) * f, spy + (ray.y2 - FUSE_TIP[1]) * f);
     ctx.stroke();
   }
   ctx.fillStyle = '#fde047';
@@ -197,12 +206,17 @@ export function drawTnt(ctx, t, project, scale, time) {
   ctx.globalAlpha = 1;
   // cœur incandescent du front de brûlure
   ctx.fillStyle = '#f97316';
-  ctx.beginPath(); ctx.arc(spx, spy, 4.4 * flick, 0, TAU); ctx.fill();
+  ctx.beginPath();
+  ctx.arc(spx, spy, 4.4 * flick, 0, TAU);
+  ctx.fill();
   ctx.fillStyle = '#fef08a';
-  ctx.beginPath(); ctx.arc(spx, spy, 2.8 * flick, 0, TAU); ctx.fill();
+  ctx.beginPath();
+  ctx.arc(spx, spy, 2.8 * flick, 0, TAU);
+  ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.arc(spx, spy, 1.5 * flick, 0, TAU); ctx.fill();
-
+  ctx.beginPath();
+  ctx.arc(spx, spy, 1.5 * flick, 0, TAU);
+  ctx.fill();
 
   // (sangles + étiquette kraft : bakées dans le sprite du corps)
 
@@ -350,7 +364,11 @@ export function drawLaser(ctx, laser, zoneRadius, time, scale, ox = 0, oy = 0) {
   } else if (laser.phase === 'active') {
     // halo lumineux : passes successives (flou doux, aucun shadowBlur)
     ctx.strokeStyle = glowC;
-    for (const [w, a] of [[13, 0.1], [9, 0.16], [6, 0.22]]) {
+    for (const [w, a] of [
+      [13, 0.1],
+      [9, 0.16],
+      [6, 0.22],
+    ]) {
       ctx.globalAlpha = a;
       ctx.lineWidth = px(w);
       beam();

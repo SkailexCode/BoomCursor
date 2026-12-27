@@ -92,9 +92,12 @@ test('MineField : une seule mine active par joueur', () => {
 test('MineField : pas de déclenchement avant armement', () => {
   const f = new MineField();
   f.place('alice', 100, 100, '#f00', 10);
-  const early = f.update(0.016, { time: 10 + (MI.armMs / 1000) / 2, players: [playerAt(100, 100)] });
+  const early = f.update(0.016, { time: 10 + MI.armMs / 1000 / 2, players: [playerAt(100, 100)] });
   assert.equal(early.length, 0, 'joueur sur la mine mais pas encore armée');
-  const armed = f.update(0.016, { time: 10 + MI.armMs / 1000 + 0.05, players: [playerAt(100, 100)] });
+  const armed = f.update(0.016, {
+    time: 10 + MI.armMs / 1000 + 0.05,
+    players: [playerAt(100, 100)],
+  });
   assert.equal(armed.length, 1);
   assert.equal(armed[0].expired, false);
   assert.equal(f.list.length, 0, 'mine consommée');

@@ -2,6 +2,13 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <!-- CSP de repli pour les hébergements sans en-têtes HTTP (GitHub Pages) :
+         synchronisée avec server/core/security.js (l'en-tête Worker/Node y ajoute frame-ancestors). -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.workers.dev wss://*.workers.dev http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:* https://skailexcode.github.io wss://skailexcode.github.io; worker-src 'self' blob:"
+    />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>BoomCursor — Battle royale de curseurs</title>
     <meta
@@ -19,7 +26,10 @@
     <meta property="og:image" content="assets/og-boomcursor.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="BoomCursor : un curseur orange dans une arène, dynamite et explosion BOOM !" />
+    <meta
+      property="og:image:alt"
+      content="BoomCursor : un curseur orange dans une arène, dynamite et explosion BOOM !"
+    />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="BoomCursor — Battle royale de curseurs" />
     <meta
@@ -38,10 +48,10 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Manrope:wght@500;700;800&family=JetBrains+Mono:wght@600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles/tokens.css?v=0.6.0" />
-    <link rel="stylesheet" href="./styles/ui.css?v=0.6.0" />
-    <link rel="stylesheet" href="./styles/game.css?v=0.6.0" />
-    <link rel="stylesheet" href="./styles/theme.css?v=0.6.0" />
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/ui.css" />
+    <link rel="stylesheet" href="./styles/game.css" />
+    <link rel="stylesheet" href="./styles/theme.css" />
   </head>
   <body>
     <div id="app">
@@ -58,23 +68,61 @@
           <span class="rail-logo" aria-hidden="true">
             <svg viewBox="0 0 224 224">
               <defs>
-                <clipPath id="railClip"><rect x="26" y="22" width="180" height="180" rx="44" /></clipPath>
+                <clipPath id="railClip">
+                  <rect x="26" y="22" width="180" height="180" rx="44" />
+                </clipPath>
               </defs>
               <rect x="35" y="31" width="180" height="180" rx="44" fill="#1b1712" />
-              <rect x="26" y="22" width="180" height="180" rx="44" fill="#e8590c" stroke="#1b1712" stroke-width="6" />
+              <rect
+                x="26"
+                y="22"
+                width="180"
+                height="180"
+                rx="44"
+                fill="#e8590c"
+                stroke="#1b1712"
+                stroke-width="6"
+              />
               <g clip-path="url(#railClip)">
-                <circle cx="116" cy="112" r="78" fill="none" stroke="#f2ede3" stroke-width="2.5" stroke-dasharray="7 6" opacity="0.38" />
+                <circle
+                  cx="116"
+                  cy="112"
+                  r="78"
+                  fill="none"
+                  stroke="#f2ede3"
+                  stroke-width="2.5"
+                  stroke-dasharray="7 6"
+                  opacity="0.38"
+                />
               </g>
-              <path d="M132 79c6-15 20-21 30-17" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round" />
+              <path
+                d="M132 79c6-15 20-21 30-17"
+                fill="none"
+                stroke="#1b1712"
+                stroke-width="6"
+                stroke-linecap="round"
+              />
               <g transform="translate(128 86) rotate(32)">
                 <rect x="-17" y="-11" width="34" height="20" rx="6" fill="#1b1712" />
               </g>
               <circle cx="109" cy="133" r="50" fill="#1b1712" />
               <circle cx="104" cy="127" r="49" fill="#f2ede3" stroke="#1b1712" stroke-width="6" />
-              <polygon points="181.7,58.7 171.8,63.4 178.4,72.2 168.5,67.4 165.8,78.0 163.3,67.4 153.3,71.8 160.1,63.2 150.5,58.2 161.4,58.2 159.3,47.5 166.1,56.0 173.2,47.7 170.7,58.3" fill="#f2ede3" stroke="#1b1712" stroke-width="3.2" stroke-linejoin="round" />
+              <polygon
+                points="181.7,58.7 171.8,63.4 178.4,72.2 168.5,67.4 165.8,78.0 163.3,67.4 153.3,71.8 160.1,63.2 150.5,58.2 161.4,58.2 159.3,47.5 166.1,56.0 173.2,47.7 170.7,58.3"
+                fill="#f2ede3"
+                stroke="#1b1712"
+                stroke-width="3.2"
+                stroke-linejoin="round"
+              />
               <circle cx="166" cy="62" r="3" fill="#e8590c" />
               <g transform="translate(94 113) rotate(-6) scale(0.95)">
-                <path d="M0 0v72l19-18 12 25 13-6-12-25h22Z" fill="#1b1712" stroke="#f2ede3" stroke-width="6" stroke-linejoin="round" />
+                <path
+                  d="M0 0v72l19-18 12 25 13-6-12-25h22Z"
+                  fill="#1b1712"
+                  stroke="#f2ede3"
+                  stroke-width="6"
+                  stroke-linejoin="round"
+                />
               </g>
             </svg>
           </span>
@@ -108,19 +156,45 @@
           <div class="capsule">
             <span class="caps-skin" id="caps-skin" aria-hidden="true">
               <svg viewBox="0 0 24 24">
-                <path class="caps-cursor" d="M4.6 2.4 20 12.1l-7.5 1.4L9.6 21z" fill="#e8590c" stroke="#1b1712" stroke-width="2.1" stroke-linejoin="round" />
+                <path
+                  class="caps-cursor"
+                  d="M4.6 2.4 20 12.1l-7.5 1.4L9.6 21z"
+                  fill="#e8590c"
+                  stroke="#1b1712"
+                  stroke-width="2.1"
+                  stroke-linejoin="round"
+                />
               </svg>
             </span>
             <span class="caps-name" id="caps-name">Curseur</span>
           </div>
 
-          <button class="sq-btn" id="btn-account" data-modal="account" type="button" aria-label="Compte Discord" title="Compte Discord">
+          <button
+            class="sq-btn"
+            id="btn-account"
+            data-modal="account"
+            type="button"
+            aria-label="Compte Discord"
+            title="Compte Discord"
+          >
             <span data-icon="lock"></span>
           </button>
-          <button class="sq-btn" id="btn-sound" type="button" aria-label="Couper le son" aria-pressed="false">
+          <button
+            class="sq-btn"
+            id="btn-sound"
+            type="button"
+            aria-label="Couper le son"
+            aria-pressed="false"
+          >
             <span data-icon="sound"></span>
           </button>
-          <button class="sq-btn" id="btn-theme" type="button" aria-label="Thème sombre" aria-pressed="false">
+          <button
+            class="sq-btn"
+            id="btn-theme"
+            type="button"
+            aria-label="Thème sombre"
+            aria-pressed="false"
+          >
             <span data-icon="moon"></span>
           </button>
         </header>
@@ -140,7 +214,11 @@
               <span class="ac-cta" id="queue-cta">CLIQUE POUR JOUER</span>
             </span>
             <span class="arena-card-dots" aria-hidden="true">
-              <i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i><i style="--i:12"></i><i style="--i:13"></i><i style="--i:14"></i>
+              <i style="--i: 0"></i><i style="--i: 1"></i><i style="--i: 2"></i
+              ><i style="--i: 3"></i><i style="--i: 4"></i><i style="--i: 5"></i
+              ><i style="--i: 6"></i><i style="--i: 7"></i><i style="--i: 8"></i
+              ><i style="--i: 9"></i><i style="--i: 10"></i><i style="--i: 11"></i
+              ><i style="--i: 12"></i><i style="--i: 13"></i><i style="--i: 14"></i>
             </span>
           </button>
 
@@ -148,7 +226,14 @@
             <label class="name-field">
               <span class="name-skin" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
-                  <path class="name-cursor" d="M4.6 2.4 20 12.1l-7.5 1.4L9.6 21z" fill="#e8590c" stroke="#1b1712" stroke-width="2.1" stroke-linejoin="round" />
+                  <path
+                    class="name-cursor"
+                    d="M4.6 2.4 20 12.1l-7.5 1.4L9.6 21z"
+                    fill="#e8590c"
+                    stroke="#1b1712"
+                    stroke-width="2.1"
+                    stroke-linejoin="round"
+                  />
                 </svg>
               </span>
               <span class="sr-only">Ton pseudo</span>
@@ -233,8 +318,23 @@
               <span class="wind-arrow" data-icon="wind"></span>
               <span class="wind-bars"><i></i><i></i><i></i></span>
             </div>
-            <button class="hud-slowmo" id="hud-slowmo" type="button" hidden aria-label="Activer le Slow Motion (G)">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12M6 21h12M7 3v3l5 5 5-5V3M7 21v-3l5-5 5 5v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+            <button
+              class="hud-slowmo"
+              id="hud-slowmo"
+              type="button"
+              hidden
+              aria-label="Activer le Slow Motion (G)"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path
+                  d="M6 3h12M6 21h12M7 3v3l5 5 5-5V3M7 21v-3l5-5 5 5v3"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                />
+              </svg>
               <span class="hud-slowmo-key">G</span>
               <span class="hud-slowmo-bar"><i id="hud-slowmo-fill"></i></span>
             </button>
@@ -258,12 +358,32 @@
           <span class="spec-dot" aria-hidden="true"></span>
           <span class="spec-label">Spectateur</span>
           <span class="spec-followed" id="spec-followed">Spectateur</span>
-          <button class="spec-btn" id="btn-spec-prev" type="button" aria-label="Joueur suivi précédent (←)">‹</button>
-          <button class="spec-btn" id="btn-spec-next" type="button" aria-label="Joueur suivi suivant (→)">›</button>
+          <button
+            class="spec-btn"
+            id="btn-spec-prev"
+            type="button"
+            aria-label="Joueur suivi précédent (←)"
+          >
+            ‹
+          </button>
+          <button
+            class="spec-btn"
+            id="btn-spec-next"
+            type="button"
+            aria-label="Joueur suivi suivant (→)"
+          >
+            ›
+          </button>
           <span class="spec-reactions" role="group" aria-label="Réactions">
-            <button class="spec-react" type="button" data-emoji="💀" aria-label="Réaction 💀">💀</button>
-            <button class="spec-react" type="button" data-emoji="😂" aria-label="Réaction 😂">😂</button>
-            <button class="spec-react" type="button" data-emoji="🔥" aria-label="Réaction 🔥">🔥</button>
+            <button class="spec-react" type="button" data-emoji="💀" aria-label="Réaction 💀">
+              💀
+            </button>
+            <button class="spec-react" type="button" data-emoji="😂" aria-label="Réaction 😂">
+              😂
+            </button>
+            <button class="spec-react" type="button" data-emoji="🔥" aria-label="Réaction 🔥">
+              🔥
+            </button>
           </span>
           <button class="spec-btn" id="btn-spec-replay" type="button">
             <span class="btn-ico" data-icon="replay"></span>
@@ -298,23 +418,68 @@
               <span class="end-brand" aria-hidden="true">
                 <svg class="end-brand-mark" viewBox="0 0 224 224">
                   <defs>
-                    <clipPath id="bcAppClipEnd"><rect x="26" y="22" width="180" height="180" rx="44" /></clipPath>
+                    <clipPath id="bcAppClipEnd">
+                      <rect x="26" y="22" width="180" height="180" rx="44" />
+                    </clipPath>
                   </defs>
                   <rect x="35" y="31" width="180" height="180" rx="44" fill="#1b1712" />
-                  <rect x="26" y="22" width="180" height="180" rx="44" fill="#e8590c" stroke="#1b1712" stroke-width="6" />
+                  <rect
+                    x="26"
+                    y="22"
+                    width="180"
+                    height="180"
+                    rx="44"
+                    fill="#e8590c"
+                    stroke="#1b1712"
+                    stroke-width="6"
+                  />
                   <g clip-path="url(#bcAppClipEnd)">
-                    <circle cx="116" cy="112" r="78" fill="none" stroke="#f2ede3" stroke-width="2.5" stroke-dasharray="7 6" opacity="0.38" />
+                    <circle
+                      cx="116"
+                      cy="112"
+                      r="78"
+                      fill="none"
+                      stroke="#f2ede3"
+                      stroke-width="2.5"
+                      stroke-dasharray="7 6"
+                      opacity="0.38"
+                    />
                   </g>
-                  <path d="M132 79c6-15 20-21 30-17" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round" />
+                  <path
+                    d="M132 79c6-15 20-21 30-17"
+                    fill="none"
+                    stroke="#1b1712"
+                    stroke-width="6"
+                    stroke-linecap="round"
+                  />
                   <g transform="translate(128 86) rotate(32)">
                     <rect x="-17" y="-11" width="34" height="20" rx="6" fill="#1b1712" />
                   </g>
                   <circle cx="109" cy="133" r="50" fill="#1b1712" />
-                  <circle cx="104" cy="127" r="49" fill="#f2ede3" stroke="#1b1712" stroke-width="6" />
-                  <polygon points="181.7,58.7 171.8,63.4 178.4,72.2 168.5,67.4 165.8,78.0 163.3,67.4 153.3,71.8 160.1,63.2 150.5,58.2 161.4,58.2 159.3,47.5 166.1,56.0 173.2,47.7 170.7,58.3" fill="#f2ede3" stroke="#1b1712" stroke-width="3.2" stroke-linejoin="round" />
+                  <circle
+                    cx="104"
+                    cy="127"
+                    r="49"
+                    fill="#f2ede3"
+                    stroke="#1b1712"
+                    stroke-width="6"
+                  />
+                  <polygon
+                    points="181.7,58.7 171.8,63.4 178.4,72.2 168.5,67.4 165.8,78.0 163.3,67.4 153.3,71.8 160.1,63.2 150.5,58.2 161.4,58.2 159.3,47.5 166.1,56.0 173.2,47.7 170.7,58.3"
+                    fill="#f2ede3"
+                    stroke="#1b1712"
+                    stroke-width="3.2"
+                    stroke-linejoin="round"
+                  />
                   <circle cx="166" cy="62" r="3" fill="#e8590c" />
                   <g transform="translate(94 113) rotate(-6) scale(0.95)">
-                    <path d="M0 0v72l19-18 12 25 13-6-12-25h22Z" fill="#1b1712" stroke="#f2ede3" stroke-width="6" stroke-linejoin="round" />
+                    <path
+                      d="M0 0v72l19-18 12 25 13-6-12-25h22Z"
+                      fill="#1b1712"
+                      stroke="#f2ede3"
+                      stroke-width="6"
+                      stroke-linejoin="round"
+                    />
                   </g>
                 </svg>
                 <span class="end-brand-word"><b>BOOM</b>CURSOR</span>
@@ -409,7 +574,10 @@
             <div class="drawer-head-text">
               <span class="eyebrow">Comment ça marche</span>
               <h2 class="drawer-title">Survis, c’est tout.</h2>
-            <p class="drawer-sub">Une vie, zéro barre de vie. Tu es un curseur dans une arène circulaire qui se referme.</p>
+              <p class="drawer-sub">
+                Une vie, zéro barre de vie. Tu es un curseur dans une arène circulaire qui se
+                referme.
+              </p>
             </div>
             <button class="drawer-close" data-close-modal type="button" aria-label="Fermer">
               <span data-icon="close"></span>
@@ -421,42 +589,60 @@
               <span class="rule-ico rule-zone" data-icon="zone"></span>
               <div>
                 <b>La zone</b>
-                <p>Le cercle pointillé se referme de plus en plus vite. Une fois dehors : élimination immédiate.</p>
+                <p>
+                  Le cercle pointillé se referme de plus en plus vite. Une fois dehors : élimination
+                  immédiate.
+                </p>
               </div>
             </li>
             <li>
               <span class="rule-ico rule-tnt" data-icon="bomb"></span>
               <div>
                 <b>Les TNT</b>
-                <p>Une zone d'avertissement s'affiche avec un décompte <b>3 · 2 · 1</b>. À zéro, ça explose. Dedans = mort.</p>
+                <p>
+                  Une zone d'avertissement s'affiche avec un décompte <b>3 · 2 · 1</b>. À zéro, ça
+                  explose. Dedans = mort.
+                </p>
               </div>
             </li>
             <li>
               <span class="rule-ico rule-wind" data-icon="wind"></span>
               <div>
                 <b>Le vent</b>
-                <p>Des rafales poussent ton curseur. Compense à la souris — le vent forcit avec le temps.</p>
+                <p>
+                  Des rafales poussent ton curseur. Compense à la souris — le vent forcit avec le
+                  temps.
+                </p>
               </div>
             </li>
             <li>
               <span class="rule-ico rule-dash" data-icon="bolt"></span>
               <div>
                 <b>Dash (clic gauche)</b>
-                <p>Une ruée qui esquive et bouscule les curseurs proches. Le cooldown se lit en arc autour de ton curseur.</p>
+                <p>
+                  Une ruée qui esquive et bouscule les curseurs proches. Le cooldown se lit en arc
+                  autour de ton curseur.
+                </p>
               </div>
             </li>
             <li>
               <span class="rule-ico rule-bonus" data-icon="shield"></span>
               <div>
                 <b>Bonus</b>
-                <p><b>Bouclier</b> encaisse un coup, <b>Surcharge</b> divise ton cooldown. Ils traînent près du danger.</p>
+                <p>
+                  <b>Bouclier</b> encaisse un coup, <b>Surcharge</b> divise ton cooldown. Ils
+                  traînent près du danger.
+                </p>
               </div>
             </li>
             <li>
               <span class="rule-ico rule-lock" data-icon="mouse"></span>
               <div>
                 <b>Contrôle</b>
-                <p>Le pointeur est capturé : tu pilotes un curseur virtuel. <b>Échap</b> met en pause · <b>Espace</b> rejoue. Clique sur l'arène pour rejoindre la file des 15.</p>
+                <p>
+                  Le pointeur est capturé : tu pilotes un curseur virtuel. <b>Échap</b> met en pause
+                  · <b>Espace</b> rejoue. Clique sur l'arène pour rejoindre la file des 15.
+                </p>
               </div>
             </li>
           </ul>
@@ -497,7 +683,7 @@
             <div class="drawer-head-text">
               <span class="eyebrow">Réglages</span>
               <h2 class="drawer-title">Paramètres</h2>
-            <p class="drawer-sub">Ajuste le contrôle et le son.</p>
+              <p class="drawer-sub">Ajuste le contrôle et le son.</p>
             </div>
             <button class="drawer-close" data-close-modal type="button" aria-label="Fermer">
               <span data-icon="close"></span>
@@ -518,7 +704,9 @@
               <output id="out-speed">3000</output>
             </div>
             <input id="set-speed" class="range" type="range" min="900" max="5200" step="100" />
-            <p class="slider-note">Plafond de déplacement du curseur virtuel (anti-téléportation).</p>
+            <p class="slider-note">
+              Plafond de déplacement du curseur virtuel (anti-téléportation).
+            </p>
           </div>
 
           <div class="slider-row">
@@ -553,7 +741,14 @@
               <b>Plein écran</b>
               <p>Arène en plein écran (Échap pour sortir).</p>
             </div>
-            <button class="toggle" id="set-fullscreen" type="button" role="switch" aria-checked="false" aria-label="Plein écran">
+            <button
+              class="toggle"
+              id="set-fullscreen"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-label="Plein écran"
+            >
               <span class="toggle-knob"></span>
             </button>
           </div>
@@ -563,7 +758,14 @@
               <b>Contraste élevé</b>
               <p>Palette bleu/orange et contours renforcés (daltoniens).</p>
             </div>
-            <button class="toggle" id="set-contrast" type="button" role="switch" aria-checked="false" aria-label="Mode contraste élevé">
+            <button
+              class="toggle"
+              id="set-contrast"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-label="Mode contraste élevé"
+            >
               <span class="toggle-knob"></span>
             </button>
           </div>
@@ -598,9 +800,15 @@
 
           <div id="account-guest">
             <p class="account-copy">
-              Connecte-toi avec Discord pour synchroniser ton profil. Tu peux continuer à jouer en invité.
+              Connecte-toi avec Discord pour synchroniser ton profil. Tu peux continuer à jouer en
+              invité.
             </p>
-            <button class="btn-primary btn-compact btn-full" id="btn-discord-login" type="button" disabled>
+            <button
+              class="btn-primary btn-compact btn-full"
+              id="btn-discord-login"
+              type="button"
+              disabled
+            >
               <span class="btn-ico" data-icon="lock"></span>
               <span>Continuer avec Discord</span>
             </button>
@@ -615,7 +823,14 @@
               </div>
             </div>
             <label class="field-label" for="account-pseudo">Pseudo en jeu</label>
-            <input class="field" id="account-pseudo" type="text" maxlength="12" autocomplete="off" spellcheck="false" />
+            <input
+              class="field"
+              id="account-pseudo"
+              type="text"
+              maxlength="12"
+              autocomplete="off"
+              spellcheck="false"
+            />
             <button class="btn-primary btn-compact btn-full" id="btn-account-save" type="button">
               <span class="btn-ico" data-icon="check"></span>
               <span>Enregistrer le profil</span>
@@ -626,9 +841,7 @@
             </button>
           </div>
 
-          <p class="modal-note" id="account-note">
-            Les parties restent jouables sans compte.
-          </p>
+          <p class="modal-note" id="account-note">Les parties restent jouables sans compte.</p>
           <p class="account-error" id="account-error" role="alert" hidden></p>
         </div>
 
@@ -639,16 +852,28 @@
           </button>
           <span class="eyebrow">Entre amis</span>
           <h2 class="modal-title">Partie privée</h2>
-          <p class="modal-sub">Crée un salon, partage le lien, et écrasez-vous dans la même arène.</p>
+          <p class="modal-sub">
+            Crée un salon, partage le lien, et écrasez-vous dans la même arène.
+          </p>
 
           <!-- statut serveur en direct -->
-          <div class="server-status" id="server-status" data-state="connecting" role="status" aria-live="polite">
+          <div
+            class="server-status"
+            id="server-status"
+            data-state="connecting"
+            role="status"
+            aria-live="polite"
+          >
             <div class="server-status-main">
               <span class="server-dot" aria-hidden="true"></span>
-              <span class="server-status-title" id="server-status-title">Connexion au serveur…</span>
+              <span class="server-status-title" id="server-status-title"
+                >Connexion au serveur…</span
+              >
               <button class="server-retry" id="btn-retry-server" type="button">Réessayer</button>
             </div>
-            <p class="server-status-detail" id="server-status-detail">Vérification du serveur Socket.io…</p>
+            <p class="server-status-detail" id="server-status-detail">
+              Vérification du serveur Socket.io…
+            </p>
           </div>
 
           <!-- erreur persistante inline -->
@@ -661,8 +886,18 @@
             <div class="private-row">
               <label class="field-label" for="room-code">Code du salon</label>
               <div class="code-row">
-                <input id="room-code" class="field code-field" type="text" maxlength="4" placeholder="XXXX" autocomplete="off" spellcheck="false" />
-                <button class="btn-secondary btn-code" id="btn-join" type="button">Rejoindre</button>
+                <input
+                  id="room-code"
+                  class="field code-field"
+                  type="text"
+                  maxlength="6"
+                  placeholder="XXXXXX"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button class="btn-secondary btn-code" id="btn-join" type="button">
+                  Rejoindre
+                </button>
               </div>
             </div>
             <div class="private-divider"><span>ou</span></div>
@@ -706,7 +941,6 @@
             Le salon se joue en ligne : le créateur lance la partie quand tout le monde est là.
           </p>
         </div>
-
       </div>
     </div>
 

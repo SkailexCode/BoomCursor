@@ -40,7 +40,13 @@ export class Profile {
       for (const key of LEGACY_KEYS) {
         const legacy = readJSON(key, null);
         if (legacy) {
-          raw = { pseudo: legacy.pseudo, skin: legacy.skin, trail: legacy.trail, form: legacy.form, blast: legacy.blast };
+          raw = {
+            pseudo: legacy.pseudo,
+            skin: legacy.skin,
+            trail: legacy.trail,
+            form: legacy.form,
+            blast: legacy.blast,
+          };
           break;
         }
       }
@@ -136,7 +142,8 @@ export class Profile {
   shareText(result) {
     if (!result) return '';
     const name = this.data.pseudo || 'Curseur';
-    const rank = result.rank && result.total ? `rang #${result.rank}/${result.total}` : 'partie en cours';
+    const rank =
+      result.rank && result.total ? `rang #${result.rank}/${result.total}` : 'partie en cours';
     const time = `${Math.floor(result.survived || 0)} s`;
     return `${name} · BoomCursor — ${rank} · ${time} · ${result.kills || 0} KO`;
   }
