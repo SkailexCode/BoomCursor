@@ -22,6 +22,7 @@
  */
 
 import { createGameCore } from '../server/game-core.js';
+import { handleAccountsRequest } from './accounts.js';
 
 // Le front peut être hébergé sur une autre origine (ex. GitHub Pages) :
 // son appel cross-origin à `/health` exige ces en-têtes CORS pour que le
@@ -124,6 +125,10 @@ export class GameServer {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Les comptes sont same-origin avec les assets du Worker. Sans binding
+    // D1 + secrets Discord, cette route répond simplement « non configuré ».
+    const accountResponse = await handleAccountsRequest(request, env);
+    if (accountResponse) return accountResponse;
     if (url.pathname.endsWith('/ws') || url.pathname.endsWith('/health')) {
       const stub = env.GAME.get(env.GAME.idFromName('global'));
       return stub.fetch(request);

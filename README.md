@@ -231,6 +231,37 @@ Pour les développeurs uniquement : déploiement en local possible avec
 avec les en-têtes CORS nécessaires pour être lu depuis la page GitHub
 Pages ; le WebSocket cross-origin est accepté sans restriction.
 
+### Comptes Discord + profil D1 (optionnel)
+
+Le bouton **Compte** de l'accueil ajoute une couche d'identité sans changer
+l'API WebSocket des parties. Le jeu reste toujours jouable en invité. Pour
+activer la synchronisation du pseudo et du style :
+
+1. Crée une application dans le [Discord Developer Portal](https://discord.com/developers/applications)
+   et ajoute l'URL de callback `https://<ton-worker>.workers.dev/api/auth/discord/callback`
+   dans **OAuth2 → Redirects**. Le scope nécessaire est `identify`.
+2. Crée la base gratuite avec `npx wrangler d1 create boomcursor`, puis ajoute
+   le binding `DB` dans `wrangler.jsonc` en suivant le bloc commenté (le
+   `database_id` est celui affiché par Wrangler). Exécute une fois :
+   `npx wrangler d1 execute boomcursor --file=cloudflare/schema.sql --remote`.
+3. Configure les secrets avec Wrangler, jamais dans le code :
+   `npx wrangler secret put DISCORD_CLIENT_ID`,
+   `npx wrangler secret put DISCORD_CLIENT_SECRET` et
+   `npx wrangler secret put SESSION_SECRET` (au moins 32 caractères aléatoires,
+   par exemple `openssl rand -hex 32`). Pour un développement local, copie
+   `.dev.vars.example` en `.dev.vars`.
+4. Si tu utilises un domaine personnalisé, renseigne `PUBLIC_ORIGIN` ou
+   `ACCOUNTS_REDIRECT_URI`, puis redéploie avec `npm run cf:deploy`.
+
+Les sessions sont des cookies **HttpOnly + SameSite=Lax**, avec **Secure** en
+HTTPS, signés en HMAC ; le access token Discord n'est jamais stocké ni envoyé
+au navigateur.
+Les endpoints sont same-origin avec le Worker : une page GitHub Pages seule ne
+peut pas activer ce bouton sans proxy same-origin. Sans D1/secrets, `/api/auth/me`
+répond simplement `enabled:false` et le mode invité est inchangé. Les stats de
+matchs ne sont pas encore reliés à ce compte ; l'API de parties existante reste
+celle du cœur autoritaire.
+
 **Pages seul** (sans Worker ni tunnel associé) = front statique gratuit
 illimité en lecture, mais solo/bots uniquement : aucun serveur temps réel
 possible. Avec `VITE_GAME_SERVER_URL` pointant sur le Worker, la même
@@ -270,6 +301,7 @@ page GitHub Pages devient le point d'entrée du multijoueur.
 │   │   ├── hazards.js         # caisses TNT, décompte, traînées de vent
 │   │   └── particles.js       # fumée, débris, étincelles, ondes de choc
 │   ├── profile/profile.js     # pseudo + skin/traînée/forme/boom (localStorage v3)
+│   ├── accounts/              # client + tiroir du compte Discord optionnel
 │   ├── ui/
 │   │   ├── ui.js              # accueil, carte-arène/file, modales, réglages, salons
 │   │   ├── hud.js             # joueurs / zone / frôlements / événement / killfeed
@@ -284,7 +316,9 @@ page GitHub Pages devient le point d'entrée du multijoueur.
 │   ├── game-core.js           # cœur autoritaire partagé (Node + Durable Object)
 │   └── index.js               # adaptateur Node : statique durci + WebSocket /ws
 ├── cloudflare/
-│   └── worker.js              # Worker + Durable Object (100 % Cloudflare, workers.dev)
+│   ├── worker.js              # Worker + Durable Object (100 % Cloudflare, workers.dev)
+│   ├── accounts.js            # OAuth Discord + sessions signées + profil D1
+│   └── schema.sql             # table players (D1, à exécuter une fois)
 ├── scripts/
 │   └── smoke-multi.mjs        # smoke-test multijoueur à 2 clients simulés
 └── test/
@@ -347,6 +381,7 @@ Aucune image, aucun son importé : tout est calculé à la volée.
 | **Collection** | 12 curseurs, 5 traînées, 3 formes, 4 styles d'explosion — tout est disponible, rien à débloquer. Aperçu animé. |
 
 Persistance : `localStorage` via `src/profile/profile.js`, un objet versionné (pseudo + style).
+La synchronisation Discord/D1 est optionnelle (voir la section Cloudflare ci-dessus).
 Aucune progression, aucun niveau, aucune monnaie.
 
 ### Équilibrage

@@ -112,6 +112,29 @@ test('game-core : téléportage ramené, dash en spam accepté une seule fois', 
   core.disconnect(friend);
 });
 
+test('game-core : fin de match nettoie le salon sans erreur', () => {
+  const core = createGameCore({});
+  const host = fakeSession('finish-host');
+  const friend = fakeSession('finish-friend');
+  core.connect(host);
+  core.connect(friend);
+  core.message(host, 'room:create', { name: 'Host' });
+  const code = host.find('room:state').code;
+  core.message(friend, 'room:join', { code, profile: { name: 'Friend' } });
+  core.message(host, 'room:start', {});
+  assert.ok(host.find('match:start'));
+
+  // Quand les derniers humains quittent, Match.finish() doit appeler le
+  // callback endMatch du registre et émettre match:end.
+  core.message(host, 'leave-match', {});
+  core.message(friend, 'leave-match', {});
+  assert.ok(friend.find('match:end'), 'match:end émis à la dernière session encore connectée');
+  assert.equal(host.find('room:state')?.started, false);
+
+  core.disconnect(host);
+  core.disconnect(friend);
+});
+
 test('game-core : health() reflète file/salons/matchs', () => {
   const core = createGameCore({});
   const h = core.health();

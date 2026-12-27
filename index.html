@@ -114,6 +114,9 @@
             <span class="caps-name" id="caps-name">Curseur</span>
           </div>
 
+          <button class="sq-btn" id="btn-account" data-modal="account" type="button" aria-label="Compte Discord" title="Compte Discord">
+            <span data-icon="lock"></span>
+          </button>
           <button class="sq-btn" id="btn-sound" type="button" aria-label="Couper le son" aria-pressed="false">
             <span data-icon="sound"></span>
           </button>
@@ -576,6 +579,59 @@
           </div>
         </div>
 
+        <!-- Compte Discord (optionnel, same-origin Cloudflare) -->
+        <div class="modal drawer modal-account" data-modal-id="account" hidden>
+          <div class="drawer-head">
+            <div class="drawer-head-text">
+              <span class="eyebrow">Ton espace</span>
+              <h2 class="drawer-title">Compte</h2>
+              <p class="drawer-sub">Retrouve ton pseudo et ton style sur un autre appareil.</p>
+            </div>
+            <button class="drawer-close" data-close-modal type="button" aria-label="Fermer">
+              <span data-icon="close"></span>
+            </button>
+          </div>
+
+          <div class="account-status" id="account-status" role="status" aria-live="polite">
+            Vérification du compte…
+          </div>
+
+          <div id="account-guest">
+            <p class="account-copy">
+              Connecte-toi avec Discord pour synchroniser ton profil. Tu peux continuer à jouer en invité.
+            </p>
+            <button class="btn-primary btn-compact btn-full" id="btn-discord-login" type="button" disabled>
+              <span class="btn-ico" data-icon="lock"></span>
+              <span>Continuer avec Discord</span>
+            </button>
+          </div>
+
+          <div id="account-member" hidden>
+            <div class="account-identity">
+              <span class="account-avatar" id="account-avatar" aria-hidden="true">?</span>
+              <div>
+                <b id="account-username">Curseur</b>
+                <span>Compte Discord</span>
+              </div>
+            </div>
+            <label class="field-label" for="account-pseudo">Pseudo en jeu</label>
+            <input class="field" id="account-pseudo" type="text" maxlength="12" autocomplete="off" spellcheck="false" />
+            <button class="btn-primary btn-compact btn-full" id="btn-account-save" type="button">
+              <span class="btn-ico" data-icon="check"></span>
+              <span>Enregistrer le profil</span>
+            </button>
+            <button class="link-copy" id="btn-account-logout" type="button">
+              <span data-icon="close"></span>
+              <span>Se déconnecter</span>
+            </button>
+          </div>
+
+          <p class="modal-note" id="account-note">
+            Les parties restent jouables sans compte.
+          </p>
+          <p class="account-error" id="account-error" role="alert" hidden></p>
+        </div>
+
         <!-- Partie privée -->
         <div class="modal" data-modal-id="private" hidden>
           <button class="modal-close" data-close-modal type="button" aria-label="Fermer">
@@ -643,21 +699,6 @@
             <button class="link-copy" id="btn-leave-room" type="button">
               <span data-icon="close"></span>
               <span>Quitter le salon</span>
-            </button>
-          </div>
-
-          <p class="modal-note" id="private-note">
-            Le salon se joue en ligne : le créateur lance la partie quand tout le monde est là.
-          </p>
-        </div>
-
-      </div>
-    </div>
-
-    <script type="module" src="./src/main.js"></script>
-  </body>
-</html>
-</span>
             </button>
           </div>
 

@@ -27,6 +27,8 @@ import { ReplayPlayer } from './replay/player.js';
 import { Shop } from './ui/shop.js';
 import { HomeLive } from './ui/homelive.js';
 import { Net } from './network/net.js';
+import { AccountClient } from './accounts/account-client.js';
+import { AccountUI } from './accounts/account-ui.js';
 
 /* ------------------------------------------------------------------ */
 /* 1. État applicatif                                                  */
@@ -331,6 +333,19 @@ try {
 
 ui.init();
 ui.attachExtras({ shop });
+
+// Comptes optionnels : le Worker Cloudflare répond à /api/auth/me. Sur un
+// hébergeur statique ou le serveur Node, le client reste simplement en invité.
+const accounts = new AccountClient();
+const accountUI = new AccountUI({
+  client: accounts,
+  getProfile: () => ui.queueProfile(),
+  applyProfile: applyAccountProfile,
+  toast: (message, kind) => ui.toast(message, kind),
+});
+accountUI.init();
+void accounts.refresh();
+
 ui.setServerStatus?.(net.status);
 ui.setQueue({ count: 0, need: CONFIG.network.maxPlayers, you: false, online: false, connecting: true });
 game.settings = settings;
@@ -351,6 +366,30 @@ net.connect(ui.queueProfile());
 /* ------------------------------------------------------------------ */
 /* 3. Lancement / fin de partie                                        */
 /* ------------------------------------------------------------------ */
+
+/** Applique un profil cloud validé par le Worker au profil local du jeu. */
+function applyAccountProfile(remote) {
+  if (!remote) return;
+  const name = String(remote.name || remote.username || '').trim().slice(0, 12);
+  if (name) {
+    profile.pseudo = name;
+    const input = document.getElementById('pseudo');
+    const capsName = document.getElementById('caps-name');
+    if (input) input.value = name;
+    if (capsName) capsName.textContent = name;
+  }
+  const collections = {
+    skin: CONFIG.skins,
+    trail: CONFIG.trails,
+    form: CONFIG.forms,
+    blast: CONFIG.blasts,
+  };
+  for (const [key, values] of Object.entries(collections)) {
+    if (values.some((item) => item.id === remote[key])) profile[key] = remote[key];
+  }
+  profile.save();
+  ui.paintCursorSwatches?.();
+}
 
 function prepareStage() {
   homeLive.stop();

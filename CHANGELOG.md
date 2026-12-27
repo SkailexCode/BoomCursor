@@ -3,6 +3,21 @@
 Tout le projet suit le versionnage sémantique (`package.json` → `version`). Les
 entrées ci-dessous retracent les chantiers de structure et de qualité.
 
+## [Non publié]
+
+### Comptes joueurs (optionnel)
+- Connexion Discord OAuth2 avec state CSRF et callback same-origin.
+- Sessions signées HMAC en cookies HttpOnly, sans access token Discord côté client.
+- Profil pseudo + équipement persisté dans Cloudflare D1 (`cloudflare/schema.sql`).
+- Tiroir **Compte** dans l'accueil et client HTTP avec repli invité si non configuré.
+- Le WebSocket et l'autorité des matchs restent inchangés ; les stats de parties
+  ne sont pas encore liées aux comptes.
+
+### Correctifs d'intégration
+- Injection du callback `endMatch` dans `Match` et diffusion de `match:end`
+  avant le détachement de la dernière session (régression du refactor corrigée).
+- Suppression d'un ancien fragment HTML dupliqué après `</html>`.
+
 ## [0.6.0] — 2026-12-26
 
 ### Refactor — cœur de jeu serveur découpé (lisibilité & maintenabilité)

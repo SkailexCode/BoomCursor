@@ -1,0 +1,11 @@
+# Copie ce fichier en .dev.vars pour wrangler dev (ne le commit pas).
+# Les valeurs ci-dessous sont des exemples vides, jamais de vrais secrets.
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+# Au moins 32 caractères aléatoires, par exemple : openssl rand -hex 32
+SESSION_SECRET=
+# Optionnel : URL publique du Worker si le callback doit utiliser un domaine
+# différent de la requête locale. Exemple : http://localhost:8787
+PUBLIC_ORIGIN=
+# Optionnel : force un cookie Secure pendant un développement HTTP particulier
+COOKIE_SECURE=false

@@ -4,5 +4,7 @@ dist/
 *.log
 .env
 .env.local
+.dev.vars
+.dev.vars.local
 .vercel
 .wrangler/

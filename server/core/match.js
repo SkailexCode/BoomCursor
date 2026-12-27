@@ -39,9 +39,10 @@ import { clampName, hex } from './helpers.js';
  * @param {(id,event,payload)=>void} ctx.sendTo
  * @param {(matchId,event,payload)=>void} ctx.sendToMatch
  * @param {() => string} ctx.allocMatchId
+ * @param {(match) => void} ctx.endMatch callback de nettoyage du registre
  */
 export function createMatch(ctx) {
-  const { sessions, sendTo, sendToMatch, allocMatchId } = ctx;
+  const { sessions, sendTo, sendToMatch, allocMatchId, endMatch } = ctx;
 
   return class Match {
   /**

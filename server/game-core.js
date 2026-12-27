@@ -130,6 +130,7 @@ function rateLimited(socket, key, max, windowMs) {
 const Match = createMatch({
   sessions, sendTo, sendToMatch,
   allocMatchId: () => `m${nextMatchId++}`,
+  endMatch,
 });
 
 
@@ -649,12 +650,16 @@ function leaveRoom(socket, silent = false) {
 
       case 'leave-match': {
         const match = matches.get(socket.data.matchId);
-        socket.data.matchId = null;
         if (match) {
           const p = match.players.get(socket.id);
           if (p && p.alive) match.kill(p, 'left');
-          if (match.aliveCount() <= 1 || match.connectedHumans() === 0) match.finish();
+          // match:end doit partir avant de détacher la dernière session du
+          // match, sinon sendToMatch ne trouve plus aucun destinataire. La
+          // session courante est encore comptée par connectedHumans() : <= 1
+          // signifie donc qu'elle était le dernier humain à partir.
+          if (match.aliveCount() <= 1 || match.connectedHumans() <= 1) match.finish();
         }
+        socket.data.matchId = null;
         socket.send('queue:state', { count: queue.length, need: MAX_PLAYERS, wait: QUEUE_MAX_WAIT, you: false });
         return;
       }
