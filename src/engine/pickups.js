@@ -57,7 +57,7 @@ export class PickupField {
 
     // --- apparition ---
     this.timer -= dt;
-    if (this.timer <= 0 && this.list.length < this.cfg.maxOnField && ctx.time > 6) {
+    if (this.timer <= 0 && this.list.length < this.cfg.maxOnField && ctx.time > 6 && zone.radius > 0) {
       const interval = lerp(this.cfg.intervalFrom, this.cfg.intervalTo, k);
       this.timer = interval * this.rng.range(0.85, 1.2);
 
@@ -72,7 +72,7 @@ export class PickupField {
       const anch = zone.spawnAnchor
         ? zone.spawnAnchor(this.rng())
         : { x: zone.x || 0, y: zone.y || 0, r: zone.radius };
-      const r = anch.r * this.rng.range(0.55, 0.3 + this.cfg.edgeBias * 1.15);
+      const r = Math.max(0, anch.r) * this.rng.range(0.55, 0.3 + this.cfg.edgeBias * 1.15);
       const a = this.rng() * TAU;
       const sx = anch.x + Math.cos(a) * r;
       const sy = anch.y + Math.sin(a) * r;

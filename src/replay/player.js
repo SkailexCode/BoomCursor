@@ -13,6 +13,7 @@
 
 import { CONFIG } from '../config.js';
 import { downloadBlob, pickMimeType, mimeExtension } from './mediarec.js';
+import { drawArena } from '../renderer/arena.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -68,7 +69,14 @@ export function frameAt(data, t) {
       tx: lerp(a.zone.tx ?? b.zone.tx, b.zone.tx, k),
       ty: lerp(a.zone.ty ?? b.zone.ty, b.zone.ty, k),
       tr: lerp(a.zone.tr ?? b.zone.tr, b.zone.tr, k),
+      prevX: lerp(a.zone.prevX ?? a.zone.x, b.zone.prevX ?? b.zone.x, k),
+      prevY: lerp(a.zone.prevY ?? a.zone.y, b.zone.prevY ?? b.zone.y, k),
+      prevR: lerp(a.zone.prevR ?? a.zone.r, b.zone.prevR ?? b.zone.r, k),
       phase: b.zone.phase,
+      state: k <= 0.5 ? a.zone.state || b.zone.state || 'classic' : b.zone.state || a.zone.state || 'classic',
+      clock: k <= 0.5 ? a.zone.clock || b.zone.clock || 'wait' : b.zone.clock || a.zone.clock || 'wait',
+      phaseLeft: lerp(a.zone.phaseLeft ?? 0, b.zone.phaseLeft ?? 0, k),
+      moves: b.zone.moves ?? a.zone.moves ?? 0,
     },
     wind: { vx: lerp(a.wind?.vx || 0, b.wind?.vx || 0, k), vy: lerp(a.wind?.vy || 0, b.wind?.vy || 0, k) },
     laser: b.laser || a.laser,
@@ -113,20 +121,28 @@ export function drawReplayFrame(ctx, W, H, frame, followId, events, tNow) {
   ctx.stroke();
 
   const zc = frame.zone;
-  if (Math.abs(zc.tx - zc.x) > 2 || Math.abs(zc.ty - zc.y) > 2 || Math.abs(zc.tr - zc.r) > 2) {
-    ctx.beginPath();
-    ctx.setLineDash([8, 7]);
-    ctx.arc(X(zc.tx), Y(zc.ty), Math.max(1, zc.tr * scale), 0, TAU);
-    ctx.strokeStyle = 'rgba(201,42,42,0.55)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-  ctx.beginPath();
-  ctx.arc(X(zc.x), Y(zc.y), Math.max(1, zc.r * scale), 0, TAU);
-  ctx.strokeStyle = '#c92a2a';
-  ctx.lineWidth = Math.max(2, 3.4 * scale);
-  ctx.stroke();
+  // Même machine de rendu que le jeu : les exports 16:9 / 9:16
+  // conservent tempête, cible, couloir, fantôme et décompte.
+  ctx.save();
+  ctx.translate(W / 2 - cx * scale, H / 2 - cy * scale);
+  ctx.scale(scale, scale);
+  drawArena(ctx, {
+    zone: {
+      x: zc.x,
+      y: zc.y,
+      radius: zc.r,
+      targetX: zc.tx,
+      targetY: zc.ty,
+      targetRadius: zc.tr,
+      previous: { x: zc.prevX ?? zc.x, y: zc.prevY ?? zc.y, r: zc.prevR ?? zc.r },
+      state: zc.state || 'classic',
+      clock: zc.clock || 'wait',
+      phaseLeft: zc.phaseLeft || 0,
+    },
+    time: tNow,
+    scale,
+  });
+  ctx.restore();
 
   // vent (flèche)
   const wmag = Math.hypot(frame.wind.vx, frame.wind.vy);

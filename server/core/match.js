@@ -178,23 +178,24 @@ export function createMatch(ctx) {
   }
 
   #spawnPoint() {
-    const a = this.rng() * TAU;
-    const r = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor;
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+    return this.zone.spawnPoint();
   }
 
-  /** Tout le monde apparaît dans le disque de spawn (évite de superposer). */
+  /** Tout le monde apparaît dans le cercle actif (évite de superposer). */
   placeOnCircle(n, i) {
     const a = (i / Math.max(1, n)) * TAU + this.rng() * 0.3;
-    const r = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor * this.rng.range(0.75, 1);
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+    const usable = Math.max(0, this.zone.radius - Math.min(24, this.zone.radius * 0.08));
+    const r = usable * CONFIG.arena.spawnRadiusFactor * this.rng.range(0.75, 1);
+    return { x: this.zone.x + Math.cos(a) * r, y: this.zone.y + Math.sin(a) * r };
   }
 
   /** Démarre : place les joueurs réels puis lance la boucle. */
   start() {
+    // La machine et les spawns sont initialisés avant tout placement.
+    this.zone.rng = this.rng;
+    this.zone.reset();
     let i = 0;
     for (const p of this.players.values()) {
-      if (p.bot) continue;
       const at = this.placeOnCircle(this.players.size, i++);
       p.x = at.x;
       p.y = at.y;
@@ -205,8 +206,6 @@ export function createMatch(ctx) {
         p.body.alive = true;
       }
     }
-    this.zone.rng = this.rng;
-    this.zone.reset();
     this.tnt.rng = this.rng;
     this.tnt.reset();
     this.wind.rng = this.rng;
@@ -512,13 +511,14 @@ export function createMatch(ctx) {
   /**
    * Élimine un joueur — sauf si son bouclier serveur encaisse le coup
    * (mêmes règles que le solo : invulnérabilité brève ensuite, et
-   * pour la zone, le joueur est replacé juste à l'intérieur).
+   * pour la zone, le joueur est replacé juste à l'intérieur). `force`
+   * est réservé au rayon 0 et ignore ces protections.
    * @returns {'dead'|'shielded'|undefined}
    */
-  kill(p, cause) {
+  kill(p, cause, force = false) {
     if (!p.alive) return undefined;
-    if ((p.invuln || 0) > 0) return 'shielded';
-    if ((p.shield || 0) > 0) {
+    if (!force && (p.invuln || 0) > 0) return 'shielded';
+    if (!force && (p.shield || 0) > 0) {
       p.shield -= 1;
       p.invuln = CONFIG.pickups.shieldInvuln;
       if (p.body) {
@@ -531,7 +531,7 @@ export function createMatch(ctx) {
         const dx = p.x - this.zone.x;
         const dy = p.y - this.zone.y;
         const d = Math.hypot(dx, dy) || 1;
-        const r = Math.max(20, this.zone.radius - 60);
+        const r = Math.max(0, this.zone.radius - 60);
         bx = this.zone.x + (dx / d) * r;
         by = this.zone.y + (dy / d) * r;
         p.x = bx;
@@ -555,6 +555,14 @@ export function createMatch(ctx) {
         y: Math.round(by),
       });
       return 'shielded';
+    }
+    if (force) {
+      p.shield = 0;
+      p.invuln = 0;
+      if (p.body) {
+        p.body.shield = 0;
+        p.body.invuln = 0;
+      }
     }
     if (p._pushedById && p._pushedById !== p.id && this.time - (p._pushedByAt ?? -Infinity) <= CONFIG.dash.creditWindow) {
       const killer = this.players.get(p._pushedById);
@@ -788,6 +796,7 @@ export function createMatch(ctx) {
         tnts: this.tnt.list,
         players: this.bodies,
         pickups: this.pickups.list,
+        laser: this.laser,
       });
       p.body.step(dt, {
         sharpness: 26,
@@ -917,7 +926,7 @@ export function createMatch(ctx) {
     }
 
     /* --- éliminations (après un court délai de spawn) : TNT puis zone --- */
-    if (this.time > 0.6) {
+    if (this.time > 0.6 || this.zone.state === 'closed' || this.zone.radius <= 0) {
       for (const b of booms) {
         for (const p of this.players.values()) {
           if (!p.alive) continue;
@@ -926,7 +935,10 @@ export function createMatch(ctx) {
       }
       for (const p of this.players.values()) {
         if (!p.alive) continue;
-        if (this.zone.isOutside(p.x, p.y, CONFIG.arena.killTolerance)) this.kill(p, 'zone');
+        const forceZone = this.zone.state === 'closed' || this.zone.radius <= 0;
+        if (forceZone || this.zone.isOutside(p.x, p.y, CONFIG.arena.killTolerance)) {
+          this.kill(p, 'zone', forceZone);
+        }
       }
       if (this.laser.active) {
         const len = this.zone.radius;
@@ -940,7 +952,7 @@ export function createMatch(ctx) {
 
     /* --- fin de partie --- */
     const alive = this.aliveCount();
-    if (alive <= 1 && this.players.size > 1) this.finish();
+    if (alive === 0 || (alive <= 1 && this.players.size > 1)) this.finish();
     else if (this.time >= CONFIG.arena.maxDuration) this.finish();
 
     /* --- diffusion --- */
@@ -973,18 +985,21 @@ export function createMatch(ctx) {
         r: Math.round(this.zone.radius * 10) / 10,
         t: Math.round(this.zone.time * 100) / 100,
         phase: this.zone.phase,
+        state: this.zone.state,
+        clock: this.zone.clock,
+        phaseLeft: Math.round((this.zone.phaseLeft || 0) * 100) / 100,
         progress: Math.round(this.zone.progress * 1000) / 1000,
         shrinkSpeed: Math.round(this.zone.shrinkSpeed * 10) / 10,
         shrinking: !!this.zone.shrinking,
         nextShrinkIn: Math.round((this.zone.nextShrinkIn || 0) * 10) / 10,
-        // Fin de partie mobile : centre courant + prochaine zone sûre
-        // (le client interpole et dessine les pointillés à destination).
-        x: Math.round(this.zone.x),
-        y: Math.round(this.zone.y),
-        tx: Math.round(this.zone.targetX),
-        ty: Math.round(this.zone.targetY),
+        x: Math.round(this.zone.x * 10) / 10,
+        y: Math.round(this.zone.y * 10) / 10,
+        tx: Math.round(this.zone.targetX * 10) / 10,
+        ty: Math.round(this.zone.targetY * 10) / 10,
         tr: Math.round(this.zone.targetRadius * 10) / 10,
-        state: this.zone.state,
+        prevX: Math.round((this.zone.previous?.x ?? this.zone.x) * 10) / 10,
+        prevY: Math.round((this.zone.previous?.y ?? this.zone.y) * 10) / 10,
+        prevR: Math.round((this.zone.previous?.r ?? this.zone.radius) * 10) / 10,
         moves: this.zone.movesDone,
       },
       wind: {

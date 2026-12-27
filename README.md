@@ -16,7 +16,7 @@ DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés 
 | --- | --- |
 | **But** | Être le dernier curseur en vie (ou survivre jusqu'au bout des ~3 min). |
 | **Mort** | Instantanée : TNT, ou sortie de la zone. |
-| **Zone** | Cercle pointillé qui se referme (600 → 88 px). Dehors = éliminé. |
+| **Zone** | Cycle `classic → half → shift ×N → final → closed`, avec pauses et déplacements. Dehors = éliminé ; à 0 px, tout le monde est éliminé. |
 | **TNT** | AoE d'avertissement + décompte `3 · 2 · 1`, puis explosion. Dedans = éliminé. |
 | **Vent** | Rafales vectorielles qui dévient ton curseur : compense à la souris. |
 | **Dash** | Clic gauche : ruée + onde de choc. Esquive et bouscule les curseurs proches. Cooldown en arc autour du curseur. |
@@ -390,7 +390,7 @@ Tout est dans `src/config.js` :
 
 | Réglage | Effet |
 | --- | --- |
-| `zoneKeyframes` | rythme de fermeture (paliers + accélération) |
+| `ZONE_PHASES` | rayons, pauses `wait`, durées `moving`, nombre de `shift` et facteurs de décalage |
 | `tnt.intervalFrom/To`, `countFrom/To`, `radiusFrom/To` | densité et dangerosité des vagues |
 | `tnt.patterns` | poids des motifs `single / cluster / line / ring` selon la progression |
 | `wind.strengthFrom/To`, `intervalFrom/To` | force et fréquence des rafales |
@@ -400,6 +400,10 @@ Tout est dans `src/config.js` :
 La difficulté est **normalisée sur la durée de la partie** (`k = temps / durée`) : début
 calme, fin frénétique. Les AoE sont aussi réduites quand l'arène devient minuscule pour que
 la fin de partie reste jouable (la tension vient de la zone, pas d'un tapis de bombes).
+
+Pour vérifier une transition sans attendre le cycle complet, définir temporairement
+`CONFIG.DEBUG_START_PHASE` à `'half'`, `'shift'` ou `'final'` dans `src/config.js`
+(`null` pour le cycle normal). Les spawns sont replacés dans la zone active du mode choisi.
 
 ---
 
@@ -442,7 +446,7 @@ Les crochets sont déjà en place pour la suite :
 - **Nouveaux pièges** : créer une classe dans `engine/hazards.js` exposant
   `update(dt, ctx)` + pousser ses événements, puis un dessin dans `renderer/hazards.js`.
   Le `Game` orchestre déjà TNT et vent de la même façon.
-- **Autres modes** : `config.arena` + `zoneKeyframes` sont paramétrables, et
+- **Autres modes** : `config.arena` + `ZONE_PHASES` sont paramétrables, et
   `server/index.js` isole chaque match (`matches`, `rooms`) — un mode par type de salon
   se branche sans toucher au client.
 

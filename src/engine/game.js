@@ -9,7 +9,7 @@
  */
 
 import { CONFIG, SKIN_BY_ID } from '../config.js';
-import { TAU, clamp, makeRng, normalize } from '../utils/math.js';
+import { clamp, makeRng, normalize } from '../utils/math.js';
 import { Player, createHumanPlayer } from './player.js';
 import { Zone } from './zone.js';
 import { TntField, WindSystem } from './hazards.js';
@@ -116,6 +116,11 @@ export class Game {
     this.myId = null;
     this.matchId = null;
 
+    // La zone est réinitialisée avant les spawns, y compris pour
+    // DEBUG_START_PHASE, afin que personne n'apparaisse dans la tempête.
+    this.zone.rng = this.rng;
+    this.zone.reset();
+
     const skinDef = SKIN_BY_ID[skin] || SKIN_BY_ID.orange;
     this.players = [];
 
@@ -128,9 +133,8 @@ export class Game {
       form,
       blast,
     });
-    const spawnA = this.rng() * TAU;
-    const spawnR = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor;
-    human.reset(Math.cos(spawnA) * spawnR, Math.sin(spawnA) * spawnR);
+    const spawn = this.zone.spawnPoint();
+    human.reset(spawn.x, spawn.y);
     this.human = human;
     this.players.push(human);
 
@@ -149,9 +153,8 @@ export class Game {
           this.#shockwave(pl, ox, oy);
         };
       }
-      const a = this.rng() * TAU;
-      const r = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor * this.rng.range(0.7, 1);
-      b.reset(Math.cos(a) * r, Math.sin(a) * r);
+      const at = this.zone.spawnPoint();
+      b.reset(at.x, at.y);
       this.players.push(b);
     }
 
@@ -166,8 +169,6 @@ export class Game {
     this.pickups.reset();
     this.laser.rng = this.rng;
     this.laser.reset();
-    this.zone.rng = this.rng;
-    this.zone.reset();
 
     this.lastAliveCount = this.players.length;
     this.state = STATE.PLAYING;
@@ -189,6 +190,8 @@ export class Game {
     this.mode = mode === 'private' ? 'private' : 'online';
     this.seed = seed >>> 0;
     this.rng = makeRng(this.seed);
+    this.zone.rng = this.rng;
+    this.zone.reset();
 
     const me = roster.find((r) => r.id === myId) || null;
     const skinDef = SKIN_BY_ID[profile.skin] || SKIN_BY_ID.orange;
@@ -442,13 +445,20 @@ export class Game {
         ? { left: Math.round(this.slowmoLeftSec() * 100) / 100, byName: this.netSlowmo?.byName || this.human?.name || null }
         : null,
       zone: {
-        x: Math.round(this.zone.x),
-        y: Math.round(this.zone.y),
-        r: Math.round(this.zone.radius),
-        tx: Math.round(this.zone.targetX ?? this.zone.x),
-        ty: Math.round(this.zone.targetY ?? this.zone.y),
-        tr: Math.round(this.zone.targetRadius ?? this.zone.radius),
+        x: Math.round(this.zone.x * 10) / 10,
+        y: Math.round(this.zone.y * 10) / 10,
+        r: Math.round(this.zone.radius * 10) / 10,
+        tx: Math.round((this.zone.targetX ?? this.zone.x) * 10) / 10,
+        ty: Math.round((this.zone.targetY ?? this.zone.y) * 10) / 10,
+        tr: Math.round((this.zone.targetRadius ?? this.zone.radius) * 10) / 10,
+        prevX: Math.round((this.zone.previous?.x ?? this.zone.x) * 10) / 10,
+        prevY: Math.round((this.zone.previous?.y ?? this.zone.y) * 10) / 10,
+        prevR: Math.round((this.zone.previous?.r ?? this.zone.radius) * 10) / 10,
         phase: this.zone.phase || 0,
+        state: this.zone.state,
+        clock: this.zone.clock,
+        phaseLeft: Math.round((this.zone.phaseLeft || 0) * 100) / 100,
+        moves: this.zone.movesDone,
       },
       wind: { vx: Math.round((this.wind.vx || 0) * 10) / 10, vy: Math.round((this.wind.vy || 0) * 10) / 10 },
       laser,
@@ -557,6 +567,7 @@ export class Game {
           tnts: this.tnt.list,
           players: this.players,
           pickups: this.pickups.list,
+          laser: this.laser,
         });
       } else if (!p.isBot) {
         p.decayOffset(CONFIG.cursor.windRecenter, dt);
@@ -623,17 +634,20 @@ export class Game {
     }
 
     /* ---------- 6. Sortie de zone ---------- */
-    if (!this.online && this.time > 0.5) {
+    if (!this.online && (this.time > 0.5 || this.zone.state === 'closed' || this.zone.radius <= 0)) {
       for (const p of this.players) {
         if (!p.alive || p.isRemote) continue;
-        if (this.zone.isOutside(p.pos.x, p.pos.y, CONFIG.arena.killTolerance)) {
-          const res = this.#kill(p, 'zone');
+        const forceZone = this.zone.state === 'closed' || this.zone.radius <= 0;
+        if (forceZone || this.zone.isOutside(p.pos.x, p.pos.y, CONFIG.arena.killTolerance)) {
+          // À rayon 0, aucun bouclier ni délai d'invulnérabilité ne doit
+          // laisser un survivant, même exactement sur le centre.
+          const res = this.#kill(p, 'zone', forceZone);
           if (res === 'shielded') {
-            // Repoussé vers l'intérieur pour laisser une chance de revenir
+            // Repoussé vers l'intérieur pour laisser une chance de revenir.
             const dx = p.pos.x - this.zone.x;
             const dy = p.pos.y - this.zone.y;
             const d = Math.hypot(dx, dy) || 1;
-            const rr = Math.max(10, this.zone.radius - 60);
+            const rr = Math.max(0, this.zone.radius - 60);
             p.base.x = this.zone.x + (dx / d) * rr;
             p.base.y = this.zone.y + (dy / d) * rr;
             p.offset.x = 0;
@@ -1042,8 +1056,8 @@ export class Game {
     const dx = p.base.x - this.zone.x;
     const dy = p.base.y - this.zone.y;
     const d = Math.hypot(dx, dy);
-    const limit = Math.max(20, this.zone.radius - 14);
-    if (d > limit) {
+    const limit = Math.max(0, this.zone.radius - 14);
+    if (d > limit && d > 0) {
       const r = limit / d;
       p.base.x = this.zone.x + dx * r;
       p.base.y = this.zone.y + dy * r;
@@ -1208,7 +1222,7 @@ export class Game {
   }
 
   /** Applique une élimination (ou un bouclier) + événements. */
-  #kill(p, cause) {
+  #kill(p, cause, force = false) {
     if (!p.alive) return 'dead';
     if (p.charging) {
       p.charging = false;
@@ -1228,7 +1242,7 @@ export class Game {
     }
     if (p === this.human) this.holdTntId = null;
 
-    const shielded = p.kill(cause, this.time);
+    const shielded = p.kill(cause, this.time, force);
     if (shielded === 'shielded') {
       this.emit({ type: 'shield-break', x: p.pos.x, y: p.pos.y, isHuman: p === this.human });
       return 'shielded';
@@ -1334,8 +1348,15 @@ export class Game {
       events: this.director.count,
     };
 
-    // Replay : la partie est clôturée et disponible immédiatement.
-    if (this.recorder?.recording) this.recorder.finalize();
+    // Replay : conserver la frame closed (rayon 0) avant de clôturer,
+    // sinon le dernier export s'arrêtait juste avant la fermeture.
+    if (this.recorder?.recording) {
+      const lastFrame = this.recorder.frames[this.recorder.frames.length - 1];
+      if (this.zone.state === 'closed' && lastFrame?.zone?.state !== 'closed') {
+        this.#recordSnapshot();
+      }
+      this.recorder.finalize();
+    }
     this.emit({ type: 'end', result: this.result });
   }
 
@@ -1399,11 +1420,17 @@ export class Game {
   #smoothZone(dt) {
     const z = this.zone;
     if (!Number.isFinite(z._sx)) return;
-    const k = Math.min(1, dt * 12);
+    z.prevRadius = z.radius;
+    z.prevX = z.x;
+    z.prevY = z.y;
+    const k = 1 - Math.exp(-12 * Math.max(0, dt));
     z.x += (z._sx - z.x) * k;
     z.y += (z._sy - z.y) * k;
     z.radius += (z._sr - z.radius) * k;
-    z.shrinking = z.shrinkSpeed > 6 || z.state === 'mobile-move';
+    if (Number.isFinite(z._phaseLeft)) z.phaseLeft += (z._phaseLeft - z.phaseLeft) * k;
+    z.shrinkSpeed = dt > 0 ? (z.prevRadius - z.radius) / dt : 0;
+    z.shrinking = z.clock === 'moving' || z.shrinkSpeed > 6;
+    z.nextShrinkIn = z.clock === 'wait' ? Math.max(0, z.phaseLeft) : 0;
   }
 
   /**
@@ -1417,30 +1444,56 @@ export class Game {
     const t = Number(snap.t) || 0;
     if (Math.abs(t - this.time) > 0.25) this.time = t;
 
-    /* --- zone --- */
+    /* --- zone : les snapshots fixent des cibles, pas de sauts --- */
     if (snap.zone) {
       const z = this.zone;
-      z.prevRadius = z.radius;
-      z.radius = snap.zone.r;
-      z.time = typeof snap.zone.t === 'number' ? snap.zone.t : t;
-      z.phase = snap.zone.phase || 0;
-      z.shrinkSpeed = typeof snap.zone.shrinkSpeed === 'number' ? snap.zone.shrinkSpeed : (z.prevRadius - z.radius) / 0.1;
-      z.shrinking = typeof snap.zone.shrinking === 'boolean' ? snap.zone.shrinking : z.shrinkSpeed > 6;
-      if (typeof snap.zone.nextShrinkIn === 'number') z.nextShrinkIn = snap.zone.nextShrinkIn;
-      // Fin de partie mobile : centre courant (interpolé par
-      // #smoothZone) + prochaine zone sûre (pointillés).
-      if (typeof snap.zone.x === 'number') {
-        z._sx = snap.zone.x;
-        z._sy = snap.zone.y;
-        z._sr = snap.zone.r;
+      const raw = snap.zone;
+      const first = !z._netInitialized;
+      const oldState = z.state;
+      const oldClock = z.clock;
+      const hasCenter = Number.isFinite(raw.x) && Number.isFinite(raw.y) && Number.isFinite(raw.r);
+      if (hasCenter) {
+        if (first || raw.state === 'closed' || raw.r <= 0) {
+          z.x = raw.x;
+          z.y = raw.y;
+          z.radius = Math.max(0, raw.r);
+        }
+        z._sx = raw.x;
+        z._sy = raw.y;
+        z._sr = Math.max(0, raw.r);
+        z._netInitialized = true;
       }
-      if (typeof snap.zone.tx === 'number') {
-        z.targetX = snap.zone.tx;
-        z.targetY = snap.zone.ty;
-        z.targetRadius = snap.zone.tr;
+      if (Number.isFinite(raw.tx)) {
+        z.targetX = raw.tx;
+        z.targetY = raw.ty;
+        z.targetRadius = Math.max(0, raw.tr || 0);
       }
-      if (snap.zone.state) z.state = snap.zone.state;
-      if (typeof snap.zone.moves === 'number') z.movesDone = snap.zone.moves;
+      if (Number.isFinite(raw.prevX)) {
+        z.previous = { x: raw.prevX, y: raw.prevY, r: Math.max(0, raw.prevR || 0) };
+      }
+      z.time = typeof raw.t === 'number' ? raw.t : t;
+      z.phase = raw.phase || 0;
+      if (raw.state) z.state = raw.state;
+      if (raw.clock) z.clock = raw.clock;
+      else if (!raw.state) z.clock = z.moving ? 'moving' : 'wait';
+      const phaseLeft = typeof raw.phaseLeft === 'number' ? raw.phaseLeft : raw.nextShrinkIn;
+      if (Number.isFinite(phaseLeft)) {
+        if (first || oldState !== z.state || oldClock !== z.clock || !Number.isFinite(z._phaseLeft)) {
+          z.phaseLeft = phaseLeft;
+        }
+        z._phaseLeft = phaseLeft;
+      }
+      if (typeof raw.nextShrinkIn === 'number') z.nextShrinkIn = raw.nextShrinkIn;
+      if (typeof raw.moves === 'number') z.movesDone = raw.moves;
+      z.shrinkSpeed = typeof raw.shrinkSpeed === 'number' ? raw.shrinkSpeed : 0;
+      z.shrinking = typeof raw.shrinking === 'boolean' ? raw.shrinking : z.clock === 'moving';
+      if (z.state === 'closed') {
+        z.radius = 0;
+        z._sr = 0;
+        z.clock = 'closed';
+        z.phaseLeft = 0;
+        z.nextShrinkIn = 0;
+      }
     }
 
     /* --- vent --- */

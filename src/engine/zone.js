@@ -1,257 +1,444 @@
 /**
  * BoomCursor — engine/zone.js
  * -------------------------------------------------------------
- * L'arène circulaire qui se referme. Deux temps :
+ * Machine de zone autoritaire, partagée par le solo, les replays et
+ * le serveur Node. Une phase a toujours deux horloges :
  *
- *  1. Phases classiques : le rayon sûr suit les keyframes
- *     (config.zoneKeyframes) par paliers, centre fixe (0,0).
- *  2. Fin de partie mobile (zoneEndgame, façon Fortnite) :
- *     quand le rayon classique devient petit, le cercle se
- *     DÉPLACE en continu vers un nouveau centre (2-3 fois,
- *     poursuite du pointillé), puis se referme jusqu'à 0.
+ *   state = classic | half | shift | final | closed
+ *   clock = wait | moving | closed
  *
- * Le centre courant (x, y) et la cible (targetX, targetY,
- * targetRadius) sont la source unique : collisions, bots,
- * spawns et rendu lisent TOUJOURS ces coordonnées (jamais
- * l'origine fixe). En multijoueur, l'état est calculé côté
- * serveur et diffusé par les snapshots ; le client interpole
- * via les mêmes champs (voir game.netApply).
- *
- * La zone possède son horloge propre (`this.time`, phases
- * classiques) : l'événement « Zone accélérée » l'avance plus
- * vite sans décaler le temps de jeu ni les autres systèmes.
- * Les phases mobiles/finale, elles, battent au temps réel.
+ * `wait` laisse le cercle courant immobile pendant que la prochaine
+ * zone est annoncée ; `moving` interpole centre et rayon entre `_from`
+ * et la cible. Tous les réglages chiffrés viennent de CONFIG.ZONE_PHASES.
+ * Le temps reçu par update() est déjà affecté par timeScale : la Slow
+ * Motion ralentit donc les pauses comme les déplacements.
  */
 
 import { CONFIG } from '../config.js';
-import { TAU, clamp, easeInOut, inv01, lerp, makeRng } from '../utils/math.js';
+import { TAU, clamp, easeInOut, lerp, makeRng } from '../utils/math.js';
+
+const EPS = 1e-7;
 
 export class Zone {
-  /**
-   * @param {object} cfg configuration complète (CONFIG)
-   * @param {Function} [rng] générateur (rebindé au départ de chaque
-   *   partie, comme les autres systèmes : `zone.rng = game.rng`)
-   */
   constructor(cfg = CONFIG, rng = null) {
     this.cfg = cfg;
-    this.end = cfg.zoneEndgame || null;
-    this.keyframes = cfg.zoneKeyframes;
+    this.phases = cfg.ZONE_PHASES;
+    if (!this.phases) throw new Error('CONFIG.ZONE_PHASES est requis');
     this.rng = rng || makeRng((Math.random() * 0xffffffff) >>> 0);
     this.reset();
   }
 
   reset() {
-    this.time = 0; // horloge propre (phases classiques uniquement)
+    const p = this.phases;
+    this.time = 0;
     this.rate = 1;
     this.rateTimer = 0;
-    this.x = 0; // centre courant
+
+    this.x = 0;
     this.y = 0;
-    this.radius = this.cfg.arena.startRadius;
-    this.targetX = 0; // prochaine zone sûre (pointillés)
+    this.radius = p.classic.startRadius;
+    this.targetX = 0;
     this.targetY = 0;
     this.targetRadius = this.radius;
+    this.previous = { x: 0, y: 0, r: this.radius };
+    this._from = { x: this.x, y: this.y, r: this.radius };
+
+    this.state = 'classic';
+    this.clock = 'wait';
+    this.stateTime = 0;
+    this.phase = 0;
+    this.phaseLeft = p.classic.wait;
+    this._phaseDuration = p.classic.wait;
+    this.movesDone = 0;
     this.prevRadius = this.radius;
     this.prevX = this.x;
     this.prevY = this.y;
-    this.shrinking = false;
     this.shrinkSpeed = 0;
-    this.nextShrinkIn = 0;
-    this.phase = 0;
-    this.state = 'classic'; // classic | mobile-warn | mobile-move | final | closed
-    this.stateTime = 0;
-    this.phaseLeft = 0;
-    this.movesDone = 0;
-    this._from = { x: 0, y: 0, r: this.radius };
+    this.shrinking = false;
+    this.nextShrinkIn = this.phaseLeft;
+    // Les valeurs réseau sont invalidées à chaque nouvelle manche.
+    this._sx = undefined;
+    this._sy = undefined;
+    this._sr = undefined;
+    this._phaseLeft = undefined;
+    this._netInitialized = false;
+
+    this._pickTarget('classic');
+    this._applyDebugStartPhase();
+    this._syncClock();
   }
 
-  /** Rayon sûr (phases classiques) à un instant de l'horloge de zone. */
-  radiusAt(time) {
-    const kf = this.keyframes;
-    if (time <= kf[0].t) return kf[0].r;
-    for (let i = 0; i < kf.length - 1; i++) {
-      const a = kf[i];
-      const b = kf[i + 1];
-      if (time >= a.t && time < b.t) {
-        const p = inv01(time, a.t, b.t);
-        return a.r + (b.r - a.r) * easeInOut(p);
-      }
-    }
-    return kf[kf.length - 1].r;
-  }
-
-  /** Accélère temporairement la fermeture classique (événement d'arène). */
+  /** Accélère temporairement toutes les horloges de zone. */
   setRate(rate, duration) {
     this.rate = Math.max(1, rate);
     this.rateTimer = Math.max(0, duration);
   }
 
+  /** Option temporaire de test, sans modifier le cycle normal. */
+  _applyDebugStartPhase() {
+    const debug = this.cfg.DEBUG_START_PHASE;
+    if (!debug) return;
+    const p = this.phases;
+    if (!['half', 'shift', 'final'].includes(debug)) return;
+
+    this.previous = { x: this.x, y: this.y, r: this.radius };
+    if (debug === 'half') {
+      this.radius = p.classic.endRadius;
+      this.state = 'half';
+      this.phase = 1;
+      this.phaseLeft = p.half.wait;
+    } else if (debug === 'shift') {
+      this.radius = p.shift.radius;
+      this.state = 'shift';
+      this.phase = 2;
+      this.movesDone = 0;
+      this.phaseLeft = this._range(p.shift.waitMin, p.shift.waitMax);
+    } else {
+      this.radius = p.shift.radius;
+      this.state = 'final';
+      this.phase = p.shift.count + 2;
+      this.movesDone = p.shift.count;
+      this.phaseLeft = p.final.wait;
+    }
+    this.previous = { x: this.x, y: this.y, r: this.radius };
+    this.clock = 'wait';
+    this.stateTime = 0;
+    this._phaseDuration = this.phaseLeft;
+    this._pickTarget(this.state);
+  }
+
+  _range(min, max) {
+    if (typeof this.rng.range === 'function') return this.rng.range(min, max);
+    return min + (max - min) * this.rng();
+  }
+
   get moving() {
-    return this.state === 'mobile-move';
+    return this.clock === 'moving';
   }
 
+  /** Les phases avec une destination sont les phases mobiles. */
   get mobile() {
-    return this.state === 'mobile-warn' || this.state === 'mobile-move';
+    return this.state === 'half' || this.state === 'shift';
+  }
+
+  get duration() {
+    if (this.clock === 'wait') return this._phaseDuration;
+    if (this.clock === 'moving') {
+      return this.state === 'classic'
+        ? this.phases.classic.duration
+        : this.state === 'half'
+          ? this.phases.half.duration
+          : this.state === 'shift'
+            ? this.phases.shift.duration
+            : this.phases.final.duration;
+    }
+    return 0;
+  }
+
+  _setClock(clock, duration) {
+    this.clock = clock;
+    this.stateTime = 0;
+    this._phaseDuration = Math.max(0, duration);
+    this.phaseLeft = this._phaseDuration;
+    if (clock === 'moving') this._from = { x: this.x, y: this.y, r: this.radius };
+  }
+
+  _enterPhase(state) {
+    const p = this.phases;
+    this.previous = { x: this.x, y: this.y, r: this.radius };
+    this.state = state;
+    this.phase++;
+    let wait = 0;
+    if (state === 'half') wait = p.half.wait;
+    else if (state === 'shift') wait = this._range(p.shift.waitMin, p.shift.waitMax);
+    else if (state === 'final') wait = p.final.wait;
+    this._pickTarget(state);
+    this._setClock('wait', wait);
+  }
+
+  _beginMoving() {
+    const p = this.phases;
+    const duration =
+      this.state === 'classic'
+        ? p.classic.duration
+        : this.state === 'half'
+          ? p.half.duration
+          : this.state === 'shift'
+            ? p.shift.duration
+            : p.final.duration;
+    this._setClock('moving', duration);
+  }
+
+  _completeMoving() {
+    this.x = this.targetX;
+    this.y = this.targetY;
+    this.radius = this.targetRadius;
+    this.stateTime = this._phaseDuration;
+    this.phaseLeft = 0;
+
+    if (this.state === 'classic') {
+      this._enterPhase('half');
+    } else if (this.state === 'half') {
+      this._enterPhase('shift');
+    } else if (this.state === 'shift') {
+      this.movesDone++;
+      if (this.movesDone >= this.phases.shift.count) this._enterPhase('final');
+      else this._enterPhase('shift');
+    } else if (this.state === 'final') {
+      this.previous = { x: this.x, y: this.y, r: this.radius };
+      this.state = 'closed';
+      this.clock = 'closed';
+      this.phase++;
+      this.radius = this.phases.final.radius;
+      this.targetRadius = this.radius;
+      this.phaseLeft = 0;
+      this.nextShrinkIn = 0;
+    }
+  }
+
+  _interpolate(progress) {
+    const p = easeInOut(clamp(progress, 0, 1));
+    this.x = lerp(this._from.x, this.targetX, p);
+    this.y = lerp(this._from.y, this.targetY, p);
+    this.radius = Math.max(0, lerp(this._from.r, this.targetRadius, p));
   }
 
   /**
-   * Point d'ancrage des apparitions (dynamites, bonus) : en phase
-   * mobile, un point de la trajectoire centre → cible ; sinon le
-   * centre courant. `u` ∈ [0,1] choisit la position sur le trajet.
-   */
-  spawnAnchor(u = 0.5) {
-    if (this.mobile) {
-      const t = clamp(u, 0, 1);
-      return {
-        x: lerp(this.x, this.targetX, t),
-        y: lerp(this.y, this.targetY, t),
-        r: lerp(this.radius, this.targetRadius, t),
-      };
-    }
-    return { x: this.x, y: this.y, r: this.radius };
-  }
-
-  /** Choisit la destination du prochain déplacement (dans la carte). */
-  _pickTarget() {
-    const eg = this.end;
-    const R = Math.max(eg.finalRadius ?? 0, this.radius * (eg.moveRadiusFactor ?? 0.88));
-    const maxCenter = Math.max(0, (this.cfg.arena.worldRadius || 700) - R - (eg.boundsMargin ?? 40));
-    const minDist = eg.targetDistanceMin ?? 260;
-    let best = { x: this.x, y: this.y };
-    for (let i = 0; i < 10; i++) {
-      const a = this.rng() * TAU;
-      const d = this.rng.range(minDist, eg.targetDistanceMax ?? 460);
-      let nx = this.x + Math.cos(a) * d;
-      let ny = this.y + Math.sin(a) * d;
-      const len = Math.hypot(nx, ny);
-      if (len > maxCenter && len > 0) {
-        nx *= maxCenter / len;
-        ny *= maxCenter / len;
-      }
-      best = { x: nx, y: ny };
-      if (Math.hypot(nx - this.x, ny - this.y) >= minDist * 0.6) break;
-    }
-    this.targetX = best.x;
-    this.targetY = best.y;
-    this.targetRadius = R;
-  }
-
-  _enterMobileWarn() {
-    this._pickTarget();
-    this.state = 'mobile-warn';
-    this.phaseLeft = this.end.moveWarnDuration ?? 2.5;
-    this.stateTime = 0;
-    this.phase = this.keyframes.length;
-  }
-
-  _enterFinal() {
-    this._from = { x: this.x, y: this.y, r: this.radius };
-    this.targetX = this.x;
-    this.targetY = this.y;
-    this.targetRadius = this.end.finalRadius ?? 0;
-    this.state = 'final';
-    this.stateTime = 0;
-    this.phaseLeft = this.end.finalDuration ?? 10;
-  }
-
-  /**
-   * @param {number} dt secondes réelles
+   * Avance l'horloge de zone. Les transitions sont traitées dans une
+   * boucle pour qu'un dt long ne fasse pas perdre de temps.
    */
   update(dt) {
-    if (this.rateTimer > 0) {
-      this.rateTimer -= dt;
-      if (this.rateTimer <= 0) {
-        this.rate = 1;
-        this.rateTimer = 0;
-      }
+    if (!(dt > 0)) {
+      this._syncClock();
+      return;
     }
-
     this.prevRadius = this.radius;
     this.prevX = this.x;
     this.prevY = this.y;
-    const eg = this.end;
 
-    if (this.state === 'classic') {
-      this.time += dt * this.rate;
-      this.radius = Math.max(this.cfg.arena.minRadius, this.radiusAt(this.time));
+    if (this.rateTimer > 0) {
+      this.rateTimer = Math.max(0, this.rateTimer - dt);
+      if (this.rateTimer === 0) this.rate = 1;
+    }
+    let remaining = dt * this.rate;
+    this.time += remaining;
 
-      const next = this.keyframes.find((k) => k.t > this.time && k.r < this.radius - 0.5);
-      this.nextShrinkIn = next ? Math.max(0, next.t - this.time) : 0;
-      this.phase = this.keyframes.filter((k) => k.t <= this.time).length;
-
-      // Bascule en fin de partie mobile dès que le cercle est petit.
-      if (eg?.enable && this.radius <= (eg.mobileStartRadius ?? 170) + 0.5) {
-        this._enterMobileWarn();
-      }
-    } else if (this.state === 'mobile-warn') {
-      // Pause ciblée : la prochaine zone sûre (pointillés) est affichée.
-      this.phaseLeft -= dt;
-      this.nextShrinkIn = Math.max(0, this.phaseLeft);
-      if (this.phaseLeft <= 0) {
-        this.state = 'mobile-move';
-        this.stateTime = 0;
-        this._from = { x: this.x, y: this.y, r: this.radius };
-        this.nextShrinkIn = 0;
-      }
-    } else if (this.state === 'mobile-move') {
-      // Déplacement continu A → B (centre + léger rétrécissement).
-      this.stateTime += dt;
-      const dur = Math.max(0.1, eg.moveDuration ?? 8);
-      const p = easeInOut(clamp(this.stateTime / dur, 0, 1));
-      this.x = lerp(this._from.x, this.targetX, p);
-      this.y = lerp(this._from.y, this.targetY, p);
-      this.radius = Math.max(eg.finalRadius ?? 0, lerp(this._from.r, this.targetRadius, p));
-      this.nextShrinkIn = 0;
-      if (this.stateTime >= dur) {
-        this.x = this.targetX;
-        this.y = this.targetY;
-        this.radius = this.targetRadius;
-        this.movesDone++;
-        if (this.movesDone >= (eg.moves ?? 3)) this._enterFinal();
-        else this._enterMobileWarn();
-      }
-    } else if (this.state === 'final') {
-      // Fermeture complète : l'effondrement s'accélère jusqu'à finalRadius.
-      this.stateTime += dt;
-      const dur = Math.max(0.1, eg.finalDuration ?? 10);
-      const p = clamp(this.stateTime / dur, 0, 1);
-      this.radius = Math.max(eg.finalRadius ?? 0, lerp(this._from.r, this.targetRadius, p * p));
-      this.nextShrinkIn = Math.max(0, dur - this.stateTime);
-      this.phaseLeft = this.nextShrinkIn;
-      if (p >= 1) {
-        this.state = 'closed';
-        this.radius = this.targetRadius;
-        this.nextShrinkIn = 0;
-        this.phaseLeft = 0;
+    let guard = 0;
+    while (remaining > EPS && this.state !== 'closed' && guard++ < 32) {
+      if (this.clock === 'wait') {
+        const available = Math.max(0, this.phaseLeft);
+        if (remaining < available) {
+          this.phaseLeft -= remaining;
+          this.stateTime += remaining;
+          remaining = 0;
+        } else {
+          remaining -= available;
+          this.phaseLeft = 0;
+          this._beginMoving();
+        }
+      } else if (this.clock === 'moving') {
+        const available = Math.max(0, this._phaseDuration - this.stateTime);
+        if (remaining < available) {
+          this.stateTime += remaining;
+          this.phaseLeft = Math.max(0, this._phaseDuration - this.stateTime);
+          this._interpolate(this._phaseDuration > 0 ? this.stateTime / this._phaseDuration : 1);
+          remaining = 0;
+        } else {
+          remaining -= available;
+          this.stateTime = this._phaseDuration;
+          this._interpolate(1);
+          this._completeMoving();
+        }
+      } else {
+        remaining = 0;
       }
     }
-    // 'closed' : rayon final (0) — plus rien n'est sûr.
+    this._syncClock(dt);
+  }
 
+  _syncClock(dt = 0) {
+    this.nextShrinkIn = this.clock === 'wait' ? Math.max(0, this.phaseLeft) : 0;
     this.shrinkSpeed = dt > 0 ? (this.prevRadius - this.radius) / dt : 0;
-    this.shrinking = this.shrinkSpeed > 6 || this.state === 'mobile-move';
+    this.shrinking = this.state !== 'closed' && (this.clock === 'moving' || this.shrinkSpeed > 6);
   }
 
-  /** Progression globale (0 → 1), continue des phases classiques à la fermeture. */
+  /** Progression globale, y compris pendant les déplacements. */
   get progress() {
-    const start = this.cfg.arena.startRadius;
-    const minR = this.cfg.arena.minRadius;
-    if (this.state === 'classic' || !this.end?.enable) {
-      return inv01(this.radius, start, minR);
-    }
-    const base = inv01(this.end.mobileStartRadius ?? 170, start, minR);
-    const span = Math.max(1, this.end.mobileStartRadius ?? 170);
-    return clamp(base + (1 - base) * (1 - this.radius / span), 0, 1);
-  }
-
-  isOutside(x, y, tolerance = 0) {
-    return Math.hypot(x - this.x, y - this.y) > this.radius - tolerance;
-  }
-
-  /** Distance signée au bord depuis le centre courant (négatif = dehors). */
-  edgeDistance(x, y) {
-    return this.radius - Math.hypot(x - this.x, y - this.y);
+    const total = this.phases.shift.count + 3;
+    if (this.state === 'closed') return 1;
+    const duration = this.duration;
+    const fraction = this.clock === 'moving' && duration > 0
+      ? clamp(this.stateTime / duration, 0, 1)
+      : 0;
+    return clamp((this.phase + fraction) / total, 0, 1);
   }
 
   get hudLabel() {
-    return `${Math.round(clamp(this.progress, 0, 1) * 100)}%`;
+    return `${Math.round(this.progress * 100)}%`;
+  }
+
+  /**
+   * Estimation du cercle futur utilisée par les bots. Pendant wait,
+   * la destination est anticipée (sauf final, où le centre ne bouge
+   * pas) ; pendant moving, on suit le couloir interpolé.
+   */
+  futureCircle(ahead = 0) {
+    if (this.state === 'closed') return { x: this.x, y: this.y, r: 0 };
+    if (this.clock === 'wait') {
+      if (ahead <= 0 || this.state === 'final') return { x: this.x, y: this.y, r: this.radius };
+      return { x: this.targetX, y: this.targetY, r: this.targetRadius };
+    }
+    const duration = this.duration;
+    const p = duration > 0 ? clamp((this.stateTime + Math.max(0, ahead)) / duration, 0, 1) : 1;
+    const e = easeInOut(p);
+    return {
+      x: lerp(this._from.x, this.targetX, e),
+      y: lerp(this._from.y, this.targetY, e),
+      r: lerp(this._from.r, this.targetRadius, e),
+    };
+  }
+
+  /** Compatibilité avec les anciens appels de prévision de rayon. */
+  radiusAt(time) {
+    return this.futureCircle(Math.max(0, time - this.time)).r;
+  }
+
+  /**
+   * Ancrage sûr pour les dynamites et bonus. On suit le couloir quand
+   * le cercle interpolé tient dans la zone active ; sinon on retombe
+   * sur le cercle courant, jamais dans la tempête vide.
+   */
+  spawnAnchor(u = 0.5) {
+    const t = clamp(u, 0, 1);
+    const desired = {
+      x: lerp(this.x, this.targetX, t),
+      y: lerp(this.y, this.targetY, t),
+      r: Math.max(0, lerp(this.radius, this.targetRadius, t)),
+    };
+    const d = Math.hypot(desired.x - this.x, desired.y - this.y);
+    if (this.radius > 0 && d + desired.r <= this.radius + EPS) return desired;
+    return { x: this.x, y: this.y, r: Math.max(0, this.radius) };
+  }
+
+  /** Point de spawn uniforme dans le cercle courant actif. */
+  spawnPoint(spawnFactor = this.cfg.arena.spawnRadiusFactor) {
+    const usable = Math.max(0, this.radius - Math.min(24, this.radius * 0.08));
+    const r = usable * spawnFactor * this._range(0.7, 1);
+    const a = this.rng() * TAU;
+    return { x: this.x + Math.cos(a) * r, y: this.y + Math.sin(a) * r };
+  }
+
+  _worldMargin(kind) {
+    return kind === 'classic'
+      ? 0
+      : kind === 'half'
+        ? this.phases.half.boundsMargin
+        : this.phases.shift.boundsMargin;
+  }
+
+  _insideWorld(x, y, r, margin) {
+    return Math.hypot(x, y) + r <= this.cfg.arena.worldRadius - margin + EPS;
+  }
+
+  _validTarget(x, y, r, kind, completeShift = true) {
+    const p = this.phases;
+    const d = Math.hypot(x - this.x, y - this.y);
+    if (!this._insideWorld(x, y, r, this._worldMargin(kind))) return false;
+    if (kind === 'classic') {
+      return d + r + p.classic.containmentMargin <= this.radius + EPS;
+    }
+    if (kind === 'half') {
+      const overlap = p.half.minOverlap;
+      return (
+        d < this.radius + r - overlap &&
+        d > Math.abs(this.radius - r) + overlap &&
+        d + r > this.radius + overlap &&
+        d + this.radius > r + overlap
+      );
+    }
+    if (kind === 'shift') {
+      if (d < p.shift.minDistance * 0.55) return false;
+      if (completeShift) return d >= this.radius + r + p.shift.gap - EPS;
+      // Repli « fort décalage » si la carte ne permet pas la séparation
+      // complète : le centre cible reste hors du cercle actuel.
+      return d > this.radius + p.shift.gap && d >= this.radius + r * 0.5;
+    }
+    return true;
+  }
+
+  _pickTarget(kind) {
+    const p = this.phases;
+    if (kind === 'final') {
+      this.targetX = this.x;
+      this.targetY = this.y;
+      this.targetRadius = p.final.radius;
+      return;
+    }
+
+    const r = kind === 'classic'
+      ? Math.min(p.classic.endRadius, Math.max(0, this.radius - p.classic.containmentMargin))
+      : p.shift.radius;
+    let desired;
+    if (kind === 'classic') {
+      desired = Math.max(0, this.radius - r - p.classic.containmentMargin) * 0.55;
+    } else if (kind === 'half') {
+      desired = this.radius * p.half.offsetFactor;
+    } else {
+      desired = Math.max(
+        p.shift.minDistance,
+        (this.radius + r) * p.shift.offsetFactor,
+        this.radius + r + p.shift.gap,
+      );
+      desired = Math.min(p.shift.maxDistance, desired);
+    }
+
+    const candidates = [];
+    const add = (angle, distance) => candidates.push({
+      x: this.x + Math.cos(angle) * distance,
+      y: this.y + Math.sin(angle) * distance,
+    });
+    for (let i = 0; i < 36; i++) {
+      const a = this.rng() * TAU;
+      const d = desired * this._range(0.72, 1.18);
+      add(a, d);
+    }
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * TAU;
+      add(a, desired);
+      if (kind === 'shift') add(a, this.radius + r + p.shift.gap);
+    }
+
+    const choose = (completeShift) => {
+      for (const c of candidates) {
+        if (this._validTarget(c.x, c.y, r, kind, completeShift)) {
+          this.targetX = c.x;
+          this.targetY = c.y;
+          this.targetRadius = r;
+          return true;
+        }
+      }
+      return false;
+    };
+    if (choose(kind === 'shift')) return;
+    if (kind === 'shift' && choose(false)) return;
+
+    // Dernier repli déterministe : on conserve une cible jouable et on
+    // la rapproche du centre si les contraintes sont incompatibles.
+    const maxCenter = Math.max(0, this.cfg.arena.worldRadius - r - this._worldMargin(kind));
+    const d = Math.hypot(this.x, this.y);
+    const scale = d > maxCenter && d > 0 ? maxCenter / d : 1;
+    this.targetX = this.x * scale;
+    this.targetY = this.y * scale;
+    this.targetRadius = r;
+  }
+
+  isOutside(x, y, tolerance = 0) {
+    // À rayon zéro, même le centre n'est plus une position sûre.
+    if (this.state === 'closed' || this.radius <= 0) return true;
+    return Math.hypot(x - this.x, y - this.y) > Math.max(0, this.radius - tolerance);
+  }
+
+  edgeDistance(x, y) {
+    return this.radius - Math.hypot(x - this.x, y - this.y);
   }
 }

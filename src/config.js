@@ -6,16 +6,15 @@
  */
 
 export const CONFIG = {
+  // Option temporaire de test : null | 'half' | 'shift' | 'final'.
+  DEBUG_START_PHASE: null,
+
   /* ---------------------------------------------------------- */
   /* Arène & caméra                                             */
   /* ---------------------------------------------------------- */
   arena: {
     // Rayon du disque dessiné (anneau rouge compris).
     worldRadius: 700,
-    // Rayon sûr initial (le cercle pointillé au démarrage).
-    startRadius: 600,
-    // Rayon sûr minimum (fin de partie).
-    minRadius: 88,
     // Marge de tolérance : on meurt *au-delà* de safeRadius - killTolerance.
     killTolerance: 0,
     // Durée max d'une partie (secondes) — ~3 minutes.
@@ -25,49 +24,43 @@ export const CONFIG = {
   },
 
   /**
-   * Fermeture de l'arène : keyframes [temps (s), rayon sûr].
-   * Interpolation adoucie entre chaque point. Les pentes se
-   * raidissent avec le temps => la zone se referme de plus en plus vite.
+   * Cycle complet de la zone : classic → half → shift (×N) → final → closed.
+   * `wait` est la pause avant la transition ; `duration` sa durée active.
+   * Rayons en pixels monde. DEBUG_START_PHASE accepte null, half, shift ou final.
    */
-  zoneKeyframes: [
-    { t: 0, r: 600 },
-    { t: 13, r: 600 }, // petit sursis pour se placer
-    { t: 28, r: 508 },
-    { t: 36, r: 508 }, // palier
-    { t: 52, r: 412 },
-    { t: 60, r: 412 },
-    { t: 76, r: 322 },
-    { t: 84, r: 322 },
-    { t: 100, r: 246 },
-    { t: 108, r: 246 },
-    { t: 124, r: 180 },
-    { t: 134, r: 180 },
-    { t: 150, r: 126 },
-    { t: 160, r: 126 },
-    { t: 174, r: 88 },
-  ],
-
-  /**
-   * Fin de partie mobile (zoneEndgame). Après les paliers
-   * classiques, quand le rayon sûr devient <= mobileStartRadius,
-   * la zone se DÉPLACE vers un nouveau centre (moves fois),
-   * puis se referme jusqu'à finalRadius. Tous les réglages de
-   * fin de partie vivent ici : durées, rayons, distance des
-   * destinations et vitesse (durée des déplacements).
-   * Astuce test rapide : mobileStartRadius = 600 + durées réduites.
-   */
-  zoneEndgame: {
-    enable: true,
-    mobileStartRadius: 180, // seuil (px) d'entrée en fin de partie mobile
-    moves: 3, // nombre de déplacements A -> B
-    moveWarnDuration: 2.5, // s de pause ciblée (prochaine zone pointillée visible) avant chaque déplacement
-    moveDuration: 8, // durée (s) de chaque déplacement continu
-    moveRadiusFactor: 0.85, // rayon visé à l'issue d'un déplacement = rayon actuel x ce facteur
-    targetDistanceMin: 260, // distance (px) entre centre actuel et destination tirée au sort
-    targetDistanceMax: 460,
-    boundsMargin: 40, // la cible reste à cette distance du bord de la carte (worldRadius)
-    finalDuration: 10, // s de fermeture complète (accélération douce)
-    finalRadius: 0, // rayon final (0 = les derniers survivants sont éliminés)
+  ZONE_PHASES: {
+    classic: {
+      wait: 8,
+      duration: 15,
+      startRadius: 600,
+      endRadius: 360,
+      containmentMargin: 24, // cible strictement à l'intérieur du cercle actuel
+    },
+    half: {
+      // La cible utilise shift.radius : half aboutit au petit rayon fixe.
+      wait: 6,
+      duration: 14,
+      offsetFactor: 0.82, // distance centre→cible / rayon actuel
+      minOverlap: 24, // évite les tangences internes ou externes
+      boundsMargin: 40,
+    },
+    shift: {
+      count: 3, // 2 ou 3 déplacements successifs
+      waitMin: 0,
+      waitMax: 3,
+      duration: 12,
+      radius: 140, // petit rayon fixe pendant tous les shifts
+      offsetFactor: 1.25, // distance souhaitée / (rayon actuel + rayon cible)
+      minDistance: 300,
+      maxDistance: 520,
+      gap: 24, // séparation souhaitée au-delà des deux rayons
+      boundsMargin: 40,
+    },
+    final: {
+      wait: 4,
+      duration: 12,
+      radius: 0, // aucune position sûre à la fermeture
+    },
   },
 
   /* ---------------------------------------------------------- */
@@ -446,6 +439,8 @@ export const CONFIG = {
   },
 };
 
+export const ZONE_PHASES = CONFIG.ZONE_PHASES;
+export const DEBUG_START_PHASE = CONFIG.DEBUG_START_PHASE;
 export const SKIN_BY_ID = Object.fromEntries(CONFIG.skins.map((s) => [s.id, s]));
 export const DEFAULT_SKIN = CONFIG.skins[0].id;
 export const BY_ID = (list, id) => list.find((x) => x.id === id) || list[0];
