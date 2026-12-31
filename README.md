@@ -6,7 +6,7 @@
 Un jeu web temps réel jouable au clavier/souris, en HTML5 Canvas + modules ES natifs.
 DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés (Web Audio).
 
-![BoomCursor](https://img.shields.io/badge/statut-jouable-e8590c) ![Vite](https://img.shields.io/badge/vite-6.4.6-646cff) ![Node](https://img.shields.io/badge/node-%3E%3D18-339933)
+![BoomCursor](https://img.shields.io/badge/statut-jouable-e8590c) ![Vite](https://img.shields.io/badge/vite-8.4.6-646cff) ![Node](https://img.shields.io/badge/node-%3E%3D18-339933)
 
 ---
 
@@ -31,7 +31,7 @@ DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés 
 
 **Multijoueur** : clique sur le cercle de l'arène pour entrer dans la file publique des
 **15 joueurs** (départ automatique à 15, ou complétée par des bots après quelques secondes).
-`Partie privée` crée un salon avec un code à 4 caractères et un lien `?room=XXXX` à partager :
+`Partie privée` crée un salon avec un code à 6 caractères et un lien `?room=XXXXXX` à partager :
 la liste des joueurs se met à jour en direct et seul le créateur lance la partie.
 
 **Après ta mort** : appuie sur `Espace` pour revenir en file en moins d'une seconde, ou sur
@@ -79,7 +79,7 @@ serveur, puis `npm run smoke` (ajouter `--events` via
 
 Le plus simple : **une seule personne lance le serveur** et partage le lien
 du salon. L'hôte crée une « Partie privée », copie le lien
-`?room=XXXX` (ou lit le code à 4 caractères à ses amis), puis lance la
+`?room=XXXXXX` (ou lit le code à 6 caractères à ses amis), puis lance la
 partie quand tout le monde est là — les bots complètent jusqu'à 8 curseurs.
 
 ### Même réseau local (Wi-Fi / filaire)
@@ -377,7 +377,7 @@ Aucune image, aucun son importé : tout est calculé à la volée.
 | **Accueil**      | Wordmark remonté, une seule carte centrale : **cercle-arène cliquable** (compteur `0 / 15` → `15 / 15`, liseré conique de remplissage de la file), champ pseudo et bouton `Partie privée`. Rail de 84 px (Jouer · Skins · Règles · Réglages), capsule skin + pseudo en haut, arène animée en fond. |
 | **HUD**          | Joueurs, zone, frôlements + combo, chrono, bandeau « prochain événement » avec barre de tension, cooldown en arc autour du curseur, alerte rouge en périphérie près du bord, killfeed.                                                                                                             |
 | **Écran de fin** | Badge `TOP 1` / `TOP 3` / `ÉLIMINÉ`, cartes Temps · Frôlements · KO, classement (ta ligne reste visible même 15ᵉ), bouton `REJOUER` massif (retour direct dans la file), `Copier mon score` (format Discord), `Voir la fin` en spectateur.                                                         |
-| **Salon privé**  | Code à 4 caractères + lien `?room=XXXX`, liste des joueurs en temps réel, `Lancer la partie` réservé au créateur, complétion par des bots.                                                                                                                                                         |
+| **Salon privé**  | Code à 6 caractères + lien `?room=XXXXXX`, liste des joueurs en temps réel, `Lancer la partie` réservé au créateur, complétion par des bots.                                                                                                                                                         |
 | **Collection**   | 12 curseurs, 5 traînées, 3 formes, 4 styles d'explosion — tout est disponible, rien à débloquer. Aperçu animé.                                                                                                                                                                                     |
 
 Persistance : `localStorage` via `src/profile/profile.js`, un objet versionné (pseudo + style).
@@ -422,7 +422,7 @@ les événements d'arène, les bonus et les éliminations ; le client
 
 - **File publique** : 15 joueurs, départ automatique dès 15 (ou après `QUEUE_MAX_WAIT` ms,
   complétée par des bots pour ne jamais laisser un joueur seul).
-- **Salons privés** : code unique de 4 caractères (`?room=XXXX`), liste temps réel, hôte seul
+- **Salons privés** : code unique de 6 caractères (`?room=XXXXXX`), liste temps réel, hôte seul
   à lancer, complétion jusqu'à 8 curseurs.
 - **Synchronisation** : le serveur diffuse zone, vent, TNT, bonus, événement actif et
   positions à 10 Hz (flags bouclier/surcharge inclus dans `p`), les explosions et les

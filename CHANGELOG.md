@@ -5,6 +5,14 @@ entrées ci-dessous retracent les chantiers de structure et de qualité.
 
 ## [Non publié]
 
+### Nouvelles fonctionnalités
+
+- **Retour au système de rotation ancien** : la refonte du cycle de zone est revertée — retour au système `zoneKeyframes` + `zoneEndgame` (zone mobile), les durcissements de sécurité conservés.
+- **Stats de partie liées aux comptes** : à la fin de chaque match, le serveur enregistre les résultats (rang, éliminations, frôlements) dans Cloudflare D1 et met à jour les cumuls du compte (matchs, victoires, éliminations, frôlements, meilleur rang).
+- **Classement des joueurs** : top 100 par victoires (API + tiroir Compte).
+- **Skins à débloquer** : 6 curseurs rares sont liés à des défis (première victoire, arriver 1er, 5 victoires, 10 matchs, 50 éliminations, 100 frôlements). Le Shop verrouille les skins non validés.
+- **Tiroir Compte enrichi** : statistiques, défis et classement en direct.
+
 ### Sécurité et qualité (durcissement)
 
 - Refactor terminé : helpers dédupliqués dans `server/game-core.js` (source unique `server/core/helpers.js`, garde-fou par test + ESLint).
