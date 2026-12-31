@@ -154,7 +154,11 @@ export class Shop {
 
       const tag = document.createElement('span');
       tag.className = 'sc-tag';
-      if (state.equipped) {
+      if (state.locked) {
+        card.classList.add('is-locked');
+        card.disabled = true;
+        tag.textContent = 'Défi';
+      } else if (state.equipped) {
         tag.classList.add('is-equipped');
         tag.textContent = 'Équipé';
       } else {
@@ -168,14 +172,14 @@ export class Shop {
 
     if (this.noteEl) {
       this.noteEl.textContent =
-        'Tout est disponible : choisis ton style, il est gardé sur cet appareil.';
+        'Les curseurs marqués « Défi » se débloquent en validant les défis du compte (victoires, matchs, frôlements…).';
     }
 
     this.#syncGhost();
   }
 
   #onPick(type, item, state) {
-    if (state.equipped) {
+    if (state.equipped || state.locked) {
       this.audio?.click();
       return;
     }

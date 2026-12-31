@@ -397,18 +397,18 @@ export const CONFIG = {
   /* Collection (couleurs, traînées, explosions, formes)         */
   /* ---------------------------------------------------------- */
   skins: [
-    { id: 'orange', name: 'Boom', color: '#e8590c', trail: 'fade' },
-    { id: 'ink', name: 'Encre', color: '#1b1712', trail: 'fade' },
-    { id: 'green', name: 'Menthe', color: '#2f9e44', trail: 'dots' },
-    { id: 'blue', name: 'Océan', color: '#1971c2', trail: 'fade' },
-    { id: 'pink', name: 'Bonbon', color: '#c2255c', trail: 'dots' },
-    { id: 'purple', name: 'Violette', color: '#7048e8', trail: 'spark' },
-    { id: 'yellow', name: 'Miel', color: '#f08c00', trail: 'spark' },
-    { id: 'teal', name: 'Lagune', color: '#0ca678', trail: 'fade' },
-    { id: 'gold', name: 'Or massif', color: '#d9a400', trail: 'comet' },
-    { id: 'chrome', name: 'Chrome', color: '#7a8290', trail: 'comet' },
-    { id: 'blood', name: 'Sang', color: '#b02020', trail: 'zigzag' },
-    { id: 'neon', name: 'Néon', color: '#74b816', trail: 'zigzag' },
+    { id: 'orange', name: 'Boom', color: '#e8590c', trail: 'fade', unlock: null },
+    { id: 'ink', name: 'Encre', color: '#1b1712', trail: 'fade', unlock: null },
+    { id: 'green', name: 'Menthe', color: '#2f9e44', trail: 'dots', unlock: null },
+    { id: 'blue', name: 'Océan', color: '#1971c2', trail: 'fade', unlock: null },
+    { id: 'pink', name: 'Bonbon', color: '#c2255c', trail: 'dots', unlock: null },
+    { id: 'purple', name: 'Violette', color: '#7048e8', trail: 'spark', unlock: 'matchs-10' },
+    { id: 'yellow', name: 'Miel', color: '#f08c00', trail: 'spark', unlock: null },
+    { id: 'teal', name: 'Lagune', color: '#0ca678', trail: 'fade', unlock: 'top-1' },
+    { id: 'gold', name: 'Or massif', color: '#d9a400', trail: 'comet', unlock: 'first-win' },
+    { id: 'chrome', name: 'Chrome', color: '#7a8290', trail: 'comet', unlock: 'wins-5' },
+    { id: 'blood', name: 'Sang', color: '#b02020', trail: 'zigzag', unlock: 'elim-50' },
+    { id: 'neon', name: 'Néon', color: '#74b816', trail: 'zigzag', unlock: 'grazes-100' },
   ],
 
   trails: [
@@ -431,6 +431,43 @@ export const CONFIG = {
     { id: 'needle', name: 'Aiguille' },
     { id: 'chunky', name: 'Pépère' },
   ],
+
+  /* ---------------------------------------------------------- */
+  /* Progression : défis + skins déblocables                   */
+  /* ---------------------------------------------------------- */
+  progression: {
+    // Les défis sont vérifiés contre les stats du compte (D1) :
+    // matchs, victoires, éliminations, frôlements, meilleur rang.
+    // Un skin dont `unlock` pointe vers un défi n'est sélectionnable
+    // qu'après avoir validé le défi. Les skins sans `unlock` sont
+    // libres pour tous (y compris les joueurs sans compte).
+    defis: [
+      { id: 'first-win', label: 'Première victoire', stat: 'wins', seuil: 1, recompense: 'gold' },
+      {
+        id: 'top-1',
+        label: "Arriver 1er d'une partie",
+        stat: 'bestRank',
+        seuil: 1,
+        recompense: 'teal',
+      },
+      { id: 'wins-5', label: '5 victoires', stat: 'wins', seuil: 5, recompense: 'chrome' },
+      {
+        id: 'matchs-10',
+        label: '10 matchs joués',
+        stat: 'matchesPlayed',
+        seuil: 10,
+        recompense: 'purple',
+      },
+      {
+        id: 'elim-50',
+        label: '50 éliminations',
+        stat: 'eliminations',
+        seuil: 50,
+        recompense: 'blood',
+      },
+      { id: 'grazes-100', label: '100 frôlements', stat: 'grazes', seuil: 100, recompense: 'neon' },
+    ],
+  },
 
   /* ---------------------------------------------------------- */
   /* Audio                                                      */

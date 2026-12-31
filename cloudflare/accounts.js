@@ -9,6 +9,7 @@
  */
 
 import { CONFIG } from '../src/config.js';
+import { loadPlayerStats, loadLeaderboard } from './stats.js';
 
 export const SESSION_COOKIE = 'bc_session';
 export const OAUTH_COOKIE = 'bc_oauth';
@@ -55,7 +56,7 @@ function redirect(location, headers = {}) {
   });
 }
 
-function parseCookies(header = '') {
+export function parseCookies(header = '') {
   const cookies = {};
   for (const part of String(header || '').split(';')) {
     const index = part.indexOf('=');
@@ -257,6 +258,8 @@ export function isAccountPath(pathname) {
     '/api/auth/me',
     '/api/auth/logout',
     '/api/account/profile',
+    '/api/stats',
+    '/api/leaderboard',
   ].includes(path);
 }
 
@@ -456,6 +459,26 @@ export async function handleAccountsRequest(request, env, deps = {}) {
         )
         .run();
       return jsonResponse({ ok: true, profile: { ...profile, username: profile.name } });
+    }
+
+    if (path === '/api/stats') {
+      if (method !== 'GET')
+        return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'GET' });
+      if (!config.enabled) return jsonResponse({ enabled: false, stats: null });
+      const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+      const session = await verifySession(token, config.sessionSecret, now());
+      if (!session) return jsonResponse({ error: 'Authentication required' }, 401);
+      const stats = await loadPlayerStats(env, session.sub);
+      if (!stats) return jsonResponse({ error: 'Account not found' }, 404);
+      return jsonResponse({ ok: true, stats });
+    }
+
+    if (path === '/api/leaderboard') {
+      if (method !== 'GET')
+        return jsonResponse({ error: 'Method not allowed' }, 405, { allow: 'GET' });
+      if (!config.enabled) return jsonResponse({ enabled: false, leaderboard: [] });
+      const board = await loadLeaderboard(env, 100);
+      return jsonResponse({ ok: true, leaderboard: board });
     }
 
     return jsonResponse({ error: 'Not found' }, 404);

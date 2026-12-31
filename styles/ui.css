@@ -1860,6 +1860,18 @@ body.drawer-open .keys-pill {
     var(--shadow-sm);
   background: #fff6e6;
 }
+.shop-card.is-locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+  border-style: dashed;
+  background: var(--cream);
+}
+.shop-card.is-locked .sc-dot {
+  filter: grayscale(1);
+}
+.shop-card.is-locked .sc-tag {
+  color: var(--muted-2);
+}
 .shop-card .sc-dot {
   width: 26px;
   height: 26px;
@@ -2027,4 +2039,88 @@ body.drawer-open .keys-pill {
 }
 [data-theme='dark'] .account-error {
   color: var(--orange);
+}
+
+/* ---------------- stats & classement (tiroir Compte) ---------------- */
+.account-stats {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border, #e3e0d8);
+  border-radius: 12px;
+  background: var(--surface, #faf9f6);
+}
+.stats-title {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft, #6b6b66);
+}
+.stats-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.stats-grid li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.72rem;
+  color: var(--ink-soft, #6b6b66);
+}
+.stats-grid li b {
+  font-size: 1.15rem;
+  color: var(--ink, #1b1712);
+}
+.stats-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stats-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.78rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.03);
+}
+.lb-list li {
+  align-items: center;
+}
+.lb-rank {
+  width: 26px;
+  font-weight: 700;
+  color: var(--ink-soft, #6b6b66);
+  text-align: center;
+}
+.lb-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-stat {
+  font-size: 0.72rem;
+  color: var(--ink-soft, #6b6b66);
+}
+.stats-empty {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-soft, #6b6b66);
+}
+.stats-list li.is-done {
+  color: var(--ink);
+}
+.stats-list li.is-done .lb-stat {
+  color: #2f9e44;
 }

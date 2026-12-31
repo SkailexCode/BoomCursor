@@ -22,7 +22,8 @@
  */
 
 import { createGameCore } from '../server/game-core.js';
-import { handleAccountsRequest } from './accounts.js';
+import { handleAccountsRequest, verifySession, SESSION_COOKIE, parseCookies } from './accounts.js';
+import { recordMatchStats } from './stats.js';
 import {
   parseAllowedOrigins,
   isAllowedOrigin,
@@ -48,6 +49,7 @@ export class GameServer {
     this.env = env;
     this.core = createGameCore({
       queueMaxWait: Number(env?.QUEUE_MAX_WAIT || 18000),
+      recordStats: recordMatchStats,
     });
     this._timer = null;
   }
@@ -122,6 +124,14 @@ export class GameServer {
         }
       },
     };
+    // Lien compte Discord : cookie de session signé → accountId, pour
+    // enregistrer les stats de partie à la fin du match (le cœur reste
+    // transport-agnostique : il ne connaît pas D1, juste l'accountId).
+    const cookieToken = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+    if (cookieToken) {
+      const account = await verifySession(cookieToken, this.env?.SESSION_SECRET);
+      if (account) session.data.accountId = account.sub;
+    }
     this.core.connect(session);
     this._ensureTimer();
 

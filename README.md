@@ -12,19 +12,19 @@ DA néo-brutaliste « papier crème », effets juteux, sons 100 % synthétisés 
 
 ## 🎮 Le jeu
 
-| Règle | Détail |
-| --- | --- |
-| **But** | Être le dernier curseur en vie (ou survivre jusqu'au bout des ~3 min). |
-| **Mort** | Instantanée : TNT, ou sortie de la zone. |
-| **Zone** | Cercle pointillé qui se referme (600 → 88 px). Dehors = éliminé. |
-| **TNT** | AoE d'avertissement + décompte `3 · 2 · 1`, puis explosion. Dedans = éliminé. |
-| **Vent** | Rafales vectorielles qui dévient ton curseur : compense à la souris. |
-| **Dash** | Clic gauche : ruée + onde de choc. Esquive et bouscule les curseurs proches. Cooldown en arc autour du curseur. |
-| **Motifs de TNT** | Simple, grappe, ligne traversante, croix, anneau (mini-zone sûre au centre), pluie en chaîne, méga-bombe. |
-| **Événements** | Annoncés en haut d'écran : Pluie de TNT, Bourrasque, Zone accélérée, Méga-bombe. |
-| **Bonus** | **Bouclier** (encaisse un coup) et **Surcharge** (cooldown divisé) — posés près du danger. |
-| **Frôlement** | Esquive à quelques pixels → pop `CHAUD !`, combo et score. |
-| **Progression** | La zone accélère, le vent forcit, les TNT s'enchaînent par motifs. |
+| Règle             | Détail                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| **But**           | Être le dernier curseur en vie (ou survivre jusqu'au bout des ~3 min).                                          |
+| **Mort**          | Instantanée : TNT, ou sortie de la zone.                                                                        |
+| **Zone**          | Cercle pointillé qui se referme (600 → 88 px). Dehors = éliminé.                                                |
+| **TNT**           | AoE d'avertissement + décompte `3 · 2 · 1`, puis explosion. Dedans = éliminé.                                   |
+| **Vent**          | Rafales vectorielles qui dévient ton curseur : compense à la souris.                                            |
+| **Dash**          | Clic gauche : ruée + onde de choc. Esquive et bouscule les curseurs proches. Cooldown en arc autour du curseur. |
+| **Motifs de TNT** | Simple, grappe, ligne traversante, croix, anneau (mini-zone sûre au centre), pluie en chaîne, méga-bombe.       |
+| **Événements**    | Annoncés en haut d'écran : Pluie de TNT, Bourrasque, Zone accélérée, Méga-bombe.                                |
+| **Bonus**         | **Bouclier** (encaisse un coup) et **Surcharge** (cooldown divisé) — posés près du danger.                      |
+| **Frôlement**     | Esquive à quelques pixels → pop `CHAUD !`, combo et score.                                                      |
+| **Progression**   | La zone accélère, le vent forcit, les TNT s'enchaînent par motifs.                                              |
 
 **Contrôles** — le pointeur est capturé (Pointer Lock API) : tu pilotes un curseur virtuel.
 `Clic gauche` = dash · `Échap` = pause · `M` = mute · `Espace` = rejouer depuis l'écran de fin.
@@ -93,7 +93,7 @@ npm start              # écoute sur 0.0.0.0:3000
 
 Puis partagez `http://<IP-locale-de-l'hôte>:3000` (+ `?room=CODE` une fois
 le salon créé). Pensez à autoriser le port 3000 / Node dans le pare-feu de
-la machine hôte. Si le *Pointer Lock* est refusé sur une IP en HTTP simple,
+la machine hôte. Si le _Pointer Lock_ est refusé sur une IP en HTTP simple,
 le repli « curseur libre » déjà prévu prend le relais automatiquement.
 
 ### Sur Internet (réseaux différents)
@@ -122,7 +122,7 @@ Les liens d'invitation générés dans le jeu propagent alors automatiquement
 ### GitHub Pages (statique, solo/bots)
 
 1. **Settings → Pages**
-2. *Source* : **GitHub Actions** (le workflow `pages.yml` build et déploie `dist/`)
+2. _Source_ : **GitHub Actions** (le workflow `pages.yml` build et déploie `dist/`)
 3. C'est en ligne : `https://<utilisateur>.github.io/BoomCursor/`
 
 `base: './'` garantit que les chemins relatifs fonctionnent dans un
@@ -132,10 +132,10 @@ bots ; pour le multijoueur depuis Pages, déployez aussi le serveur Node
 
 ### Vercel / Netlify (statique)
 
-| Réglage | Valeur |
-| --- | --- |
-| Build command | `npm run build` |
-| Output directory | `dist` |
+| Réglage          | Valeur          |
+| ---------------- | --------------- |
+| Build command    | `npm run build` |
+| Output directory | `dist`          |
 
 Même limite que Pages : statique seul = solo/bots.
 
@@ -149,7 +149,7 @@ npm start              # PORT fourni par l'hébergeur, sinon 3000
 Un seul process sert le jeu **et** WebSocket natif sur la même origine : aucune URL à configurer
 (`CONFIG.network.url` reste vide → connexion au même hôte). Le serveur expose `/health`
 (`{ ok, queue, max, rooms, matches }`) et accepte `?room=CODE` pour rejoindre un salon.
-Sur Render : *New Web Service* depuis ce dépôt, build `npm install && npm run build`,
+Sur Render : _New Web Service_ depuis ce dépôt, build `npm install && npm run build`,
 start `npm start`.
 
 ### ☁️ Cloudflare (gratuit) — tunnel ou 100 % Cloudflare
@@ -205,7 +205,7 @@ le code, la CI et la page ; Cloudflare exécute les parties.
 
 **100 % cloud — rien à installer sur votre PC (recommandé).** Déployez le
 Worker depuis le tableau de bord Cloudflare, qui se connectera directement
-à ce dépôt GitHub (*Workers Builds*, gratuit) :
+à ce dépôt GitHub (_Workers Builds_, gratuit) :
 
 1. Mergez d'abord cette branche dans `main` (bouton GitHub).
 2. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages**
@@ -216,14 +216,14 @@ Worker depuis le tableau de bord Cloudflare, qui se connectera directement
    (`https://boomcursor.<compte>.workers.dev`).
 4. Renseignez la variable `VITE_GAME_SERVER_URL` (section GitHub Pages)
    avec cette URL, puis relancez le workflow Pages
-   (*Actions → Deploy to GitHub Pages → Run workflow*).
+   (_Actions → Deploy to GitHub Pages → Run workflow_).
 
 Chaque push sur `main` redéploie alors le Worker automatiquement — tout
 se passe dans le cloud, aucun terminal n'est requis. Alternative via
-GitHub Actions : secrets `CLOUDFLARE_API_TOKEN` (permission *Workers
-Scripts Edit*, créée dans *My Profile → API Tokens*) et
-`CLOUDFLARE_ACCOUNT_ID` (vue d'ensemble Workers & Pages), puis *Actions →
-Deploy Worker → Run workflow* (`.github/workflows/deploy-worker.yml`) —
+GitHub Actions : secrets `CLOUDFLARE_API_TOKEN` (permission _Workers
+Scripts Edit_, créée dans _My Profile → API Tokens_) et
+`CLOUDFLARE_ACCOUNT_ID` (vue d'ensemble Workers & Pages), puis _Actions →
+Deploy Worker → Run workflow_ (`.github/workflows/deploy-worker.yml`) —
 **jamais ces valeurs dans un chat ou dans le code**.
 
 Pour les développeurs uniquement : déploiement en local possible avec
@@ -332,11 +332,11 @@ page GitHub Pages devient le point d'entrée du multijoueur.
 Trois déclinaisons vectorielles, toutes dessinées en SVG inline — aucune image, aucune
 police téléchargée :
 
-| Fichier | Usage |
-| --- | --- |
-| `assets/logo-mark.svg` | Icône app : carré orange, bombe crème, curseur. **Inlinée dans l'en-tête de l'accueil et dans l'écran de fin**, et utilisée comme favicon en `data:` URI. |
-| `assets/logo-signature.svg` | Version aérée (cercles pointillés, étoile, particules) pour les visuels de communication. |
-| `assets/logo-wordmark.svg` | Lockup horizontal `BOOM` / `CURSOR` + pilule *BATTLE ROYALE* + baseline « Esquive · Pousse · Survis ». |
+| Fichier                     | Usage                                                                                                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assets/logo-mark.svg`      | Icône app : carré orange, bombe crème, curseur. **Inlinée dans l'en-tête de l'accueil et dans l'écran de fin**, et utilisée comme favicon en `data:` URI. |
+| `assets/logo-signature.svg` | Version aérée (cercles pointillés, étoile, particules) pour les visuels de communication.                                                                 |
+| `assets/logo-wordmark.svg`  | Lockup horizontal `BOOM` / `CURSOR` + pilule _BATTLE ROYALE_ + baseline « Esquive · Pousse · Survis ».                                                    |
 
 Palette : `#F2EDE3` papier · `#E7DFCF` carte · `#E8590C` orange · `#1B1712` encre · `#FFFFFF`.
 Le mot-symbole affiché dans l'interface reste du **texte HTML** (le SVG `logo-wordmark.svg`
@@ -350,7 +350,7 @@ sert aux exports), pour rester net, sélectionnable et accessible.
   (`boom`, `death`, `wind`, `end`…) consommés par le renderer, l'audio et l'UI.
 - **Curseur virtuel** : `base` (souris/IA) + `offset` (vent) → `aim` → `pos` lissée.
   1 px de souris ≈ 1 px à l'écran (sensibilité normalisée par le zoom), plafonnée par
-  l'option *Vitesse max*, lissée par l'option *Lissage*.
+  l'option _Vitesse max_, lissée par l'option _Lissage_.
 - **RNG déterministe** (mulberry32) : en solo, une graine = une arène reproductible.
   En ligne, le serveur simule et diffuse les dangers par snapshots — les clients
   n'ont pas à les resimuler.
@@ -361,24 +361,24 @@ sert aux exports), pour rester net, sélectionnable et accessible.
 
 Aucune image, aucun son importé : tout est calculé à la volée.
 
-| Système | Détail |
-| --- | --- |
-| **Anticipation TNT** | La caisse tremble, gonfle et rougit à mesure que la mèche descend ; décompte `3 · 2 · 1`, étincelles animées, bip qui accélère. |
-| **Onde de choc** | Anneau net qui dépasse le rayon de l'AoE + screen shake proportionnel + micro **hit-stop**. |
-| **Frôlement** | Détection de l'écart à l'AoE (≤ 48 px) et au bord de zone : mini-étincelle, pop `CHAUD !`, combo (fenêtre 4,5 s) et score. |
-| **Killfeed** | Compact, en bas à droite : `Aymeric → 💥` · `SQUIDUU poussé par Toi !`. |
-| **Audio** | Synthèse Web Audio : souffle de dash, bip de mèche, explosion (bruit filtré + sub), bourdon de tension quand la zone se referme, sons de niveau/défi/victoire. |
-| **Modèle de mouvement** | `base` (contrôle) + `offset` (vent, poussées) → `aim` → `pos` lissé : le vent se compense, une poussée déplace réellement. |
+| Système                 | Détail                                                                                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Anticipation TNT**    | La caisse tremble, gonfle et rougit à mesure que la mèche descend ; décompte `3 · 2 · 1`, étincelles animées, bip qui accélère.                                |
+| **Onde de choc**        | Anneau net qui dépasse le rayon de l'AoE + screen shake proportionnel + micro **hit-stop**.                                                                    |
+| **Frôlement**           | Détection de l'écart à l'AoE (≤ 48 px) et au bord de zone : mini-étincelle, pop `CHAUD !`, combo (fenêtre 4,5 s) et score.                                     |
+| **Killfeed**            | Compact, en bas à droite : `Aymeric → 💥` · `SQUIDUU poussé par Toi !`.                                                                                        |
+| **Audio**               | Synthèse Web Audio : souffle de dash, bip de mèche, explosion (bruit filtré + sub), bourdon de tension quand la zone se referme, sons de niveau/défi/victoire. |
+| **Modèle de mouvement** | `base` (contrôle) + `offset` (vent, poussées) → `aim` → `pos` lissé : le vent se compense, une poussée déplace réellement.                                     |
 
 ### UI & rétention
 
-| Élément | Détail |
-| --- | --- |
-| **Accueil** | Wordmark remonté, une seule carte centrale : **cercle-arène cliquable** (compteur `0 / 15` → `15 / 15`, liseré conique de remplissage de la file), champ pseudo et bouton `Partie privée`. Rail de 84 px (Jouer · Skins · Règles · Réglages), capsule skin + pseudo en haut, arène animée en fond. |
-| **HUD** | Joueurs, zone, frôlements + combo, chrono, bandeau « prochain événement » avec barre de tension, cooldown en arc autour du curseur, alerte rouge en périphérie près du bord, killfeed. |
-| **Écran de fin** | Badge `TOP 1` / `TOP 3` / `ÉLIMINÉ`, cartes Temps · Frôlements · KO, classement (ta ligne reste visible même 15ᵉ), bouton `REJOUER` massif (retour direct dans la file), `Copier mon score` (format Discord), `Voir la fin` en spectateur. |
-| **Salon privé** | Code à 4 caractères + lien `?room=XXXX`, liste des joueurs en temps réel, `Lancer la partie` réservé au créateur, complétion par des bots. |
-| **Collection** | 12 curseurs, 5 traînées, 3 formes, 4 styles d'explosion — tout est disponible, rien à débloquer. Aperçu animé. |
+| Élément          | Détail                                                                                                                                                                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Accueil**      | Wordmark remonté, une seule carte centrale : **cercle-arène cliquable** (compteur `0 / 15` → `15 / 15`, liseré conique de remplissage de la file), champ pseudo et bouton `Partie privée`. Rail de 84 px (Jouer · Skins · Règles · Réglages), capsule skin + pseudo en haut, arène animée en fond. |
+| **HUD**          | Joueurs, zone, frôlements + combo, chrono, bandeau « prochain événement » avec barre de tension, cooldown en arc autour du curseur, alerte rouge en périphérie près du bord, killfeed.                                                                                                             |
+| **Écran de fin** | Badge `TOP 1` / `TOP 3` / `ÉLIMINÉ`, cartes Temps · Frôlements · KO, classement (ta ligne reste visible même 15ᵉ), bouton `REJOUER` massif (retour direct dans la file), `Copier mon score` (format Discord), `Voir la fin` en spectateur.                                                         |
+| **Salon privé**  | Code à 4 caractères + lien `?room=XXXX`, liste des joueurs en temps réel, `Lancer la partie` réservé au créateur, complétion par des bots.                                                                                                                                                         |
+| **Collection**   | 12 curseurs, 5 traînées, 3 formes, 4 styles d'explosion — tout est disponible, rien à débloquer. Aperçu animé.                                                                                                                                                                                     |
 
 Persistance : `localStorage` via `src/profile/profile.js`, un objet versionné (pseudo + style).
 La synchronisation Discord/D1 est optionnelle (voir la section Cloudflare ci-dessus).
@@ -388,14 +388,14 @@ Aucune progression, aucun niveau, aucune monnaie.
 
 Tout est dans `src/config.js` :
 
-| Réglage | Effet |
-| --- | --- |
-| `zoneKeyframes` | rythme de fermeture (paliers + accélération) |
-| `tnt.intervalFrom/To`, `countFrom/To`, `radiusFrom/To` | densité et dangerosité des vagues |
-| `tnt.patterns` | poids des motifs `single / cluster / line / ring` selon la progression |
-| `wind.strengthFrom/To`, `intervalFrom/To` | force et fréquence des rafales |
-| `bots.skillMin/Max`, `speedFrom/To` | niveau des bots |
-| `cursor.followSharpness`, `maxSpeed`, `windRecenter` | feel du curseur |
+| Réglage                                                | Effet                                                                  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `zoneKeyframes`                                        | rythme de fermeture (paliers + accélération)                           |
+| `tnt.intervalFrom/To`, `countFrom/To`, `radiusFrom/To` | densité et dangerosité des vagues                                      |
+| `tnt.patterns`                                         | poids des motifs `single / cluster / line / ring` selon la progression |
+| `wind.strengthFrom/To`, `intervalFrom/To`              | force et fréquence des rafales                                         |
+| `bots.skillMin/Max`, `speedFrom/To`                    | niveau des bots                                                        |
+| `cursor.followSharpness`, `maxSpeed`, `windRecenter`   | feel du curseur                                                        |
 
 La difficulté est **normalisée sur la durée de la partie** (`k = temps / durée`) : début
 calme, fin frénétique. Les AoE sont aussi réduites quand l'arène devient minuscule pour que

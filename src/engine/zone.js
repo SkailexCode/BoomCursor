@@ -114,7 +114,10 @@ export class Zone {
   _pickTarget() {
     const eg = this.end;
     const R = Math.max(eg.finalRadius ?? 0, this.radius * (eg.moveRadiusFactor ?? 0.88));
-    const maxCenter = Math.max(0, (this.cfg.arena.worldRadius || 700) - R - (eg.boundsMargin ?? 40));
+    const maxCenter = Math.max(
+      0,
+      (this.cfg.arena.worldRadius || 700) - R - (eg.boundsMargin ?? 40),
+    );
     const minDist = eg.targetDistanceMin ?? 260;
     let best = { x: this.x, y: this.y };
     for (let i = 0; i < 10; i++) {

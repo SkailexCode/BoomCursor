@@ -92,4 +92,16 @@ export class AccountClient {
     this.#set({ authenticated: true, profile: data.profile || null, error: null });
     return data.profile;
   }
+
+  /** Statistiques cumulées + derniers matchs du joueur. */
+  async loadStats() {
+    const data = await this.#request('/api/stats', { cache: 'no-store' });
+    return data?.stats || null;
+  }
+
+  /** Classement (top 100 par victoires). Public. */
+  async loadLeaderboard() {
+    const data = await this.#request('/api/leaderboard', { cache: 'no-store' });
+    return Array.isArray(data?.leaderboard) ? data.leaderboard : [];
+  }
 }

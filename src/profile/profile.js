@@ -10,6 +10,7 @@
  */
 
 import { readJSON, writeJSON } from '../utils/storage.js';
+import { CONFIG } from '../config.js';
 
 const STORAGE_KEY = 'boomcursor.profile.v3';
 const LEGACY_KEYS = ['boomcursor.profile.v2', 'boomcursor.profile.v1'];
@@ -31,6 +32,20 @@ export class Profile {
     this.data = { ...emptyState(), ...(raw || {}) };
     this.data.schema = SCHEMA;
     this.listeners = new Set();
+    // Progression compte (stats serveur) : null = invité ou compte non chargé.
+    this.stats = null;
+  }
+
+  /** Stocke les statistiques du compte (vient de /api/stats). */
+  setStats(stats) {
+    this.stats = stats && typeof stats === 'object' ? stats : null;
+  }
+
+  /** Un défi est validé si la stats correspondante atteint le seuil. */
+  defiValide(defi) {
+    if (!defi || !this.stats) return false;
+    const valeur = Number(this.stats[defi.stat]) || 0;
+    return valeur >= Number(defi.seuil);
   }
 
   /** Charge depuis le stockage (+ récupération de l'ancien format). */
@@ -117,18 +132,27 @@ export class Profile {
 
   /* ---------------- collection ---------------- */
 
-  /** Tout est disponible : on ne renvoie que l'état « équipé ». */
+  /** État d'un item : équipé + verrouillage (skin à débloquer). */
   itemState(type, item) {
     const equipped =
       (type === 'skin' && this.data.skin === item.id) ||
       (type === 'trail' && this.data.trail === item.id) ||
       (type === 'form' && this.data.form === item.id) ||
       (type === 'blast' && this.data.blast === item.id);
-    return { equipped, owned: true };
+    let locked = false;
+    if (type === 'skin' && item.unlock) {
+      const defi = CONFIG.progression.defis.find((d) => d.id === item.unlock);
+      locked = defi ? !this.defiValide(defi) : false;
+    }
+    return { equipped, owned: true, locked };
   }
 
-  /** Équipe un item de collection. */
+  /** Équipe un item de collection (refuse les skins encore verrouillés). */
   selectItem(type, item) {
+    if (type === 'skin' && item.unlock) {
+      const defi = CONFIG.progression.defis.find((d) => d.id === item.unlock);
+      if (defi && !this.defiValide(defi)) return { ok: false, locked: true };
+    }
     if (type === 'skin') this.data.skin = item.id;
     else if (type === 'trail') this.data.trail = item.id;
     else if (type === 'form') this.data.form = item.id;

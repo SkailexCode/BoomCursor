@@ -33,6 +33,9 @@ import { createMatch } from './core/match.js';
 export function createGameCore(options = {}) {
   const QUEUE_MAX_WAIT = Number(options.queueMaxWait ?? 18000) || 18000;
   const logger = options.logger ?? console;
+  // Callback optionnel d'enregistrement des stats de partie (adaptateur
+  // Cloudflare/D1). Aucune base côté Node : le jeu reste jouable sans.
+  const recordStats = typeof options.recordStats === 'function' ? options.recordStats : null;
   const log = (...args) => {
     if (typeof logger.info === 'function') logger.info(...args);
     else if (typeof logger.log === 'function') logger.log(...args);
@@ -157,6 +160,23 @@ export function createGameCore(options = {}) {
   });
 
   function endMatch(match) {
+    // Stats de partie (si un enregistreur est fourni) : fire-and-forget,
+    // une erreur de base ne doit jamais casser le nettoyage du match.
+    if (recordStats) {
+      try {
+        const ranking = typeof match.ranking === 'function' ? match.ranking() : [];
+        const result = recordStats({
+          mode: match.mode,
+          code: match.code,
+          duration: match.time,
+          ranking,
+          sessions,
+        });
+        if (result && typeof result.catch === 'function') result.catch(() => {});
+      } catch {
+        /* enregistrement ignoré */
+      }
+    }
     matches.delete(match.id);
     runningMatches.delete(match);
     if (match.code) {

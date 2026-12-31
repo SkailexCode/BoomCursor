@@ -78,8 +78,7 @@ export function drawArena(ctx, { zone, time, scale }) {
   const moving = state === 'mobile-move';
   const next = state === 'classic' ? nextZoneTarget(zone, zone.time ?? time) : null;
   const shrinking = state === 'classic' && !!zone.shrinking && !!next && next < safe - 8;
-  const hasTarget =
-    mobile && Number.isFinite(zone.targetX) && Number.isFinite(zone.targetY);
+  const hasTarget = mobile && Number.isFinite(zone.targetX) && Number.isFinite(zone.targetY);
   const tRad = hasTarget ? Math.max(0, zone.targetRadius || 0) : 0;
   const countdown =
     Number.isFinite(zone.nextShrinkIn) &&
@@ -155,13 +154,16 @@ export function drawArena(ctx, { zone, time, scale }) {
 
   if (shrinking) {
     /* ---------------- bande de tempête dégradée ---------------- */
-    const band = cachedGrad(`b${hc ? 1 : 0}:${Math.round(next / 4)}:${Math.round(safe / 4)}`, () => {
-      const g = ctx.createRadialGradient(0, 0, next, 0, 0, safe);
-      g.addColorStop(0, `rgba(${bandRGB},0.06)`);
-      g.addColorStop(0.8, `rgba(${bandRGB},0.2)`);
-      g.addColorStop(1, `rgba(${edgeRGB},0.34)`);
-      return g;
-    });
+    const band = cachedGrad(
+      `b${hc ? 1 : 0}:${Math.round(next / 4)}:${Math.round(safe / 4)}`,
+      () => {
+        const g = ctx.createRadialGradient(0, 0, next, 0, 0, safe);
+        g.addColorStop(0, `rgba(${bandRGB},0.06)`);
+        g.addColorStop(0.8, `rgba(${bandRGB},0.2)`);
+        g.addColorStop(1, `rgba(${edgeRGB},0.34)`);
+        return g;
+      },
+    );
     ctx.fillStyle = band;
     ctx.beginPath();
     ctx.arc(0, 0, safe, 0, TAU);
@@ -286,7 +288,9 @@ export function drawArena(ctx, { zone, time, scale }) {
 
   ctx.strokeStyle = mainC;
   // trait qui pulse dans les 3 dernières secondes avant fermeture
-  ctx.lineWidth = px((hc ? 4 : 3.2) + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.9 : 0));
+  ctx.lineWidth = px(
+    (hc ? 4 : 3.2) + (countdown > 0 && countdown <= 3 ? Math.sin(time * 12) * 0.9 : 0),
+  );
   ctx.beginPath();
   ctx.arc(0, 0, safe, 0, TAU);
   ctx.stroke();

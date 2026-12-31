@@ -213,7 +213,11 @@ test('Profile : défauts, sélection d’équipement, pseudo tronqué', () => {
   assert.equal(profile.selectItem('skin', { id: 'blue' }).ok, true);
   assert.equal(profile.skin, 'blue');
   assert.equal(profile.selectItem('nope', { id: 'x' }).ok, false);
-  assert.deepEqual(profile.itemState('skin', { id: 'blue' }), { equipped: true, owned: true });
+  assert.deepEqual(profile.itemState('skin', { id: 'blue' }), {
+    equipped: true,
+    owned: true,
+    locked: false,
+  });
 });
 
 test('Config : invariants (skins uniques, keyframes cohérentes)', () => {

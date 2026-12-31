@@ -34,7 +34,8 @@ export class BotBrain {
     this.persona = persona || CONFIG.bots.personas[0];
 
     // Réactivité : un bot faible met ~0,4 s à réaliser qu'une TNT vient de tomber.
-    this.thinkInterval = lerp(0.4, 0.12, skill) * lerp(1.15, 0.9, this.persona.wander > 1.3 ? 1 : 0);
+    this.thinkInterval =
+      lerp(0.4, 0.12, skill) * lerp(1.15, 0.9, this.persona.wander > 1.3 ? 1 : 0);
     this.timer = rng() * 0.3;
 
     this.speed =
@@ -208,7 +209,10 @@ export class BotBrain {
       const d = Math.hypot(p.pos.x - t.x, p.pos.y - t.y);
       if (d < boomR) {
         const remain = Math.max(0, t.duration - t.fuse);
-        maxDanger = Math.max(maxDanger, clamp(1 - d / boomR, 0, 1) * clamp(1.4 - remain * 0.35, 0.2, 1.4));
+        maxDanger = Math.max(
+          maxDanger,
+          clamp(1 - d / boomR, 0, 1) * clamp(1.4 - remain * 0.35, 0.2, 1.4),
+        );
       }
     }
     const outOfZone = clamp((rNow - desiredR) / 80, 0, 1.6);

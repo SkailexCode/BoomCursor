@@ -43,10 +43,14 @@ test('fin de partie mobile : 3 déplacements puis fermeture à 0', () => {
   const { seq } = simulate(z);
   assert.deepEqual(seq, [
     'classic',
-    'mobile-warn', 'mobile-move',
-    'mobile-warn', 'mobile-move',
-    'mobile-warn', 'mobile-move',
-    'final', 'closed',
+    'mobile-warn',
+    'mobile-move',
+    'mobile-warn',
+    'mobile-move',
+    'mobile-warn',
+    'mobile-move',
+    'final',
+    'closed',
   ]);
   assert.equal(z.movesDone, CONFIG.zoneEndgame.moves);
   assert.equal(z.radius, CONFIG.zoneEndgame.finalRadius);
@@ -54,7 +58,7 @@ test('fin de partie mobile : 3 déplacements puis fermeture à 0', () => {
   assert.equal(z.hudLabel, '100%');
 });
 
-test('durée totale d\'une partie complète < maxDuration', () => {
+test("durée totale d'une partie complète < maxDuration", () => {
   const z = new Zone(CONFIG, makeRng(21));
   const { seq, seconds } = simulate(z);
   assert.equal(seq[seq.length - 1], 'closed');
@@ -75,7 +79,10 @@ test('destinations : éloignées du centre actuel et entièrement dans la carte'
         `destination trop proche : ${Math.round(d)}px`,
       );
       const reach = Math.hypot(z.targetX, z.targetY) + z.targetRadius;
-      assert.ok(reach <= CONFIG.arena.worldRadius + 1, `destination hors carte : ${Math.round(reach)}`);
+      assert.ok(
+        reach <= CONFIG.arena.worldRadius + 1,
+        `destination hors carte : ${Math.round(reach)}`,
+      );
       assert.ok(z.targetRadius > 0, 'rayon cible positif pendant les déplacements');
       checked++;
     }
@@ -108,7 +115,7 @@ test('déplacement : le centre arrive exactement à la destination visée', () =
   assert.ok(sawMove && arrived, 'aucun déplacement observé');
 });
 
-test('hors-zone calculé depuis le centre courant, pas l\'origine', () => {
+test("hors-zone calculé depuis le centre courant, pas l'origine", () => {
   const z = new Zone(CONFIG, makeRng(1));
   z.x = 200;
   z.y = -100;
@@ -134,7 +141,7 @@ test('spawnAnchor : mi-trajectoire A → B pendant la parade mobile', () => {
   assert.equal(a0.y, z.y);
 });
 
-test('fermeture finale : le rayon décroît jusqu\'à finalRadius en gardant le centre', () => {
+test("fermeture finale : le rayon décroît jusqu'à finalRadius en gardant le centre", () => {
   const z = new Zone(CONFIG, makeRng(8));
   z.time = 130;
   let finalCentre = null;

@@ -107,7 +107,15 @@ export class Game {
   /* Cycle de vie                                                 */
   /* ------------------------------------------------------------ */
 
-  start({ name = 'Curseur', skin = 'orange', trail = 'fade', form = 'arrow', blast = 'classic', seed = Date.now(), mode = 'solo' } = {}) {
+  start({
+    name = 'Curseur',
+    skin = 'orange',
+    trail = 'fade',
+    form = 'arrow',
+    blast = 'classic',
+    seed = Date.now(),
+    mode = 'solo',
+  } = {}) {
     this.#resetRun();
     this.seed = seed >>> 0;
     this.rng = makeRng(this.seed);
@@ -137,7 +145,11 @@ export class Game {
     // --- bots ---
     // 'survie' = arène vide : on apprend les réflexes sans se faire pousser.
     const botCount =
-      this.mode === 'survie' ? 0 : this.mode === 'private' ? CONFIG.bots.count - 2 : CONFIG.bots.count;
+      this.mode === 'survie'
+        ? 0
+        : this.mode === 'private'
+          ? CONFIG.bots.count - 2
+          : CONFIG.bots.count;
     const bots = botCount > 0 ? createBots(this.rng, Math.max(1, botCount)) : [];
     for (const b of bots) {
       if (b.name.toLowerCase() === human.name.toLowerCase()) b.name = `${b.name}²`;
@@ -439,7 +451,10 @@ export class Game {
       t: Math.round(this.time * 100) / 100,
       timeScale: Math.round(this.timeScale * 100) / 100,
       slowmo: this.#slowmoActive()
-        ? { left: Math.round(this.slowmoLeftSec() * 100) / 100, byName: this.netSlowmo?.byName || this.human?.name || null }
+        ? {
+            left: Math.round(this.slowmoLeftSec() * 100) / 100,
+            byName: this.netSlowmo?.byName || this.human?.name || null,
+          }
         : null,
       zone: {
         x: Math.round(this.zone.x),
@@ -450,7 +465,10 @@ export class Game {
         tr: Math.round(this.zone.targetRadius ?? this.zone.radius),
         phase: this.zone.phase || 0,
       },
-      wind: { vx: Math.round((this.wind.vx || 0) * 10) / 10, vy: Math.round((this.wind.vy || 0) * 10) / 10 },
+      wind: {
+        vx: Math.round((this.wind.vx || 0) * 10) / 10,
+        vy: Math.round((this.wind.vy || 0) * 10) / 10,
+      },
       laser,
       tnts: this.tnt.list.map((t) => ({
         id: t.id,
@@ -597,7 +615,8 @@ export class Game {
         if (pl.alive) targets.push({ id: pl.id, x: pl.pos.x, y: pl.pos.y, alive: true });
       }
       for (const m of this.mines.update(dt, { time: this.time, players: targets })) {
-        if (m.expired) this.emit({ type: 'mine-gone', x: m.x, y: m.y, isHuman: m.ownerId === this.human?.id });
+        if (m.expired)
+          this.emit({ type: 'mine-gone', x: m.x, y: m.y, isHuman: m.ownerId === this.human?.id });
         else this.#explodeMine(m);
       }
     }
@@ -618,7 +637,8 @@ export class Game {
       const hw = (CONFIG.laser.halfWidth || 5) + 3;
       for (const p of this.players) {
         if (!p.alive || p.isRemote) continue;
-        if (laserHit(p.pos.x, p.pos.y, this.laser.angle, len, hw, this.zone.x, this.zone.y)) this.#kill(p, 'laser');
+        if (laserHit(p.pos.x, p.pos.y, this.laser.angle, len, hw, this.zone.x, this.zone.y))
+          this.#kill(p, 'laser');
       }
     }
 
@@ -675,7 +695,10 @@ export class Game {
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * CONFIG.feel.shakeDecay);
 
     /* --- Replay : snapshot périodique (cadence config) --- */
-    if ((this.state === STATE.PLAYING || this.state === STATE.SPECTATE) && this.recorder.recording) {
+    if (
+      (this.state === STATE.PLAYING || this.state === STATE.SPECTATE) &&
+      this.recorder.recording
+    ) {
       this._recAcc += dt;
       if (this._recAcc >= 1 / (CONFIG.replay?.snapshotHz || 25)) {
         this._recAcc = 0;
@@ -857,9 +880,22 @@ export class Game {
     if (!p.dash(p.lastDir.x, p.lastDir.y, charge ? charge.impulseMult : 1)) return;
     this.#keepInZone(p);
     this.#shockwave(p, ox, oy, charge);
-    this.emit({ type: 'dash', x: p.pos.x, y: p.pos.y, color: p.color, power: charge ? charge.ratio : 0 });
+    this.emit({
+      type: 'dash',
+      x: p.pos.x,
+      y: p.pos.y,
+      color: p.color,
+      power: charge ? charge.ratio : 0,
+    });
     if (this.online && p === this.human) {
-      this.emit({ type: 'net-dash', x: ox, y: oy, dx: p.dashVector.x, dy: p.dashVector.y, chargeMs: charge ? charge.ms : 0 });
+      this.emit({
+        type: 'net-dash',
+        x: ox,
+        y: oy,
+        dx: p.dashVector.x,
+        dy: p.dashVector.y,
+        chargeMs: charge ? charge.ms : 0,
+      });
     }
   }
 
@@ -1006,7 +1042,10 @@ export class Game {
 
   /** Frôlement franc récompensé : remboursement de dash + combo (humain). */
   #grazeReward(dasher, x, y) {
-    dasher.dashCd = Math.max(0, dasher.dashCd - dasher.cooldownMax * CONFIG.mousePlay.graze.dashRefund);
+    dasher.dashCd = Math.max(
+      0,
+      dasher.dashCd - dasher.cooldownMax * CONFIG.mousePlay.graze.dashRefund,
+    );
     dasher.grazes++;
     if (dasher !== this.human) return;
     this.combo = Math.min(CONFIG.nearMiss.comboMax, this.combo + 1);
@@ -1014,13 +1053,24 @@ export class Game {
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const gained = CONFIG.mousePlay.graze.scorePer * this.combo;
     this.score += gained;
-    this.emit({ type: 'graze', x, y, combo: this.combo, score: gained, total: this.score, isHuman: true });
+    this.emit({
+      type: 'graze',
+      x,
+      y,
+      combo: this.combo,
+      score: gained,
+      total: this.score,
+      isHuman: true,
+    });
   }
 
   /** Frôlement franc : un dasheur passe à ras d'un adversaire (couronne). */
   #checkGraze(a, b) {
     const cfg = CONFIG.mousePlay.graze;
-    for (const [dasher, other] of [[a, b], [b, a]]) {
+    for (const [dasher, other] of [
+      [a, b],
+      [b, a],
+    ]) {
       const spd = Math.hypot(dasher.vel.x, dasher.vel.y);
       if (!(dasher.dashFlash > 0 && spd > cfg.minSpeed * 0.45)) continue;
       const key = `${dasher.id}|${other.id}`;
@@ -1057,7 +1107,14 @@ export class Game {
   #shockwave(p, ox = p.pos.x, oy = p.pos.y, charge = null) {
     const R = CONFIG.dash.radius * (charge ? charge.radiusMult : 1);
     const P = CONFIG.dash.push * (charge ? charge.pushMult : 1) * (p.isBot ? 0.6 : 1);
-    this.emit({ type: 'shockwave', x: ox, y: oy, radius: R, color: p.color, isHuman: p === this.human });
+    this.emit({
+      type: 'shockwave',
+      x: ox,
+      y: oy,
+      radius: R,
+      color: p.color,
+      isHuman: p === this.human,
+    });
     this.shake = Math.min(CONFIG.feel.shakeMax, this.shake + (p === this.human ? 2.6 : 1.4));
 
     for (const o of this.players) {
@@ -1280,7 +1337,7 @@ export class Game {
               ? 'Éliminé par le laser'
               : cause === 'mine'
                 ? 'Éliminé par une mine'
-              : 'Sorti de la zone',
+                : 'Sorti de la zone',
         kind: 'dead',
       });
     } else if (killer === this.human) {
@@ -1372,7 +1429,6 @@ export class Game {
     return rows;
   }
 
-
   /* ------------------------------------------------------------ */
   /* Réseau : état autoritatif envoyé par le serveur               */
   /* ------------------------------------------------------------ */
@@ -1424,8 +1480,12 @@ export class Game {
       z.radius = snap.zone.r;
       z.time = typeof snap.zone.t === 'number' ? snap.zone.t : t;
       z.phase = snap.zone.phase || 0;
-      z.shrinkSpeed = typeof snap.zone.shrinkSpeed === 'number' ? snap.zone.shrinkSpeed : (z.prevRadius - z.radius) / 0.1;
-      z.shrinking = typeof snap.zone.shrinking === 'boolean' ? snap.zone.shrinking : z.shrinkSpeed > 6;
+      z.shrinkSpeed =
+        typeof snap.zone.shrinkSpeed === 'number'
+          ? snap.zone.shrinkSpeed
+          : (z.prevRadius - z.radius) / 0.1;
+      z.shrinking =
+        typeof snap.zone.shrinking === 'boolean' ? snap.zone.shrinking : z.shrinkSpeed > 6;
       if (typeof snap.zone.nextShrinkIn === 'number') z.nextShrinkIn = snap.zone.nextShrinkIn;
       // Fin de partie mobile : centre courant (interpolé par
       // #smoothZone) + prochaine zone sûre (pointillés).
@@ -1706,7 +1766,12 @@ export class Game {
       p.hurtFlash = 1;
     }
     const isHuman = !!p && p === this.human;
-    if (isHuman && payload.cause === 'zone' && Number.isFinite(payload.x) && Number.isFinite(payload.y)) {
+    if (
+      isHuman &&
+      payload.cause === 'zone' &&
+      Number.isFinite(payload.x) &&
+      Number.isFinite(payload.y)
+    ) {
       const h = this.human;
       h.base.x = payload.x;
       h.base.y = payload.y;
@@ -1811,8 +1876,22 @@ export class Game {
     this.mines.list = [...this._netMines.values()];
     if (expired) return;
     const cfg = CONFIG.mousePlay.mine;
-    this.emit({ type: 'boom', x: x || 0, y: y || 0, radius: cfg.killRadius, power: 0.95, mine: true });
-    this.emit({ type: 'shockwave', x: x || 0, y: y || 0, radius: cfg.pushRadius, color: color || '#c92a2a', isHuman: false });
+    this.emit({
+      type: 'boom',
+      x: x || 0,
+      y: y || 0,
+      radius: cfg.killRadius,
+      power: 0.95,
+      mine: true,
+    });
+    this.emit({
+      type: 'shockwave',
+      x: x || 0,
+      y: y || 0,
+      radius: cfg.pushRadius,
+      color: color || '#c92a2a',
+      isHuman: false,
+    });
   }
 
   /** Frôlement franc validé serveur : remboursement + combo local. */
@@ -1835,7 +1914,12 @@ export class Game {
     }
     const L = this.laser;
     if (!L || L.phase === 'idle') return null;
-    return { phase: L.phase, angle: L.angle, width: CONFIG.laser.halfWidth || 5, left: L.phaseLeft };
+    return {
+      phase: L.phase,
+      angle: L.angle,
+      width: CONFIG.laser.halfWidth || 5,
+      left: L.phaseLeft,
+    };
   }
 
   /** Mort d'un autre curseur, annoncée par le serveur. */
@@ -1920,7 +2004,11 @@ export class Game {
       if (!row.alive && p.alive && p !== this.human) p.alive = false;
       p.rank = row.rank || p.rank;
     }
-    if (this.state === STATE.PLAYING || this.state === STATE.PAUSED || this.state === STATE.SPECTATE) {
+    if (
+      this.state === STATE.PLAYING ||
+      this.state === STATE.PAUSED ||
+      this.state === STATE.SPECTATE
+    ) {
       this.#end(this.human.alive ? 'win' : 'over');
     }
   }
@@ -1952,7 +2040,13 @@ export class Game {
       t.vx = d.vx || 0;
       t.vy = d.vy || 0;
       if (d.byId === this.myId) this.holdTntId = null;
-      this.emit({ type: 'tnt-throw', id: d.id, vx: Math.round(t.vx), vy: Math.round(t.vy), isHuman: d.byId === this.myId });
+      this.emit({
+        type: 'tnt-throw',
+        id: d.id,
+        vx: Math.round(t.vx),
+        vy: Math.round(t.vy),
+        isHuman: d.byId === this.myId,
+      });
     } else if (d.heldBy) {
       t.heldBy = d.heldBy;
       if (d.heldBy === this.myId) this.holdTntId = d.id;
@@ -1989,7 +2083,8 @@ export class Game {
       for (const k of Object.keys(ev)) {
         if (k === 'type' || k === 't') continue;
         const v = ev[k];
-        if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') rec[k] = v;
+        if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
+          rec[k] = v;
       }
       this.recorder.recordEvent(rec);
     }

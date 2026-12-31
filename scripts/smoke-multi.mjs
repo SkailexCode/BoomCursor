@@ -181,7 +181,12 @@ const distTarget = selfRow ? Math.hypot(selfRow[1] - 900, selfRow[2] - 900) : In
 check(
   'téléportage refusé (position pas teleportée vers la cible)',
   distSpawn < 600 && distTarget > 500,
-  'deplacement=' + Math.round(distSpawn) + ' px · distance cible=' + Math.round(distTarget) + ' px · vivant=' + selfRow?.[3],
+  'deplacement=' +
+    Math.round(distSpawn) +
+    ' px · distance cible=' +
+    Math.round(distTarget) +
+    ' px · vivant=' +
+    selfRow?.[3],
 );
 
 /* --- anti-spam dash : deux dashs immédiats = un seul accepté --- */

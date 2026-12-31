@@ -346,6 +346,7 @@ ui.attachExtras({ shop });
 const accounts = new AccountClient();
 const accountUI = new AccountUI({
   client: accounts,
+  profile,
   getProfile: () => ui.queueProfile(),
   applyProfile: applyAccountProfile,
   toast: (message, kind) => ui.toast(message, kind),
