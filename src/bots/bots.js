@@ -23,7 +23,6 @@
 import { CONFIG } from '../config.js';
 import { TAU, clamp, lerp } from '../utils/math.js';
 import { Player } from '../engine/player.js';
-import { laserHit } from '../engine/laser.js';
 
 const FEELERS = 12;
 
@@ -35,8 +34,7 @@ export class BotBrain {
     this.persona = persona || CONFIG.bots.personas[0];
 
     // Réactivité : un bot faible met ~0,4 s à réaliser qu'une TNT vient de tomber.
-    this.thinkInterval =
-      lerp(0.4, 0.12, skill) * lerp(1.15, 0.9, this.persona.wander > 1.3 ? 1 : 0);
+    this.thinkInterval = lerp(0.4, 0.12, skill) * lerp(1.15, 0.9, this.persona.wander > 1.3 ? 1 : 0);
     this.timer = rng() * 0.3;
 
     this.speed =
@@ -98,43 +96,33 @@ export class BotBrain {
 
   #decide(ctx) {
     const p = this.p;
-    const { zone, tnts, players, pickups = [], laser = null } = ctx;
+    const { zone, tnts, players, pickups = [] } = ctx;
 
-    // Le danger immédiat reste le cercle courant ; la destination ou
-    // le couloir interpolé sert uniquement à anticiper le déplacement.
-    const future = zone.futureCircle
-      ? zone.futureCircle(this.lookahead)
-      : {
-          x: zone.targetX ?? zone.x,
-          y: zone.targetY ?? zone.y,
-          r: zone.targetRadius ?? zone.radius,
-        };
-    const lookX = future.x;
-    const lookY = future.y;
-    const futureR = Math.max(0, future.r);
-    const desiredR = Math.max(0, futureR - 28 - this.margin * 0.5);
+    // Rayon cible : on vise l'intérieur du rayon FUTUR. En fin de
+    // partie mobile, la cible anticipée = prochaine zone sûre
+    // (centre cible + rayon cible) : les bots la rejoignent au
+    // lieu de rester collés au centre qui s'en va.
+    const zState = zone.state || 'classic';
+    const moving = zState === 'mobile-warn' || zState === 'mobile-move';
+    const lookX = moving ? zone.targetX : zone.x || 0;
+    const lookY = moving ? zone.targetY : zone.y || 0;
+    const futureR =
+      zState === 'final' || zState === 'closed'
+        ? zone.radius
+        : moving
+          ? zone.targetRadius
+          : zone.radiusAt(zone.time + this.lookahead);
+    const desiredR = Math.max(36, futureR - 28 - this.margin * 0.5);
 
     // Errance : un cap qui tourne lentement.
     this.wanderPhase += this.wanderDir * this.wanderSpeed * this.thinkInterval;
     const wanderX = Math.cos(this.wanderPhase);
     const wanderY = Math.sin(this.wanderPhase);
 
-    const hardLimit = Math.max(0, zone.radius - Math.min(8, zone.radius * 0.1));
-    const softLimit = Math.max(0, Math.min(desiredR, hardLimit - 26));
-    const probeMin = Math.min(90, Math.max(12, zone.radius * 0.25));
-    const probeMax = Math.max(probeMin, Math.min(240, zone.radius * 0.8));
-    const probe = clamp(desiredR * 0.55, probeMin, probeMax);
+    const hardLimit = Math.max(20, zone.radius - 8);
+    const softLimit = Math.min(desiredR, hardLimit - 26);
+    const probe = clamp(desiredR * 0.55, 90, 240);
     const rNow = Math.hypot(p.pos.x - lookX, p.pos.y - lookY); // distance à la cible anticipée
-    const currentDistance = Math.hypot(p.pos.x - (zone.x || 0), p.pos.y - (zone.y || 0));
-    const laserDangerAt = (x, y) => {
-      if (!laser || laser.phase === 'idle' || zone.radius <= 0) return 0;
-      const halfWidth = (CONFIG.laser.halfWidth || 5) + this.margin;
-      return laserHit(x, y, laser.angle, zone.radius, halfWidth, zone.x || 0, zone.y || 0)
-        ? laser.phase === 'active'
-          ? 1
-          : 0.45
-        : 0;
-    };
 
     let bestScore = -Infinity;
     let bestDir = null;
@@ -165,14 +153,6 @@ export class BotBrain {
         const inwardY = (lookY - p.pos.y) / (rNow || 1);
         score += (dx * inwardX + dy * inwardY) * 900;
       }
-
-      // Le faisceau pivote autour du centre courant : on évite à la fois
-      // l'extrémité de la sonde et son milieu, pas seulement le point final.
-      const laserDanger = Math.max(
-        laserDangerAt(px, py),
-        laserDangerAt((p.pos.x + px) * 0.5, (p.pos.y + py) * 0.5),
-      );
-      if (laserDanger > 0) score -= laserDanger * 7200;
 
       /* ---- 2. Danger des TNT ---- */
       for (const t of tnts) {
@@ -228,18 +208,14 @@ export class BotBrain {
       const d = Math.hypot(p.pos.x - t.x, p.pos.y - t.y);
       if (d < boomR) {
         const remain = Math.max(0, t.duration - t.fuse);
-        maxDanger = Math.max(
-          maxDanger,
-          clamp(1 - d / boomR, 0, 1) * clamp(1.4 - remain * 0.35, 0.2, 1.4),
-        );
+        maxDanger = Math.max(maxDanger, clamp(1 - d / boomR, 0, 1) * clamp(1.4 - remain * 0.35, 0.2, 1.4));
       }
     }
-    const outOfZone = clamp((currentDistance - hardLimit) / 80, 0, 1.6);
-    const laserNow = laserDangerAt(p.pos.x, p.pos.y);
-    this.panic = clamp(Math.max(this.panic, maxDanger, outOfZone, laserNow), 0, 1);
+    const outOfZone = clamp((rNow - desiredR) / 80, 0, 1.6);
+    this.panic = clamp(Math.max(this.panic, maxDanger, outOfZone), 0, 1);
 
     if (bestDir) {
-      const step = Math.min(lerp(220, 380, this.skill), Math.max(20, zone.radius * 0.8));
+      const step = lerp(220, 380, this.skill);
       this.target.x = p.pos.x + bestDir.dx * step + this.rng.signed() * this.noise * 0.35;
       this.target.y = p.pos.y + bestDir.dy * step + this.rng.signed() * this.noise * 0.35;
     }
@@ -267,8 +243,7 @@ export function createBots(rng, count = CONFIG.bots.count) {
     const persona = personas[Math.floor(rng() * personas.length)];
 
     const angle = (i / count) * TAU + rng() * 0.3;
-    const radius =
-      CONFIG.ZONE_PHASES.classic.startRadius * CONFIG.arena.spawnRadiusFactor * rng.range(0.75, 1);
+    const radius = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor * rng.range(0.75, 1);
     const player = new Player({
       name,
       isBot: true,

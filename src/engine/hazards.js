@@ -50,29 +50,9 @@ export class TntField {
   }
 
   #pointInZone(zoneR, margin = 1.28, cx = 0, cy = 0) {
-    const r = Math.sqrt(this.rng()) * Math.max(0, zoneR - margin * 40);
+    const r = Math.sqrt(this.rng()) * Math.max(60, zoneR - margin * 40);
     const a = this.rng() * TAU;
     return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
-  }
-
-  /** Ramène une dynamite libre dans le cercle actif après un déplacement. */
-  #keepInActiveZone(t, zone) {
-    if (!zone || t.heldBy || !Number.isFinite(zone.radius)) return;
-    const dx = t.x - (zone.x || 0);
-    const dy = t.y - (zone.y || 0);
-    const d = Math.hypot(dx, dy);
-    const maxD = Math.max(0, zone.radius - Math.max(0, t.radius || 0) * 0.35);
-    if (d <= maxD || d <= 0) return;
-    const nx = dx / d;
-    const ny = dy / d;
-    t.x = (zone.x || 0) + nx * maxD;
-    t.y = (zone.y || 0) + ny * maxD;
-    const outward = (t.vx || 0) * nx + (t.vy || 0) * ny;
-    if (outward > 0) {
-      const bounce = CONFIG.tntGrab.bounce || 0;
-      t.vx -= (1 + bounce) * outward * nx;
-      t.vy -= (1 + bounce) * outward * ny;
-    }
   }
 
   /**
@@ -116,7 +96,6 @@ export class TntField {
           t.vy = 0;
         }
       }
-      this.#keepInActiveZone(t, zone);
 
       // bips de décompte : 3, 2, 1 (plus grave et plus fort pour la méga)
       const remain = t.duration - t.fuse;
@@ -135,15 +114,7 @@ export class TntField {
       if (t.fuse >= t.duration) {
         this.list.splice(i, 1);
         const power = t.mega ? 1.5 : t.radius / this.cfg.radiusTo;
-        booms.push({
-          id: t.id,
-          x: t.x,
-          y: t.y,
-          radius: t.radius,
-          wave: t.wave,
-          power,
-          mega: !!t.mega,
-        });
+        booms.push({ id: t.id, x: t.x, y: t.y, radius: t.radius, wave: t.wave, power, mega: !!t.mega });
         ctx.events.push({
           type: 'boom',
           x: t.x,
@@ -159,7 +130,7 @@ export class TntField {
     // --- 2. prochaine vague ---
     this.timer -= dt;
     const maxLive = clamp(Math.round(zone.radius / 48), 3, 14);
-    if (this.timer <= 0 && this.list.length < maxLive && ctx.time > 1.2 && zone.radius > 0) {
+    if (this.timer <= 0 && this.list.length < maxLive && ctx.time > 1.2) {
       const interval = lerp(this.cfg.intervalFrom, this.cfg.intervalTo, k);
       this.timer = interval * this.rng.range(0.85, 1.15);
       this.spawnWave(ctx);
@@ -186,19 +157,17 @@ export class TntField {
     const baseDuration = lerp(this.cfg.fuseFrom, this.cfg.fuseTo, k);
     const baseRadius = lerp(this.cfg.radiusFrom, this.cfg.radiusTo, k);
     const zoneR = zone.radius;
-    if (zoneR <= 0) return pattern;
-    // Ancrage mobile : le couloir n'est utilisé que s'il reste dans la
-    // zone active ; sinon on retombe sur le cercle courant sûr.
+    // Ancrage mobile : les motifs se posent dans la zone active
+    // (centre courant, ou sur sa trajectoire A -> B en fin de partie).
     const anchor = zone.spawnAnchor
       ? zone.spawnAnchor(this.rng())
       : { x: zone.x || 0, y: zone.y || 0, r: zoneR };
     const ax = anchor.x;
     const ay = anchor.y;
-    const aR = Math.max(0, anchor.r);
-    if (aR <= 0) return pattern;
+    const aR = Math.max(40, anchor.r);
 
     // --- Adaptation à l'espace disponible ---
-    const spaceScale = Math.min(1, 0.42 + 0.58 * (zoneR / CONFIG.ZONE_PHASES.classic.startRadius));
+    const spaceScale = Math.min(1, 0.42 + 0.58 * (zoneR / CONFIG.arena.startRadius));
     const effRadius = baseRadius * spaceScale;
 
     const humanBias = lerp(this.cfg.humanBiasFrom, this.cfg.humanBiasTo, k);
@@ -211,14 +180,9 @@ export class TntField {
           : { x: ax, y: ay };
 
     const push = (x, y, radiusScale = 1, durationScale = 1) => {
-      // Le rayon de l'explosion reste lui aussi dans l'ancrage sûr.
-      const r = Math.min(
-        effRadius * radiusScale * this.rng.range(0.88, 1.12),
-        Math.max(0, aR * 0.45),
-      );
-      if (r <= 0) return;
+      const r = effRadius * radiusScale * this.rng.range(0.88, 1.12);
       const d = Math.hypot(x - ax, y - ay);
-      const maxD = Math.max(0, aR - r);
+      const maxD = Math.max(30, aR - r * 0.35);
       if (d > maxD && d > 0) {
         x = ax + ((x - ax) / d) * maxD;
         y = ay + ((y - ay) / d) * maxD;
@@ -297,13 +261,10 @@ export class TntField {
   /** Méga-bombe : grosse, lente, annoncée. */
   spawnMega(ctx) {
     const { zone, players, human } = ctx;
-    if (zone.radius <= 0) return 'mega';
     this.wave++;
     const m = this.cfg.mega;
-    const spaceScale = Math.min(
-      1,
-      0.5 + 0.5 * (zone.radius / CONFIG.ZONE_PHASES.classic.startRadius),
-    );
+    const spaceScale = Math.min(1, 0.5 + 0.5 * (zone.radius / CONFIG.arena.startRadius));
+    const r = m.radius * spaceScale;
     const alive = players.filter((p) => p.alive);
     const target =
       human && human.alive && this.rng() < 0.55
@@ -311,17 +272,17 @@ export class TntField {
         : alive.length
           ? { x: this.rng.pick(alive).pos.x, y: this.rng.pick(alive).pos.y }
           : { x: zone.x || 0, y: zone.y || 0 };
+    // On la pose un peu à côté pour laisser une chance de fuir,
+    // puis on la rabat dans la zone active (centre mobile inclus).
     const a = this.rng() * TAU;
     const d = Math.min(zone.radius * 0.35, 120);
     const anch = zone.spawnAnchor
       ? zone.spawnAnchor(0.5)
       : { x: zone.x || 0, y: zone.y || 0, r: zone.radius };
-    const r = Math.min(m.radius * spaceScale, Math.max(0, anch.r * 0.45));
-    if (r <= 0) return 'mega';
     let mx = target.x + Math.cos(a) * d;
     let my = target.y + Math.sin(a) * d;
     const md = Math.hypot(mx - anch.x, my - anch.y);
-    const mMax = Math.max(0, anch.r - r);
+    const mMax = Math.max(24, anch.r - r * 0.3);
     if (md > mMax && md > 0) {
       mx = anch.x + ((mx - anch.x) / md) * mMax;
       my = anch.y + ((my - anch.y) / md) * mMax;
@@ -389,8 +350,7 @@ export class WindSystem {
       const ramp = this.cfg.ramp;
       let env;
       if (this.elapsed < ramp) env = this.elapsed / ramp;
-      else if (this.elapsed > this.duration - ramp)
-        env = Math.max(0, (this.duration - this.elapsed) / ramp);
+      else if (this.elapsed > this.duration - ramp) env = Math.max(0, (this.duration - this.elapsed) / ramp);
       else env = 1;
       this.envelope = clamp(env, 0, 1);
 
@@ -442,12 +402,8 @@ export class WindSystem {
     }
     this.dirX = Math.cos(angle);
     this.dirY = Math.sin(angle);
-    this.strength =
-      lerp(this.cfg.strengthFrom, this.cfg.strengthTo, k) * this.rng.range(0.85, 1.15) * mult;
-    this.duration =
-      lerp(this.cfg.durationFrom, this.cfg.durationTo, k) *
-      this.rng.range(0.9, 1.1) *
-      (mult > 1.2 ? 1.2 : 1);
+    this.strength = lerp(this.cfg.strengthFrom, this.cfg.strengthTo, k) * this.rng.range(0.85, 1.15) * mult;
+    this.duration = lerp(this.cfg.durationFrom, this.cfg.durationTo, k) * this.rng.range(0.9, 1.1) * (mult > 1.2 ? 1.2 : 1);
     this.elapsed = 0;
     this.active = true;
     this.envelope = 0;

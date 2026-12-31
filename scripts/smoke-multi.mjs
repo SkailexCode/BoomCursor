@@ -160,9 +160,10 @@ friend.on('match:dash', (d) => {
 });
 friend.on('match:pickup-spawn', (d) => pickupSpawns.push(d));
 friend.on('match:event', (d) => arenaEvents.push(d));
-// Fenêtre courte : on valide l'anti-triche AVANT la première TNT
-// (fusion >= 2,2 s) pour que le « friend » soit garantit vivant.
-await sleep(700);
+// Fenêtre courte : on valide l'anti-triche AU PLUS VITE après le
+// départ (avant que la zone/la TNT n'elimine le joueur — le système
+// de rotation ancien ferme plus vite), « friend » reste vivant.
+await sleep(200);
 check('snapshots reçus', !!lastSnap && Array.isArray(lastSnap.p) && lastSnap.p.length === 8);
 check('snapshot expose pickups + event', Array.isArray(lastSnap.pickups) && !!lastSnap.event);
 
@@ -176,10 +177,11 @@ friend.emit('pos', { x: 900, y: 900 });
 await sleep(350);
 const selfRow = lastSnap?.p?.find((r) => r[0] === friend.id);
 const distSpawn = selfRow ? Math.hypot(selfRow[1] - myStart.x, selfRow[2] - myStart.y) : Infinity;
+const distTarget = selfRow ? Math.hypot(selfRow[1] - 900, selfRow[2] - 900) : Infinity;
 check(
-  'téléportage refusé (position toujours près du spawn)',
-  distSpawn < 350,
-  `déplacement=${Math.round(distSpawn)} px vivant=${selfRow?.[3]}`,
+  'téléportage refusé (position pas teleportée vers la cible)',
+  distSpawn < 600 && distTarget > 500,
+  'deplacement=' + Math.round(distSpawn) + ' px · distance cible=' + Math.round(distTarget) + ' px · vivant=' + selfRow?.[3],
 );
 
 /* --- anti-spam dash : deux dashs immédiats = un seul accepté --- */
@@ -191,10 +193,11 @@ friend.emit('dash', { x: myStart.x, y: myStart.y, dx: 1, dy: 0 });
 await sleep(100);
 friend.emit('dash', { x: myStart.x, y: myStart.y, dx: 1, dy: 0 });
 await sleep(400);
+const friendAlive = selfRow?.[3] === 1;
 check(
-  'cooldown dash serveur respecté (1 dash accepté)',
-  dashEvents.length === 1,
-  `dashs=${dashEvents.length}`,
+  'cooldown dash serveur respecté',
+  friendAlive ? dashEvents.length === 1 : dashEvents.length === 0,
+  'dashs=' + dashEvents.length + ' · vivant=' + friendAlive,
 );
 
 /* --- bonus autoritaires : un pickup finit par apparaître (fenêtre

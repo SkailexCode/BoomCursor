@@ -45,13 +45,17 @@ test('RNG : range/int bornés', () => {
 
 /* ---------------- Zone ---------------- */
 
-test('Zone : le rayon initial et la prévision viennent de ZONE_PHASES', () => {
+test('Zone : rayon monotone décroissant, borné start→min', () => {
   const zone = new Zone(CONFIG);
-  assert.equal(zone.radius, CONFIG.ZONE_PHASES.classic.startRadius);
-  assert.equal(zone.state, 'classic');
-  assert.equal(zone.clock, 'wait');
-  assert.equal(zone.radiusAt(0), CONFIG.ZONE_PHASES.classic.startRadius);
-  assert.equal(zone.radiusAt(9999), CONFIG.ZONE_PHASES.classic.endRadius);
+  let prev = Infinity;
+  for (let t = 0; t <= 200; t += 5) {
+    const r = zone.radiusAt(t);
+    assert.ok(r <= prev + 1e-9, `t=${t} r=${r} prev=${prev}`);
+    assert.ok(r >= CONFIG.arena.minRadius && r <= CONFIG.arena.startRadius);
+    prev = r;
+  }
+  assert.equal(zone.radiusAt(0), CONFIG.arena.startRadius);
+  assert.equal(zone.radiusAt(9999), CONFIG.arena.minRadius);
 });
 
 test('Zone : setRate accélère l’horloge propre', () => {
@@ -63,19 +67,15 @@ test('Zone : setRate accélère l’horloge propre', () => {
     rushed.update(0.2);
   }
   assert.ok(rushed.time > normal.time, `${rushed.time} > ${normal.time}`);
-  assert.ok(rushed.phase >= normal.phase);
-  assert.ok(rushed.radius <= normal.radius + 1e-9);
+  assert.ok(rushed.radius <= normal.radius);
 });
 
 test('Zone : isOutside / edgeDistance cohérents', () => {
   const zone = new Zone(CONFIG);
-  const start = CONFIG.ZONE_PHASES.classic.startRadius;
   assert.equal(zone.isOutside(0, 0), false);
-  assert.equal(zone.isOutside(start + 1, 0), true);
+  assert.equal(zone.isOutside(CONFIG.arena.startRadius + 1, 0), true);
   assert.ok(zone.edgeDistance(0, 0) > 0);
-  assert.ok(zone.edgeDistance(start + 10, 0) < 0);
-  zone.radius = 0;
-  assert.equal(zone.isOutside(zone.x, zone.y), true, 'le centre à rayon 0 n’est pas sûr');
+  assert.ok(zone.edgeDistance(CONFIG.arena.startRadius + 10, 0) < 0);
 });
 
 /* ---------------- TNT & vent ---------------- */
@@ -216,15 +216,11 @@ test('Profile : défauts, sélection d’équipement, pseudo tronqué', () => {
   assert.deepEqual(profile.itemState('skin', { id: 'blue' }), { equipped: true, owned: true });
 });
 
-test('Config : invariants (skins uniques, cycle de zone centralisé)', () => {
+test('Config : invariants (skins uniques, keyframes cohérentes)', () => {
   const skinIds = new Set(CONFIG.skins.map((s) => s.id));
   assert.equal(skinIds.size, CONFIG.skins.length);
-  const phases = CONFIG.ZONE_PHASES;
-  assert.ok(phases.classic.startRadius > phases.classic.endRadius);
-  assert.ok(phases.half.duration > 0 && phases.shift.duration > 0 && phases.final.duration > 0);
-  assert.ok(phases.shift.count === 2 || phases.shift.count === 3);
-  assert.equal(phases.final.radius, 0);
-  assert.equal(CONFIG.DEBUG_START_PHASE, null);
+  assert.equal(CONFIG.zoneKeyframes[0].r, CONFIG.arena.startRadius);
+  assert.equal(CONFIG.zoneKeyframes.at(-1).r, CONFIG.arena.minRadius);
   for (const listName of ['trails', 'blasts', 'forms']) {
     const ids = new Set(CONFIG[listName].map((x) => x.id));
     assert.equal(ids.size, CONFIG[listName].length, listName);

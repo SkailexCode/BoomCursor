@@ -1,218 +1,172 @@
 /**
  * BoomCursor — test/zone.test.js
- * Cycle classic → half → shift ×N → final → closed, géométrie des
- * cibles, debug de phase, Slow Motion et fermeture forcée à rayon 0.
+ * Fin de partie mobile : phases classiques inchangées, puis
+ * déplacements A → B (warn/move ×3), puis fermeture finale à 0.
+ * Le centre courant (mobile) est la référence partout.
  */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
 import { Zone } from '../src/engine/zone.js';
-import { Player } from '../src/engine/player.js';
-import { TntField } from '../src/engine/hazards.js';
 import { laserHit } from '../src/engine/laser.js';
 import { makeRng } from '../src/utils/math.js';
 
-const EPS = 1e-6;
-
-function simulate(zone, maxSeconds = 180) {
-  const states = [zone.state];
-  const clocks = [`${zone.state}:${zone.clock}`];
+/** Avance la zone jusqu'à `closed` (ou maxSeconds) en gardant la séquence d'états. */
+function simulate(zone, maxSeconds = 600) {
+  const seq = [zone.state];
   let t = 0;
   while (t < maxSeconds && zone.state !== 'closed') {
     zone.update(1 / 60);
     t += 1 / 60;
-    if (zone.state !== states[states.length - 1]) states.push(zone.state);
-    const key = `${zone.state}:${zone.clock}`;
-    if (key !== clocks[clocks.length - 1]) clocks.push(key);
+    if (zone.state !== seq[seq.length - 1]) seq.push(zone.state);
   }
-  return { states, clocks, seconds: t };
+  return { seq, seconds: t };
 }
 
-function distance(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-test('classic : la prochaine zone est entièrement dans le cercle actuel', () => {
+test('phases classiques : keyframes inchangées avant le seuil mobile', () => {
   const z = new Zone(CONFIG, makeRng(42));
-  const p = CONFIG.ZONE_PHASES.classic;
   assert.equal(z.state, 'classic');
-  assert.equal(z.clock, 'wait');
-  assert.equal(z.radius, p.startRadius);
-  assert.equal(z.phaseLeft, p.wait);
-  const d = distance(z, { x: z.targetX, y: z.targetY });
-  assert.ok(d + z.targetRadius + p.containmentMargin <= z.radius + EPS);
+  assert.equal(z.radiusAt(0), 600);
+  assert.equal(z.radiusAt(28), 508);
+  assert.equal(z.radiusAt(174), 88);
+  z.time = 100; // rayon ~246 : encore au-dessus du seuil mobile (180)
+  z.update(0.016);
+  assert.equal(z.state, 'classic');
+  assert.equal(z.x, 0);
+  assert.equal(z.y, 0);
 });
 
-test('cycle complet : quatre phases, N shifts et fermeture à 0', () => {
+test('fin de partie mobile : 3 déplacements puis fermeture à 0', () => {
   const z = new Zone(CONFIG, makeRng(7));
-  const { states, clocks, seconds } = simulate(z);
-  assert.deepEqual(states, ['classic', 'half', 'shift', 'final', 'closed']);
-  assert.equal(z.movesDone, CONFIG.ZONE_PHASES.shift.count);
-  assert.equal(z.radius, 0);
-  assert.equal(z.clock, 'closed');
+  z.time = 130; // rayon ≤ 180 : bascule imminente
+  const { seq } = simulate(z);
+  assert.deepEqual(seq, [
+    'classic',
+    'mobile-warn', 'mobile-move',
+    'mobile-warn', 'mobile-move',
+    'mobile-warn', 'mobile-move',
+    'final', 'closed',
+  ]);
+  assert.equal(z.movesDone, CONFIG.zoneEndgame.moves);
+  assert.equal(z.radius, CONFIG.zoneEndgame.finalRadius);
   assert.equal(z.progress, 1);
   assert.equal(z.hudLabel, '100%');
-  assert.equal(clocks.filter((k) => k === 'shift:moving').length, CONFIG.ZONE_PHASES.shift.count);
-  assert.ok(clocks.includes('final:wait') && clocks.includes('final:moving'));
-  assert.ok(seconds < CONFIG.arena.maxDuration, `${seconds}s >= maxDuration`);
 });
 
-test('le nombre de shift et les pauses sont configurables', () => {
-  const cfg = structuredClone(CONFIG);
-  cfg.ZONE_PHASES.shift.count = 2;
-  cfg.ZONE_PHASES.shift.waitMin = 0;
-  cfg.ZONE_PHASES.shift.waitMax = 0;
-  const z = new Zone(cfg, makeRng(11));
-  const { states } = simulate(z);
-  assert.deepEqual(states, ['classic', 'half', 'shift', 'final', 'closed']);
-  assert.equal(z.movesDone, 2);
-  assert.equal(z.radius, 0);
+test('durée totale d\'une partie complète < maxDuration', () => {
+  const z = new Zone(CONFIG, makeRng(21));
+  const { seq, seconds } = simulate(z);
+  assert.equal(seq[seq.length - 1], 'closed');
+  assert.ok(seconds < CONFIG.arena.maxDuration, `${seconds}s >= ${CONFIG.arena.maxDuration}s`);
 });
 
-test('géométrie : half chevauche, shift reste jouable et final garde son centre', () => {
-  for (let seed = 0; seed < 40; seed++) {
-    const z = new Zone(CONFIG, makeRng(seed));
-    let oldState = z.state;
-    let oldClock = z.clock;
-    let finalCenter = null;
-    let previousRadius = Infinity;
-    for (let i = 0; i < 60 * 180 && z.state !== 'closed'; i++) {
-      z.update(1 / 60);
-      if (z.state !== oldState || z.clock !== oldClock) {
-        if (z.state === 'half' && z.clock === 'wait') {
-          const d = distance(z, { x: z.targetX, y: z.targetY });
-          assert.ok(d < z.radius + z.targetRadius - CONFIG.ZONE_PHASES.half.minOverlap + EPS);
-          assert.ok(
-            d > Math.abs(z.radius - z.targetRadius) + CONFIG.ZONE_PHASES.half.minOverlap - EPS,
-          );
-          assert.ok(d + z.targetRadius > z.radius + CONFIG.ZONE_PHASES.half.minOverlap - EPS);
-        }
-        if (z.state === 'shift' && z.clock === 'wait') {
-          const d = distance(z, { x: z.targetX, y: z.targetY });
-          assert.ok(d > z.radius, 'le centre cible doit être fortement décalé');
-          assert.ok(
-            d >= z.radius + z.targetRadius + CONFIG.ZONE_PHASES.shift.gap - EPS ||
-              d >= z.radius + z.targetRadius * 0.5 - EPS,
-          );
-          assert.ok(
-            Math.hypot(z.targetX, z.targetY) + z.targetRadius <= CONFIG.arena.worldRadius + EPS,
-          );
-        }
-        if (z.state === 'final') finalCenter = { x: z.x, y: z.y };
-        oldState = z.state;
-        oldClock = z.clock;
-      }
-      if (z.state === 'shift') {
-        assert.equal(z.radius, CONFIG.ZONE_PHASES.shift.radius, 'shift conserve un rayon fixe');
-      }
-      if (z.state === 'final') {
-        assert.ok(Math.hypot(z.x - finalCenter.x, z.y - finalCenter.y) < EPS);
-        assert.ok(z.radius <= previousRadius + EPS);
-        previousRadius = z.radius;
+test('destinations : éloignées du centre actuel et entièrement dans la carte', () => {
+  const z = new Zone(CONFIG, makeRng(99));
+  z.time = 130;
+  let checked = 0;
+  for (let i = 0; i < 60 * 200 && z.state !== 'closed'; i++) {
+    const before = z.state;
+    z.update(1 / 60);
+    if (z.state === 'mobile-warn' && before !== 'mobile-warn') {
+      const d = Math.hypot(z.targetX - z.x, z.targetY - z.y);
+      assert.ok(
+        d >= CONFIG.zoneEndgame.targetDistanceMin * 0.6,
+        `destination trop proche : ${Math.round(d)}px`,
+      );
+      const reach = Math.hypot(z.targetX, z.targetY) + z.targetRadius;
+      assert.ok(reach <= CONFIG.arena.worldRadius + 1, `destination hors carte : ${Math.round(reach)}`);
+      assert.ok(z.targetRadius > 0, 'rayon cible positif pendant les déplacements');
+      checked++;
+    }
+  }
+  assert.equal(checked, CONFIG.zoneEndgame.moves);
+});
+
+test('déplacement : le centre arrive exactement à la destination visée', () => {
+  const z = new Zone(CONFIG, makeRng(5));
+  z.time = 130;
+  let sawMove = false;
+  let arrived = false;
+  for (let i = 0; i < 60 * 60 && !arrived; i++) {
+    const st = z.state;
+    const pt = { x: z.targetX, y: z.targetY };
+    const from = { x: z.x, y: z.y };
+    z.update(1 / 60);
+    if (st === 'mobile-move') {
+      sawMove = true;
+      // collinéaire et borné entre le départ et la destination
+      const dTotal = Math.hypot(pt.x - from.x, pt.y - from.y);
+      const dNow = Math.hypot(z.x - from.x, z.y - from.y);
+      assert.ok(dNow <= dTotal + 1e-6, 'centre sorti du segment A → B');
+      if (z.state === 'mobile-warn' || z.state === 'final') {
+        assert.ok(Math.hypot(z.x - pt.x, z.y - pt.y) < 1e-6, 'arrivée à la destination');
+        arrived = true;
       }
     }
-    assert.equal(z.state, 'closed');
-    assert.equal(z.radius, 0);
   }
+  assert.ok(sawMove && arrived, 'aucun déplacement observé');
 });
 
-test('DEBUG_START_PHASE ouvre directement half, shift et final avec des spawns sûrs', () => {
-  for (const phase of ['half', 'shift', 'final']) {
-    const cfg = structuredClone(CONFIG);
-    cfg.DEBUG_START_PHASE = phase;
-    const z = new Zone(cfg, makeRng(5));
-    assert.equal(z.state, phase);
-    assert.equal(z.clock, 'wait');
-    for (let i = 0; i < 30; i++) {
-      const at = z.spawnPoint();
-      assert.ok(distance(at, z) <= z.radius + EPS, `${phase}: spawn hors zone`);
+test('hors-zone calculé depuis le centre courant, pas l\'origine', () => {
+  const z = new Zone(CONFIG, makeRng(1));
+  z.x = 200;
+  z.y = -100;
+  z.radius = 60;
+  assert.equal(z.isOutside(200, -100), false);
+  assert.equal(z.isOutside(261, -100), true);
+  assert.equal(z.isOutside(0, 0), true); // l'ancienne origine est maintenant dehors
+  assert.equal(z.edgeDistance(200, -100), 60);
+  assert.equal(z.edgeDistance(230, -100), 30);
+});
+
+test('spawnAnchor : mi-trajectoire A → B pendant la parade mobile', () => {
+  const z = new Zone(CONFIG, makeRng(3));
+  z.time = 130;
+  for (let i = 0; i < 60 * 5 && z.state === 'classic'; i++) z.update(1 / 60);
+  assert.equal(z.state, 'mobile-warn');
+  const mid = z.spawnAnchor(0.5);
+  assert.ok(Math.abs(mid.x - (z.x + z.targetX) / 2) < 1e-9);
+  assert.ok(Math.abs(mid.y - (z.y + z.targetY) / 2) < 1e-9);
+  assert.ok(mid.r > 0 && mid.r <= z.radius);
+  const a0 = z.spawnAnchor(0);
+  assert.equal(a0.x, z.x);
+  assert.equal(a0.y, z.y);
+});
+
+test('fermeture finale : le rayon décroît jusqu\'à finalRadius en gardant le centre', () => {
+  const z = new Zone(CONFIG, makeRng(8));
+  z.time = 130;
+  let finalCentre = null;
+  let prevR = Infinity;
+  for (let i = 0; i < 60 * 300 && z.state !== 'closed'; i++) {
+    z.update(1 / 60);
+    if (z.state === 'final') {
+      if (!finalCentre) finalCentre = { x: z.x, y: z.y };
+      assert.ok(Math.abs(z.x - finalCentre.x) < 1e-9 && Math.abs(z.y - finalCentre.y) < 1e-9);
+      assert.ok(z.radius <= prevR + 1e-9, 'le rayon final ne doit jamais remonter');
+      prevR = z.radius;
     }
-    const { states } = simulate(z);
-    assert.equal(states[states.length - 1], 'closed');
-    assert.equal(z.radius, 0);
   }
-});
-
-test('spawnAnchor ne place jamais les dynamites dans la tempête vide', () => {
-  const cfg = structuredClone(CONFIG);
-  cfg.DEBUG_START_PHASE = 'shift';
-  const z = new Zone(cfg, makeRng(19));
-  for (let i = 0; i <= 20; i++) {
-    const anchor = z.spawnAnchor(i / 20);
-    assert.ok(distance(anchor, z) + anchor.r <= z.radius + EPS);
-  }
-});
-
-test('dynamite déjà posée : elle suit la zone active au lieu de rester dans la tempête', () => {
-  const cfg = structuredClone(CONFIG);
-  cfg.DEBUG_START_PHASE = 'shift';
-  const z = new Zone(cfg, makeRng(23));
-  const field = new TntField(makeRng(23), CONFIG);
-  field.timer = 999;
-  field.list = [
-    {
-      id: 'old',
-      x: z.targetX,
-      y: z.targetY,
-      radius: 40,
-      fuse: 0,
-      duration: 30,
-      wave: 1,
-      mega: false,
-      lastBeep: 99,
-      crackle: 0,
-      heldBy: null,
-      vx: 0,
-      vy: 0,
-    },
-  ];
-  field.update(1 / 60, { time: 1, zone: z, players: [], human: null, events: [] });
-  const t = field.list[0];
-  assert.ok(distance(t, z) <= z.radius + EPS);
-});
-
-test('Slow Motion : un dt réduit ralentit chrono et déplacement', () => {
-  const cfg = structuredClone(CONFIG);
-  cfg.DEBUG_START_PHASE = 'half';
-  cfg.ZONE_PHASES.half.wait = 0;
-  const normal = new Zone(cfg, makeRng(3));
-  const slow = new Zone(cfg, makeRng(3));
-  normal.update(5);
-  slow.update(5 * 0.4);
-  assert.ok(slow.time < normal.time);
-  assert.equal(normal.clock, 'moving');
-  assert.equal(slow.clock, 'moving');
-  assert.ok(distance(slow, normal) > 0, 'les deux trajectoires sont distinctes');
-  assert.ok(slow.radius > normal.radius, 'le rétrécissement est ralenti');
-});
-
-test('fermeture finale : centre fixe, rayon exactement 0 et centre non sûr', () => {
-  const cfg = structuredClone(CONFIG);
-  cfg.DEBUG_START_PHASE = 'final';
-  const z = new Zone(cfg, makeRng(8));
-  const center = { x: z.x, y: z.y };
-  for (let i = 0; i < 60 * 30 && z.state !== 'closed'; i++) z.update(1 / 60);
   assert.equal(z.state, 'closed');
   assert.equal(z.radius, 0);
-  assert.ok(distance(z, center) < EPS);
-  assert.equal(z.isOutside(center.x, center.y), true);
+  assert.ok(prevR <= 1, 'fermeture bien amenée à ~0');
 });
 
-test('rayon 0 : force ignore bouclier et invulnérabilité', () => {
-  const p = new Player({ name: 'Zone' });
-  p.shield = 1;
-  p.invuln = 2;
-  assert.equal(p.kill('zone', 1, true), 'dead');
-  assert.equal(p.alive, false);
-  assert.equal(p.deathCause, 'zone');
-  assert.equal(p.shield, 0);
-  assert.equal(p.invuln, 0);
+test('zoneEndgame désactivé : comportement classique historique', () => {
+  const cfg = structuredClone(CONFIG);
+  cfg.zoneEndgame.enable = false;
+  const z = new Zone(cfg, makeRng(11));
+  const { seq } = simulate(z, 300);
+  assert.deepEqual(seq, ['classic']);
+  assert.equal(z.radius, CONFIG.arena.minRadius);
+  assert.equal(z.progress, 1);
 });
 
-test('laserHit : émetteur pivoté sur le centre courant de la zone', () => {
+test('laserHit : émetteur décalé (centre mobile), origine par défaut inchangée', () => {
+  // Faisceau vers l'est émis depuis (100, 100)
   assert.equal(laserHit(180, 100, 0, 200, 5, 100, 100), true);
-  assert.equal(laserHit(180, 100, 0, 200, 5), false);
-  assert.equal(laserHit(50, 0, 0, 200, 5), true);
-  assert.equal(laserHit(180, 100, 0, 50, 5, 100, 100), false);
+  assert.equal(laserHit(180, 100, 0, 200, 5), false); // depuis (0,0) : le point est à côté
+  assert.equal(laserHit(50, 0, 0, 200, 5), true); // défaut (0,0) : comportement historique
+  assert.equal(laserHit(180, 100, 0, 50, 5, 100, 100), false); // au-delà de la portée
 });

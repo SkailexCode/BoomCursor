@@ -326,23 +326,17 @@ export class Player {
   }
 
   /**
-   * Élimination (ou absorption par un bouclier). `force` est réservé à
-   * la fermeture complète de la zone et ignore les protections.
+   * Élimination (ou absorption par un bouclier).
    * @returns {'dead'|'shielded'}
    */
-  kill(cause, time, force = false) {
+  kill(cause, time) {
     if (!this.alive) return 'dead';
-    // La fermeture complète de la zone ignore bouclier et invulnérabilité.
-    if (!force && this.invuln > 0) return 'shielded';
-    if (!force && this.shield > 0) {
+    if (this.invuln > 0) return 'shielded';
+    if (this.shield > 0) {
       this.shield--;
       this.invuln = CONFIG.pickups.shieldInvuln;
       this.hurtFlash = 1;
       return 'shielded';
-    }
-    if (force) {
-      this.shield = 0;
-      this.invuln = 0;
     }
     this.alive = false;
     this.deathCause = cause;

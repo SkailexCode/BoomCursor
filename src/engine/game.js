@@ -9,7 +9,7 @@
  */
 
 import { CONFIG, SKIN_BY_ID } from '../config.js';
-import { clamp, makeRng, normalize } from '../utils/math.js';
+import { TAU, clamp, makeRng, normalize } from '../utils/math.js';
 import { Player, createHumanPlayer } from './player.js';
 import { Zone } from './zone.js';
 import { TntField, WindSystem } from './hazards.js';
@@ -107,15 +107,7 @@ export class Game {
   /* Cycle de vie                                                 */
   /* ------------------------------------------------------------ */
 
-  start({
-    name = 'Curseur',
-    skin = 'orange',
-    trail = 'fade',
-    form = 'arrow',
-    blast = 'classic',
-    seed = Date.now(),
-    mode = 'solo',
-  } = {}) {
+  start({ name = 'Curseur', skin = 'orange', trail = 'fade', form = 'arrow', blast = 'classic', seed = Date.now(), mode = 'solo' } = {}) {
     this.#resetRun();
     this.seed = seed >>> 0;
     this.rng = makeRng(this.seed);
@@ -123,11 +115,6 @@ export class Game {
     this.online = false;
     this.myId = null;
     this.matchId = null;
-
-    // La zone est réinitialisée avant les spawns, y compris pour
-    // DEBUG_START_PHASE, afin que personne n'apparaisse dans la tempête.
-    this.zone.rng = this.rng;
-    this.zone.reset();
 
     const skinDef = SKIN_BY_ID[skin] || SKIN_BY_ID.orange;
     this.players = [];
@@ -141,19 +128,16 @@ export class Game {
       form,
       blast,
     });
-    const spawn = this.zone.spawnPoint();
-    human.reset(spawn.x, spawn.y);
+    const spawnA = this.rng() * TAU;
+    const spawnR = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor;
+    human.reset(Math.cos(spawnA) * spawnR, Math.sin(spawnA) * spawnR);
     this.human = human;
     this.players.push(human);
 
     // --- bots ---
     // 'survie' = arène vide : on apprend les réflexes sans se faire pousser.
     const botCount =
-      this.mode === 'survie'
-        ? 0
-        : this.mode === 'private'
-          ? CONFIG.bots.count - 2
-          : CONFIG.bots.count;
+      this.mode === 'survie' ? 0 : this.mode === 'private' ? CONFIG.bots.count - 2 : CONFIG.bots.count;
     const bots = botCount > 0 ? createBots(this.rng, Math.max(1, botCount)) : [];
     for (const b of bots) {
       if (b.name.toLowerCase() === human.name.toLowerCase()) b.name = `${b.name}²`;
@@ -165,8 +149,9 @@ export class Game {
           this.#shockwave(pl, ox, oy);
         };
       }
-      const at = this.zone.spawnPoint();
-      b.reset(at.x, at.y);
+      const a = this.rng() * TAU;
+      const r = CONFIG.arena.startRadius * CONFIG.arena.spawnRadiusFactor * this.rng.range(0.7, 1);
+      b.reset(Math.cos(a) * r, Math.sin(a) * r);
       this.players.push(b);
     }
 
@@ -181,6 +166,8 @@ export class Game {
     this.pickups.reset();
     this.laser.rng = this.rng;
     this.laser.reset();
+    this.zone.rng = this.rng;
+    this.zone.reset();
 
     this.lastAliveCount = this.players.length;
     this.state = STATE.PLAYING;
@@ -202,8 +189,6 @@ export class Game {
     this.mode = mode === 'private' ? 'private' : 'online';
     this.seed = seed >>> 0;
     this.rng = makeRng(this.seed);
-    this.zone.rng = this.rng;
-    this.zone.reset();
 
     const me = roster.find((r) => r.id === myId) || null;
     const skinDef = SKIN_BY_ID[profile.skin] || SKIN_BY_ID.orange;
@@ -454,31 +439,18 @@ export class Game {
       t: Math.round(this.time * 100) / 100,
       timeScale: Math.round(this.timeScale * 100) / 100,
       slowmo: this.#slowmoActive()
-        ? {
-            left: Math.round(this.slowmoLeftSec() * 100) / 100,
-            byName: this.netSlowmo?.byName || this.human?.name || null,
-          }
+        ? { left: Math.round(this.slowmoLeftSec() * 100) / 100, byName: this.netSlowmo?.byName || this.human?.name || null }
         : null,
       zone: {
-        x: Math.round(this.zone.x * 10) / 10,
-        y: Math.round(this.zone.y * 10) / 10,
-        r: Math.round(this.zone.radius * 10) / 10,
-        tx: Math.round((this.zone.targetX ?? this.zone.x) * 10) / 10,
-        ty: Math.round((this.zone.targetY ?? this.zone.y) * 10) / 10,
-        tr: Math.round((this.zone.targetRadius ?? this.zone.radius) * 10) / 10,
-        prevX: Math.round((this.zone.previous?.x ?? this.zone.x) * 10) / 10,
-        prevY: Math.round((this.zone.previous?.y ?? this.zone.y) * 10) / 10,
-        prevR: Math.round((this.zone.previous?.r ?? this.zone.radius) * 10) / 10,
+        x: Math.round(this.zone.x),
+        y: Math.round(this.zone.y),
+        r: Math.round(this.zone.radius),
+        tx: Math.round(this.zone.targetX ?? this.zone.x),
+        ty: Math.round(this.zone.targetY ?? this.zone.y),
+        tr: Math.round(this.zone.targetRadius ?? this.zone.radius),
         phase: this.zone.phase || 0,
-        state: this.zone.state,
-        clock: this.zone.clock,
-        phaseLeft: Math.round((this.zone.phaseLeft || 0) * 100) / 100,
-        moves: this.zone.movesDone,
       },
-      wind: {
-        vx: Math.round((this.wind.vx || 0) * 10) / 10,
-        vy: Math.round((this.wind.vy || 0) * 10) / 10,
-      },
+      wind: { vx: Math.round((this.wind.vx || 0) * 10) / 10, vy: Math.round((this.wind.vy || 0) * 10) / 10 },
       laser,
       tnts: this.tnt.list.map((t) => ({
         id: t.id,
@@ -585,7 +557,6 @@ export class Game {
           tnts: this.tnt.list,
           players: this.players,
           pickups: this.pickups.list,
-          laser: this.laser,
         });
       } else if (!p.isBot) {
         p.decayOffset(CONFIG.cursor.windRecenter, dt);
@@ -626,8 +597,7 @@ export class Game {
         if (pl.alive) targets.push({ id: pl.id, x: pl.pos.x, y: pl.pos.y, alive: true });
       }
       for (const m of this.mines.update(dt, { time: this.time, players: targets })) {
-        if (m.expired)
-          this.emit({ type: 'mine-gone', x: m.x, y: m.y, isHuman: m.ownerId === this.human?.id });
+        if (m.expired) this.emit({ type: 'mine-gone', x: m.x, y: m.y, isHuman: m.ownerId === this.human?.id });
         else this.#explodeMine(m);
       }
     }
@@ -648,29 +618,22 @@ export class Game {
       const hw = (CONFIG.laser.halfWidth || 5) + 3;
       for (const p of this.players) {
         if (!p.alive || p.isRemote) continue;
-        if (laserHit(p.pos.x, p.pos.y, this.laser.angle, len, hw, this.zone.x, this.zone.y))
-          this.#kill(p, 'laser');
+        if (laserHit(p.pos.x, p.pos.y, this.laser.angle, len, hw, this.zone.x, this.zone.y)) this.#kill(p, 'laser');
       }
     }
 
     /* ---------- 6. Sortie de zone ---------- */
-    if (
-      !this.online &&
-      (this.time > 0.5 || this.zone.state === 'closed' || this.zone.radius <= 0)
-    ) {
+    if (!this.online && this.time > 0.5) {
       for (const p of this.players) {
         if (!p.alive || p.isRemote) continue;
-        const forceZone = this.zone.state === 'closed' || this.zone.radius <= 0;
-        if (forceZone || this.zone.isOutside(p.pos.x, p.pos.y, CONFIG.arena.killTolerance)) {
-          // À rayon 0, aucun bouclier ni délai d'invulnérabilité ne doit
-          // laisser un survivant, même exactement sur le centre.
-          const res = this.#kill(p, 'zone', forceZone);
+        if (this.zone.isOutside(p.pos.x, p.pos.y, CONFIG.arena.killTolerance)) {
+          const res = this.#kill(p, 'zone');
           if (res === 'shielded') {
-            // Repoussé vers l'intérieur pour laisser une chance de revenir.
+            // Repoussé vers l'intérieur pour laisser une chance de revenir
             const dx = p.pos.x - this.zone.x;
             const dy = p.pos.y - this.zone.y;
             const d = Math.hypot(dx, dy) || 1;
-            const rr = Math.max(0, this.zone.radius - 60);
+            const rr = Math.max(10, this.zone.radius - 60);
             p.base.x = this.zone.x + (dx / d) * rr;
             p.base.y = this.zone.y + (dy / d) * rr;
             p.offset.x = 0;
@@ -712,10 +675,7 @@ export class Game {
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * CONFIG.feel.shakeDecay);
 
     /* --- Replay : snapshot périodique (cadence config) --- */
-    if (
-      (this.state === STATE.PLAYING || this.state === STATE.SPECTATE) &&
-      this.recorder.recording
-    ) {
+    if ((this.state === STATE.PLAYING || this.state === STATE.SPECTATE) && this.recorder.recording) {
       this._recAcc += dt;
       if (this._recAcc >= 1 / (CONFIG.replay?.snapshotHz || 25)) {
         this._recAcc = 0;
@@ -897,22 +857,9 @@ export class Game {
     if (!p.dash(p.lastDir.x, p.lastDir.y, charge ? charge.impulseMult : 1)) return;
     this.#keepInZone(p);
     this.#shockwave(p, ox, oy, charge);
-    this.emit({
-      type: 'dash',
-      x: p.pos.x,
-      y: p.pos.y,
-      color: p.color,
-      power: charge ? charge.ratio : 0,
-    });
+    this.emit({ type: 'dash', x: p.pos.x, y: p.pos.y, color: p.color, power: charge ? charge.ratio : 0 });
     if (this.online && p === this.human) {
-      this.emit({
-        type: 'net-dash',
-        x: ox,
-        y: oy,
-        dx: p.dashVector.x,
-        dy: p.dashVector.y,
-        chargeMs: charge ? charge.ms : 0,
-      });
+      this.emit({ type: 'net-dash', x: ox, y: oy, dx: p.dashVector.x, dy: p.dashVector.y, chargeMs: charge ? charge.ms : 0 });
     }
   }
 
@@ -1059,10 +1006,7 @@ export class Game {
 
   /** Frôlement franc récompensé : remboursement de dash + combo (humain). */
   #grazeReward(dasher, x, y) {
-    dasher.dashCd = Math.max(
-      0,
-      dasher.dashCd - dasher.cooldownMax * CONFIG.mousePlay.graze.dashRefund,
-    );
+    dasher.dashCd = Math.max(0, dasher.dashCd - dasher.cooldownMax * CONFIG.mousePlay.graze.dashRefund);
     dasher.grazes++;
     if (dasher !== this.human) return;
     this.combo = Math.min(CONFIG.nearMiss.comboMax, this.combo + 1);
@@ -1070,24 +1014,13 @@ export class Game {
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const gained = CONFIG.mousePlay.graze.scorePer * this.combo;
     this.score += gained;
-    this.emit({
-      type: 'graze',
-      x,
-      y,
-      combo: this.combo,
-      score: gained,
-      total: this.score,
-      isHuman: true,
-    });
+    this.emit({ type: 'graze', x, y, combo: this.combo, score: gained, total: this.score, isHuman: true });
   }
 
   /** Frôlement franc : un dasheur passe à ras d'un adversaire (couronne). */
   #checkGraze(a, b) {
     const cfg = CONFIG.mousePlay.graze;
-    for (const [dasher, other] of [
-      [a, b],
-      [b, a],
-    ]) {
+    for (const [dasher, other] of [[a, b], [b, a]]) {
       const spd = Math.hypot(dasher.vel.x, dasher.vel.y);
       if (!(dasher.dashFlash > 0 && spd > cfg.minSpeed * 0.45)) continue;
       const key = `${dasher.id}|${other.id}`;
@@ -1109,8 +1042,8 @@ export class Game {
     const dx = p.base.x - this.zone.x;
     const dy = p.base.y - this.zone.y;
     const d = Math.hypot(dx, dy);
-    const limit = Math.max(0, this.zone.radius - 14);
-    if (d > limit && d > 0) {
+    const limit = Math.max(20, this.zone.radius - 14);
+    if (d > limit) {
       const r = limit / d;
       p.base.x = this.zone.x + dx * r;
       p.base.y = this.zone.y + dy * r;
@@ -1124,14 +1057,7 @@ export class Game {
   #shockwave(p, ox = p.pos.x, oy = p.pos.y, charge = null) {
     const R = CONFIG.dash.radius * (charge ? charge.radiusMult : 1);
     const P = CONFIG.dash.push * (charge ? charge.pushMult : 1) * (p.isBot ? 0.6 : 1);
-    this.emit({
-      type: 'shockwave',
-      x: ox,
-      y: oy,
-      radius: R,
-      color: p.color,
-      isHuman: p === this.human,
-    });
+    this.emit({ type: 'shockwave', x: ox, y: oy, radius: R, color: p.color, isHuman: p === this.human });
     this.shake = Math.min(CONFIG.feel.shakeMax, this.shake + (p === this.human ? 2.6 : 1.4));
 
     for (const o of this.players) {
@@ -1282,7 +1208,7 @@ export class Game {
   }
 
   /** Applique une élimination (ou un bouclier) + événements. */
-  #kill(p, cause, force = false) {
+  #kill(p, cause) {
     if (!p.alive) return 'dead';
     if (p.charging) {
       p.charging = false;
@@ -1302,7 +1228,7 @@ export class Game {
     }
     if (p === this.human) this.holdTntId = null;
 
-    const shielded = p.kill(cause, this.time, force);
+    const shielded = p.kill(cause, this.time);
     if (shielded === 'shielded') {
       this.emit({ type: 'shield-break', x: p.pos.x, y: p.pos.y, isHuman: p === this.human });
       return 'shielded';
@@ -1354,7 +1280,7 @@ export class Game {
               ? 'Éliminé par le laser'
               : cause === 'mine'
                 ? 'Éliminé par une mine'
-                : 'Sorti de la zone',
+              : 'Sorti de la zone',
         kind: 'dead',
       });
     } else if (killer === this.human) {
@@ -1408,15 +1334,8 @@ export class Game {
       events: this.director.count,
     };
 
-    // Replay : conserver la frame closed (rayon 0) avant de clôturer,
-    // sinon le dernier export s'arrêtait juste avant la fermeture.
-    if (this.recorder?.recording) {
-      const lastFrame = this.recorder.frames[this.recorder.frames.length - 1];
-      if (this.zone.state === 'closed' && lastFrame?.zone?.state !== 'closed') {
-        this.#recordSnapshot();
-      }
-      this.recorder.finalize();
-    }
+    // Replay : la partie est clôturée et disponible immédiatement.
+    if (this.recorder?.recording) this.recorder.finalize();
     this.emit({ type: 'end', result: this.result });
   }
 
@@ -1453,6 +1372,7 @@ export class Game {
     return rows;
   }
 
+
   /* ------------------------------------------------------------ */
   /* Réseau : état autoritatif envoyé par le serveur               */
   /* ------------------------------------------------------------ */
@@ -1479,17 +1399,11 @@ export class Game {
   #smoothZone(dt) {
     const z = this.zone;
     if (!Number.isFinite(z._sx)) return;
-    z.prevRadius = z.radius;
-    z.prevX = z.x;
-    z.prevY = z.y;
-    const k = 1 - Math.exp(-12 * Math.max(0, dt));
+    const k = Math.min(1, dt * 12);
     z.x += (z._sx - z.x) * k;
     z.y += (z._sy - z.y) * k;
     z.radius += (z._sr - z.radius) * k;
-    if (Number.isFinite(z._phaseLeft)) z.phaseLeft += (z._phaseLeft - z.phaseLeft) * k;
-    z.shrinkSpeed = dt > 0 ? (z.prevRadius - z.radius) / dt : 0;
-    z.shrinking = z.clock === 'moving' || z.shrinkSpeed > 6;
-    z.nextShrinkIn = z.clock === 'wait' ? Math.max(0, z.phaseLeft) : 0;
+    z.shrinking = z.shrinkSpeed > 6 || z.state === 'mobile-move';
   }
 
   /**
@@ -1503,61 +1417,30 @@ export class Game {
     const t = Number(snap.t) || 0;
     if (Math.abs(t - this.time) > 0.25) this.time = t;
 
-    /* --- zone : les snapshots fixent des cibles, pas de sauts --- */
+    /* --- zone --- */
     if (snap.zone) {
       const z = this.zone;
-      const raw = snap.zone;
-      const first = !z._netInitialized;
-      const oldState = z.state;
-      const oldClock = z.clock;
-      const hasCenter = Number.isFinite(raw.x) && Number.isFinite(raw.y) && Number.isFinite(raw.r);
-      if (hasCenter) {
-        if (first || raw.state === 'closed' || raw.r <= 0) {
-          z.x = raw.x;
-          z.y = raw.y;
-          z.radius = Math.max(0, raw.r);
-        }
-        z._sx = raw.x;
-        z._sy = raw.y;
-        z._sr = Math.max(0, raw.r);
-        z._netInitialized = true;
+      z.prevRadius = z.radius;
+      z.radius = snap.zone.r;
+      z.time = typeof snap.zone.t === 'number' ? snap.zone.t : t;
+      z.phase = snap.zone.phase || 0;
+      z.shrinkSpeed = typeof snap.zone.shrinkSpeed === 'number' ? snap.zone.shrinkSpeed : (z.prevRadius - z.radius) / 0.1;
+      z.shrinking = typeof snap.zone.shrinking === 'boolean' ? snap.zone.shrinking : z.shrinkSpeed > 6;
+      if (typeof snap.zone.nextShrinkIn === 'number') z.nextShrinkIn = snap.zone.nextShrinkIn;
+      // Fin de partie mobile : centre courant (interpolé par
+      // #smoothZone) + prochaine zone sûre (pointillés).
+      if (typeof snap.zone.x === 'number') {
+        z._sx = snap.zone.x;
+        z._sy = snap.zone.y;
+        z._sr = snap.zone.r;
       }
-      if (Number.isFinite(raw.tx)) {
-        z.targetX = raw.tx;
-        z.targetY = raw.ty;
-        z.targetRadius = Math.max(0, raw.tr || 0);
+      if (typeof snap.zone.tx === 'number') {
+        z.targetX = snap.zone.tx;
+        z.targetY = snap.zone.ty;
+        z.targetRadius = snap.zone.tr;
       }
-      if (Number.isFinite(raw.prevX)) {
-        z.previous = { x: raw.prevX, y: raw.prevY, r: Math.max(0, raw.prevR || 0) };
-      }
-      z.time = typeof raw.t === 'number' ? raw.t : t;
-      z.phase = raw.phase || 0;
-      if (raw.state) z.state = raw.state;
-      if (raw.clock) z.clock = raw.clock;
-      else if (!raw.state) z.clock = z.moving ? 'moving' : 'wait';
-      const phaseLeft = typeof raw.phaseLeft === 'number' ? raw.phaseLeft : raw.nextShrinkIn;
-      if (Number.isFinite(phaseLeft)) {
-        if (
-          first ||
-          oldState !== z.state ||
-          oldClock !== z.clock ||
-          !Number.isFinite(z._phaseLeft)
-        ) {
-          z.phaseLeft = phaseLeft;
-        }
-        z._phaseLeft = phaseLeft;
-      }
-      if (typeof raw.nextShrinkIn === 'number') z.nextShrinkIn = raw.nextShrinkIn;
-      if (typeof raw.moves === 'number') z.movesDone = raw.moves;
-      z.shrinkSpeed = typeof raw.shrinkSpeed === 'number' ? raw.shrinkSpeed : 0;
-      z.shrinking = typeof raw.shrinking === 'boolean' ? raw.shrinking : z.clock === 'moving';
-      if (z.state === 'closed') {
-        z.radius = 0;
-        z._sr = 0;
-        z.clock = 'closed';
-        z.phaseLeft = 0;
-        z.nextShrinkIn = 0;
-      }
+      if (snap.zone.state) z.state = snap.zone.state;
+      if (typeof snap.zone.moves === 'number') z.movesDone = snap.zone.moves;
     }
 
     /* --- vent --- */
@@ -1823,12 +1706,7 @@ export class Game {
       p.hurtFlash = 1;
     }
     const isHuman = !!p && p === this.human;
-    if (
-      isHuman &&
-      payload.cause === 'zone' &&
-      Number.isFinite(payload.x) &&
-      Number.isFinite(payload.y)
-    ) {
+    if (isHuman && payload.cause === 'zone' && Number.isFinite(payload.x) && Number.isFinite(payload.y)) {
       const h = this.human;
       h.base.x = payload.x;
       h.base.y = payload.y;
@@ -1933,22 +1811,8 @@ export class Game {
     this.mines.list = [...this._netMines.values()];
     if (expired) return;
     const cfg = CONFIG.mousePlay.mine;
-    this.emit({
-      type: 'boom',
-      x: x || 0,
-      y: y || 0,
-      radius: cfg.killRadius,
-      power: 0.95,
-      mine: true,
-    });
-    this.emit({
-      type: 'shockwave',
-      x: x || 0,
-      y: y || 0,
-      radius: cfg.pushRadius,
-      color: color || '#c92a2a',
-      isHuman: false,
-    });
+    this.emit({ type: 'boom', x: x || 0, y: y || 0, radius: cfg.killRadius, power: 0.95, mine: true });
+    this.emit({ type: 'shockwave', x: x || 0, y: y || 0, radius: cfg.pushRadius, color: color || '#c92a2a', isHuman: false });
   }
 
   /** Frôlement franc validé serveur : remboursement + combo local. */
@@ -1971,12 +1835,7 @@ export class Game {
     }
     const L = this.laser;
     if (!L || L.phase === 'idle') return null;
-    return {
-      phase: L.phase,
-      angle: L.angle,
-      width: CONFIG.laser.halfWidth || 5,
-      left: L.phaseLeft,
-    };
+    return { phase: L.phase, angle: L.angle, width: CONFIG.laser.halfWidth || 5, left: L.phaseLeft };
   }
 
   /** Mort d'un autre curseur, annoncée par le serveur. */
@@ -2061,11 +1920,7 @@ export class Game {
       if (!row.alive && p.alive && p !== this.human) p.alive = false;
       p.rank = row.rank || p.rank;
     }
-    if (
-      this.state === STATE.PLAYING ||
-      this.state === STATE.PAUSED ||
-      this.state === STATE.SPECTATE
-    ) {
+    if (this.state === STATE.PLAYING || this.state === STATE.PAUSED || this.state === STATE.SPECTATE) {
       this.#end(this.human.alive ? 'win' : 'over');
     }
   }
@@ -2097,13 +1952,7 @@ export class Game {
       t.vx = d.vx || 0;
       t.vy = d.vy || 0;
       if (d.byId === this.myId) this.holdTntId = null;
-      this.emit({
-        type: 'tnt-throw',
-        id: d.id,
-        vx: Math.round(t.vx),
-        vy: Math.round(t.vy),
-        isHuman: d.byId === this.myId,
-      });
+      this.emit({ type: 'tnt-throw', id: d.id, vx: Math.round(t.vx), vy: Math.round(t.vy), isHuman: d.byId === this.myId });
     } else if (d.heldBy) {
       t.heldBy = d.heldBy;
       if (d.heldBy === this.myId) this.holdTntId = d.id;
@@ -2140,8 +1989,7 @@ export class Game {
       for (const k of Object.keys(ev)) {
         if (k === 'type' || k === 't') continue;
         const v = ev[k];
-        if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
-          rec[k] = v;
+        if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') rec[k] = v;
       }
       this.recorder.recordEvent(rec);
     }

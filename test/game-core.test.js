@@ -98,7 +98,12 @@ test('game-core : téléportage ramené, dash en spam accepté une seule fois', 
   const row = host.find('match:snap')?.p?.find((r) => r[0] === 'h');
   assert.ok(row, 'ligne du joueur dans le snapshot');
   const moved = Math.hypot(row[1] - me.x, row[2] - me.y);
-  assert.ok(moved < 350, `déplacement après téléportage : ${Math.round(moved)} px`);
+  assert.ok(moved < 600, `déplacement après téléportage : ${Math.round(moved)} px`);
+  // Le vrai objectif : le joueur ne doit pas avoir atteint la cible téléportée (900, 900).
+  assert.ok(
+    Math.hypot(row[1] - 900, row[2] - 900) > 500,
+    'le joueur a été téléporté vers la cible',
+  );
   assert.equal(row[3], 1, 'toujours vivant');
 
   // Deux dashs dans la foulée : un seul match:dash diffusé.

@@ -13,7 +13,6 @@
 
 import { CONFIG } from '../config.js';
 import { downloadBlob, pickMimeType, mimeExtension } from './mediarec.js';
-import { drawArena } from '../renderer/arena.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -69,23 +68,9 @@ export function frameAt(data, t) {
       tx: lerp(a.zone.tx ?? b.zone.tx, b.zone.tx, k),
       ty: lerp(a.zone.ty ?? b.zone.ty, b.zone.ty, k),
       tr: lerp(a.zone.tr ?? b.zone.tr, b.zone.tr, k),
-      prevX: lerp(a.zone.prevX ?? a.zone.x, b.zone.prevX ?? b.zone.x, k),
-      prevY: lerp(a.zone.prevY ?? a.zone.y, b.zone.prevY ?? b.zone.y, k),
-      prevR: lerp(a.zone.prevR ?? a.zone.r, b.zone.prevR ?? b.zone.r, k),
       phase: b.zone.phase,
-      state:
-        k <= 0.5
-          ? a.zone.state || b.zone.state || 'classic'
-          : b.zone.state || a.zone.state || 'classic',
-      clock:
-        k <= 0.5 ? a.zone.clock || b.zone.clock || 'wait' : b.zone.clock || a.zone.clock || 'wait',
-      phaseLeft: lerp(a.zone.phaseLeft ?? 0, b.zone.phaseLeft ?? 0, k),
-      moves: b.zone.moves ?? a.zone.moves ?? 0,
     },
-    wind: {
-      vx: lerp(a.wind?.vx || 0, b.wind?.vx || 0, k),
-      vy: lerp(a.wind?.vy || 0, b.wind?.vy || 0, k),
-    },
+    wind: { vx: lerp(a.wind?.vx || 0, b.wind?.vx || 0, k), vy: lerp(a.wind?.vy || 0, b.wind?.vy || 0, k) },
     laser: b.laser || a.laser,
     tnts: lerpById(a.tnts, b.tnts, k, ['x', 'y', 'fuse', 'vx', 'vy']),
     pickups: lerpById(a.pickups, b.pickups, k, ['x', 'y', 'life']),
@@ -113,8 +98,8 @@ export function drawReplayFrame(ctx, W, H, frame, followId, events, tNow) {
   ctx.fillStyle = 'rgba(33,37,41,0.10)';
   const step = 64 * scale;
   if (step > 14) {
-    for (let gx = (W / 2) % step; gx < W; gx += step) ctx.fillRect(gx, 0, 1.4, H);
-    for (let gy = (H / 2) % step; gy < H; gy += step) ctx.fillRect(0, gy, W, 1.4);
+    for (let gx = (W / 2 % step); gx < W; gx += step) ctx.fillRect(gx, 0, 1.4, H);
+    for (let gy = (H / 2 % step); gy < H; gy += step) ctx.fillRect(0, gy, W, 1.4);
   }
 
   // arène + zone
@@ -128,28 +113,20 @@ export function drawReplayFrame(ctx, W, H, frame, followId, events, tNow) {
   ctx.stroke();
 
   const zc = frame.zone;
-  // Même machine de rendu que le jeu : les exports 16:9 / 9:16
-  // conservent tempête, cible, couloir, fantôme et décompte.
-  ctx.save();
-  ctx.translate(W / 2 - cx * scale, H / 2 - cy * scale);
-  ctx.scale(scale, scale);
-  drawArena(ctx, {
-    zone: {
-      x: zc.x,
-      y: zc.y,
-      radius: zc.r,
-      targetX: zc.tx,
-      targetY: zc.ty,
-      targetRadius: zc.tr,
-      previous: { x: zc.prevX ?? zc.x, y: zc.prevY ?? zc.y, r: zc.prevR ?? zc.r },
-      state: zc.state || 'classic',
-      clock: zc.clock || 'wait',
-      phaseLeft: zc.phaseLeft || 0,
-    },
-    time: tNow,
-    scale,
-  });
-  ctx.restore();
+  if (Math.abs(zc.tx - zc.x) > 2 || Math.abs(zc.ty - zc.y) > 2 || Math.abs(zc.tr - zc.r) > 2) {
+    ctx.beginPath();
+    ctx.setLineDash([8, 7]);
+    ctx.arc(X(zc.tx), Y(zc.ty), Math.max(1, zc.tr * scale), 0, TAU);
+    ctx.strokeStyle = 'rgba(201,42,42,0.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.beginPath();
+  ctx.arc(X(zc.x), Y(zc.y), Math.max(1, zc.r * scale), 0, TAU);
+  ctx.strokeStyle = '#c92a2a';
+  ctx.lineWidth = Math.max(2, 3.4 * scale);
+  ctx.stroke();
 
   // vent (flèche)
   const wmag = Math.hypot(frame.wind.vx, frame.wind.vy);
@@ -172,10 +149,7 @@ export function drawReplayFrame(ctx, W, H, frame, followId, events, tNow) {
     ctx.lineWidth = Math.max(3, (frame.laser.w || 5) * 2 * scale * (warn ? 0.6 : 1));
     ctx.beginPath();
     ctx.moveTo(X(zc.x), Y(zc.y));
-    ctx.lineTo(
-      X(zc.x) + Math.cos(frame.laser.angle) * zc.r * scale,
-      Y(zc.y) + Math.sin(frame.laser.angle) * zc.r * scale,
-    );
+    ctx.lineTo(X(zc.x) + Math.cos(frame.laser.angle) * zc.r * scale, Y(zc.y) + Math.sin(frame.laser.angle) * zc.r * scale);
     ctx.stroke();
     ctx.restore();
   }
@@ -194,11 +168,7 @@ export function drawReplayFrame(ctx, W, H, frame, followId, events, tNow) {
     ctx.font = `bold ${Math.max(9, 15 * scale)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(
-      pk.type === 'shield' ? 'B' : pk.type === 'slowmo' ? 'S' : '⚡',
-      X(pk.x),
-      Y(pk.y) + 1,
-    );
+    ctx.fillText(pk.type === 'shield' ? 'B' : pk.type === 'slowmo' ? 'S' : '⚡', X(pk.x), Y(pk.y) + 1);
   }
 
   // dynamites
@@ -319,14 +289,7 @@ export function drawReplayFrame(ctx, W, H, frame, followId, events, tNow) {
 
   // vignette Slow Motion
   if (frame.slowmo) {
-    const grad = ctx.createRadialGradient(
-      W / 2,
-      H / 2,
-      Math.min(W, H) * 0.42,
-      W / 2,
-      H / 2,
-      Math.max(W, H) * 0.75,
-    );
+    const grad = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.75);
     grad.addColorStop(0, 'rgba(112,72,232,0)');
     grad.addColorStop(1, 'rgba(112,72,232,0.34)');
     ctx.fillStyle = grad;
@@ -429,9 +392,7 @@ export class ReplayPlayer {
     wrap.querySelector('#rp-next').addEventListener('click', () => this._cycleFollow(1));
     wrap.querySelector('#rp-export-clip').addEventListener('click', () => this.exportClip());
     wrap.querySelector('#rp-export-json').addEventListener('click', () => this.exportJSON());
-    wrap
-      .querySelector('#rp-import-json')
-      .addEventListener('change', (e) => this.importJSON(e.target.files?.[0]));
+    wrap.querySelector('#rp-import-json').addEventListener('change', (e) => this.importJSON(e.target.files?.[0]));
   }
 
   _setStatus(msg) {
@@ -458,18 +419,13 @@ export class ReplayPlayer {
     this.playing = true;
     this.el.play.textContent = 'Pause';
     // Joueurs suivables (méta, sinon première frame).
-    const players = data.meta?.players?.length
-      ? data.meta.players
-      : data.frames[0].players.map((p) => ({ id: p.id, name: p.name, isHuman: p.isHuman }));
+    const players =
+      data.meta?.players?.length
+        ? data.meta.players
+        : data.frames[0].players.map((p) => ({ id: p.id, name: p.name, isHuman: p.isHuman }));
     this.followId = players.find((p) => p.isHuman)?.id || players[0]?.id || null;
-    this.el.follow.innerHTML =
-      `<option value="">Arène entière</option>` +
-      players
-        .map(
-          (p) =>
-            `<option value="${p.id}"${p.id === this.followId ? ' selected' : ''}>${(p.name || p.id).replace(/</g, '')}</option>`,
-        )
-        .join('');
+    this.el.follow.innerHTML = `<option value="">Arène entière</option>` +
+      players.map((p) => `<option value="${p.id}"${p.id === this.followId ? ' selected' : ''}>${(p.name || p.id).replace(/</g, '')}</option>`).join('');
     wrapClipBounds(this);
     this.el.wrap.hidden = false;
     this.lastTs = performance.now();
@@ -515,25 +471,14 @@ export class ReplayPlayer {
     const frame = frameAt(this.data, this.t);
     if (!frame) return;
     const ctx = this.el.canvas.getContext('2d');
-    drawReplayFrame(
-      ctx,
-      this.el.canvas.width,
-      this.el.canvas.height,
-      frame,
-      this.followId,
-      this.data.events,
-      this.t,
-    );
+    drawReplayFrame(ctx, this.el.canvas.width, this.el.canvas.height, frame, this.followId, this.data.events, this.t);
     this.el.seek.value = String(Math.round((this.t / Math.max(0.01, this.data.duration)) * 1000));
   }
 
   /** Export JSON de la partie affichée. */
   exportJSON() {
     if (!this.data) return;
-    downloadBlob(
-      new Blob([JSON.stringify(this.data)], { type: 'application/json' }),
-      'boomcursor-replay.json',
-    );
+    downloadBlob(new Blob([JSON.stringify(this.data)], { type: 'application/json' }), 'boomcursor-replay.json');
     this._setStatus('Replay .json téléchargé.');
   }
 
