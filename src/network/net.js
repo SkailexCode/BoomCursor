@@ -297,6 +297,7 @@ export class Net {
     this.loading = false;
     this.queue = { count: 0, need: CONFIG.network.maxPlayers || 15, you: false, since: 0 };
     this.room = null;
+    this.roomOptions = null;
     this.roomState = null;
     this.profile = null;
     this.pendingAction = null; // null | 'create' | 'join' | 'start'
@@ -758,11 +759,17 @@ export class Net {
 
   /* ---------------- salons privés ---------------- */
 
-  createRoom(profile) {
+  createRoom(profile, options) {
     if (this.pendingAction) return;
     this.profile = profile || this.profile;
+    this.roomOptions = options || null;
     this.#setPending('create');
-    this.ensure(() => this.socket.emit('room:create', this.#profileWithToken(this.profile)));
+    this.ensure(() =>
+      this.socket.emit('room:create', {
+        ...this.#profileWithToken(this.profile),
+        options: this.roomOptions,
+      }),
+    );
   }
 
   joinRoom(code, profile) {

@@ -617,6 +617,12 @@ export class UI {
     const retryBtn = document.getElementById('btn-retry-server');
     const errorBox = document.getElementById('room-error');
     const errorText = document.getElementById('room-error-text');
+    const roomOptionsEl = document.getElementById('room-options');
+    const optMax = document.getElementById('room-opt-max');
+    const optZone = document.getElementById('room-opt-zone');
+    const optWind = document.getElementById('room-opt-wind');
+    const optTnt = document.getElementById('room-opt-tnt');
+    const optMode = document.getElementById('room-opt-mode');
 
     let serverState = {
       status: 'connecting',
@@ -663,6 +669,21 @@ export class UI {
       const clean = String(message || '').trim();
       errorText.textContent = clean;
       errorBox.hidden = !clean;
+    };
+
+    // Options de salon récupérées depuis les <select> (custom).
+    this.getRoomOptions = () => {
+      const num = (el, fallback) => {
+        const n = Number(el?.value);
+        return Number.isFinite(n) ? n : fallback;
+      };
+      return {
+        maxPlayers: Math.round(num(optMax, 8)),
+        zoneSpeed: num(optZone, 1),
+        wind: num(optWind, 1),
+        tnt: num(optTnt, 1),
+        mode: optMode?.value === 'teams' ? 'teams' : 'solo',
+      };
     };
 
     this.setRoomPending = (action) => {
@@ -725,6 +746,7 @@ export class UI {
       }
 
       syncButtons();
+      if (roomOptionsEl) roomOptionsEl.hidden = serverState.status !== 'online';
     };
 
     retryBtn?.addEventListener('click', () => {
@@ -749,6 +771,7 @@ export class UI {
 
     this.showLobby = (room) => {
       if (!entry || !lobby) return;
+      if (roomOptionsEl) roomOptionsEl.hidden = !!room;
       if (!room) {
         entry.hidden = false;
         lobby.hidden = true;
@@ -822,7 +845,7 @@ export class UI {
       this.audio.unlock();
       this.audio.click();
       this.setRoomError('');
-      this.actions.onRoomCreate?.(this.queueProfile());
+      this.actions.onRoomCreate?.(this.queueProfile(), this.getRoomOptions());
     });
 
     joinBtn?.addEventListener('click', () => {

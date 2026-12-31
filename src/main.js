@@ -144,7 +144,7 @@ const ui = new UI({
   audio,
   actions: {
     onQueueToggle: (p) => net.toggleQueue(p),
-    onRoomCreate: (p) => net.createRoom(p),
+    onRoomCreate: (p, options) => net.createRoom(p, options),
     onRoomJoin: (code, p) => net.joinRoom(code, p),
     onRoomStart: () => net.startRoom(),
     onRoomLeave: () => {
@@ -319,7 +319,7 @@ const net = new Net({
     onMatchEnd: (payload) => {
       // En spectateur : passer par la fin normale (écran de fin avec
       // classement) plutôt que quitter brutalement l'arène.
-      if (game.online) game.netMatchEnd(payload?.ranking);
+      if (game.online) game.netMatchEnd(payload?.ranking, payload?.teams);
     },
   },
 });

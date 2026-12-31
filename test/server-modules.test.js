@@ -27,6 +27,7 @@ import {
   sanitizeToken,
   publicPlayer,
   rateLimited,
+  sanitizeRoomOptions,
 } from '../server/core/helpers.js';
 
 /* ---------------- Constantes dérivées de CONFIG ---------------- */
@@ -112,6 +113,7 @@ test('publicPlayer : portrait réseau arrondi, sans état sensible', () => {
     'id',
     'name',
     'skin',
+    'team',
     'trail',
     'x',
     'y',
@@ -138,4 +140,32 @@ test('rateLimited : bascule après le seuil, puis se réinitialise', () => {
   } finally {
     Date.now = old;
   }
+});
+
+/* ---------------- options de salon ---------------- */
+
+test('sanitizeRoomOptions : bornes et défauts', () => {
+  const opts = sanitizeRoomOptions({
+    maxPlayers: 99,
+    zoneSpeed: 5,
+    wind: -1,
+    tnt: 2,
+    mode: 'invalid',
+  });
+  assert.equal(opts.maxPlayers, 15);
+  assert.equal(opts.zoneSpeed, 2);
+  assert.equal(opts.wind, 0);
+  assert.equal(opts.tnt, 2);
+  assert.equal(opts.mode, 'solo');
+
+  const def = sanitizeRoomOptions();
+  assert.equal(def.maxPlayers, 8);
+  assert.equal(def.zoneSpeed, 1);
+  assert.equal(def.wind, 1);
+  assert.equal(def.tnt, 1);
+  assert.equal(def.mode, 'solo');
+
+  const teams = sanitizeRoomOptions({ mode: 'teams', maxPlayers: 4 });
+  assert.equal(teams.mode, 'teams');
+  assert.equal(teams.maxPlayers, 4);
 });

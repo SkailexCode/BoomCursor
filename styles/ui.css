@@ -2124,3 +2124,55 @@ body.drawer-open .keys-pill {
 .stats-list li.is-done .lb-stat {
   color: #2f9e44;
 }
+
+/* ---------------- options de salon (custom) ---------------- */
+.room-options {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border, #e3e0d8);
+  border-radius: 12px;
+  background: var(--surface, #faf9f6);
+}
+.room-opt-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+}
+.room-opt-select {
+  appearance: none;
+  padding: 6px 10px;
+  border: 1px solid var(--border, #c9c5bd);
+  border-radius: 8px;
+  background: var(--white, #fff);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+/* ---------------- équipes (écran de fin) ---------------- */
+.end-teams {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 10px 0 4px;
+}
+.team-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.05);
+  font-size: 0.8rem;
+}
+.team-score b {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft, #6b6b66);
+}
+.team-score span {
+  font-size: 1.1rem;
+  font-weight: 800;
+}

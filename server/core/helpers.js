@@ -60,6 +60,31 @@ export const sanitizeToken = (v) =>
     .replace(/[^A-Za-z0-9_-]/g, '')
     .slice(0, 64);
 
+/**
+ * Options de salon custom, sanitisées et bornées. Toutes les options
+ * sont facultatives : un salon sans options joue avec les défauts.
+ *   - maxPlayers  : 4–15 (défaut 8 pour un salon privé)
+ *   - zoneSpeed   : multiplicateur de la vitesse de la zone (0,5–2)
+ *   - wind        : multiplicateur du vent (0–2)
+ *   - tnt         : multiplicateur de densité de TNT (0,5–2)
+ *   - mode        : 'solo' | 'teams' (défaut 'solo')
+ */
+export function sanitizeRoomOptions(input = {}) {
+  const opts = input && typeof input === 'object' ? input : {};
+  const num = (v, min, max, fallback) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  };
+  return {
+    maxPlayers: Math.round(num(opts.maxPlayers, 4, 15, 8)),
+    zoneSpeed: num(opts.zoneSpeed, 0.5, 2, 1),
+    wind: num(opts.wind, 0, 2, 1),
+    tnt: num(opts.tnt, 0.5, 2, 1),
+    mode: opts.mode === 'teams' ? 'teams' : 'solo',
+  };
+}
+
 /** Portrait réseau d'un joueur (ce que les autres voient). */
 export const publicPlayer = (p) => ({
   id: p.id,
@@ -69,6 +94,7 @@ export const publicPlayer = (p) => ({
   trail: p.trail,
   form: p.form,
   blast: p.blast,
+  team: p.team ?? null,
   bot: !!p.bot,
   alive: p.alive,
   x: Math.round(p.x),

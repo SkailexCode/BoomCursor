@@ -27,6 +27,7 @@ import {
   rateLimited,
   normalizeRoomCode,
   ROOM_CODE_LENGTH,
+  sanitizeRoomOptions,
 } from './core/helpers.js';
 import { createMatch } from './core/match.js';
 
@@ -342,6 +343,7 @@ export function createGameCore(options = {}) {
           hostId: room.hostId,
           you: id,
           started: !!room.match,
+          options: room.options,
           players: members,
         });
       }
@@ -477,7 +479,13 @@ export function createGameCore(options = {}) {
         leaveQueue(socket.id);
         if (socket.data.room) leaveRoom(socket, true);
         const code = makeCode(rooms);
-        const room = { code, hostId: socket.id, members: new Map(), match: null };
+        const room = {
+          code,
+          hostId: socket.id,
+          members: new Map(),
+          match: null,
+          options: sanitizeRoomOptions(payload?.options),
+        };
         rooms.set(code, room);
         metrics.roomsCreated++;
         socket.data.room = code;
@@ -520,7 +528,7 @@ export function createGameCore(options = {}) {
           socket.send('room:error', { message: 'Une partie est déjà en cours dans ce salon.' });
           return;
         }
-        if (room.members.size >= MAX_PLAYERS) {
+        if (room.members.size >= (room.options?.maxPlayers ?? MAX_PLAYERS)) {
           socket.send('room:error', { message: 'Salon complet.' });
           return;
         }
@@ -626,9 +634,10 @@ export function createGameCore(options = {}) {
           return;
         }
         const ids = [...room.members.keys()];
-        const match = new Match('private', room.code);
+        const isTeams = room.options?.mode === 'teams';
+        const match = new Match(isTeams ? 'teams' : 'private', room.code, room.options);
         for (const id of ids) match.addClient(id, room.members.get(id));
-        match.fillWithBots(Math.max(0, Math.min(MAX_PLAYERS, 8) - ids.length));
+        match.fillWithBots(Math.max(0, Math.min(room.options?.maxPlayers ?? 8, 8) - ids.length));
         room.match = match;
         launchMatch(match, ids);
         sendRoom(room);

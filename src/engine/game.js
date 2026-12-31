@@ -198,7 +198,7 @@ export class Game {
     this.online = true;
     this.myId = myId;
     this.matchId = matchId;
-    this.mode = mode === 'private' ? 'private' : 'online';
+    this.mode = mode === 'teams' ? 'teams' : mode === 'private' ? 'private' : 'online';
     this.seed = seed >>> 0;
     this.rng = makeRng(this.seed);
 
@@ -213,6 +213,7 @@ export class Game {
       blast: profile.blast || 'classic',
     });
     human.id = myId || 'you';
+    human.team = me?.team ?? null;
     human.reset(me?.x || 0, me?.y || 0);
     this.human = human;
     this.players = [human];
@@ -231,6 +232,7 @@ export class Game {
       });
       p.id = r.id;
       p.isRemote = true;
+      p.team = r.team ?? null;
       p.netTarget = { x: r.x, y: r.y };
       this.players.push(p);
     }
@@ -1380,6 +1382,7 @@ export class Game {
       total: this.players.length,
       online: this.online,
       ranking,
+      teams: this.netTeams,
       wave: this.tnt.wave,
       time: this.time,
       // stats de la partie
@@ -1994,10 +1997,11 @@ export class Game {
     }
   }
 
-  /** Fin de match décidée par le serveur (classement final). */
-  netMatchEnd(ranking) {
+  /** Fin de match décidée par le serveur (classement final + scores équipes). */
+  netMatchEnd(ranking, teams = null) {
     if (!Array.isArray(ranking)) return;
     this.netRanking = ranking;
+    this.netTeams = Array.isArray(teams) ? teams : null;
     for (const row of ranking) {
       const p = this.players.find((o) => o.id === row.id);
       if (!p) continue;

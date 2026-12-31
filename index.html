@@ -507,6 +507,7 @@
               </div>
             </div>
 
+            <div class="end-teams" id="end-teams" hidden></div>
             <ol class="rank-list" id="end-ranks"></ol>
             <div class="rank-me" id="end-me" hidden></div>
 
@@ -887,6 +888,46 @@
             <p class="server-status-detail" id="server-status-detail">
               Vérification du serveur Socket.io…
             </p>
+          </div>
+
+          <!-- options de salon (custom) -->
+          <div class="room-options" id="room-options" hidden>
+            <div class="room-opt-grid">
+              <label class="field-label" for="room-opt-max">Joueurs</label>
+              <select id="room-opt-max" class="room-opt-select">
+                <option value="6">6</option>
+                <option value="8" selected>8</option>
+                <option value="10">10</option>
+                <option value="12">12</option>
+                <option value="15">15</option>
+              </select>
+              <label class="field-label" for="room-opt-zone">Zone</label>
+              <select id="room-opt-zone" class="room-opt-select">
+                <option value="0.5">0,5×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1,5×</option>
+                <option value="2">2×</option>
+              </select>
+              <label class="field-label" for="room-opt-wind">Vent</label>
+              <select id="room-opt-wind" class="room-opt-select">
+                <option value="0">0×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1,5×</option>
+                <option value="2">2×</option>
+              </select>
+              <label class="field-label" for="room-opt-tnt">TNT</label>
+              <select id="room-opt-tnt" class="room-opt-select">
+                <option value="0.5">0,5×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1,5×</option>
+                <option value="2">2×</option>
+              </select>
+              <label class="field-label" for="room-opt-mode">Mode</label>
+              <select id="room-opt-mode" class="room-opt-select">
+                <option value="solo" selected>Solo (battle royale)</option>
+                <option value="teams">Équipes (2 équipes)</option>
+              </select>
+            </div>
           </div>
 
           <!-- erreur persistante inline -->

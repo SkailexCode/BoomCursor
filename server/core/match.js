@@ -51,15 +51,42 @@ export function createMatch(ctx) {
      * @param {'public'|'private'} mode
      * @param {string|null} code code du salon privé
      */
-    constructor(mode, code = null) {
+    constructor(mode, code = null, options = {}) {
       this.id = ctx.allocMatchId();
       this.mode = mode;
       this.code = code;
+      this.options = options;
       this.seed = (Math.random() * 0xffffffff) >>> 0;
       this.rng = makeRng(this.seed);
       this.zone = new Zone(CONFIG);
       this.tnt = new TntField(this.rng, CONFIG);
       this.wind = new WindSystem(this.rng, CONFIG);
+      // Options custom : ajustements sur copies (CONFIG reste intact).
+      const speed = options.zoneSpeed ?? 1;
+      if (speed !== 1) {
+        this.zone.keyframes = this.zone.keyframes.map((kf) => ({
+          ...kf,
+          duration: kf.duration * speed,
+        }));
+      }
+      const tnt = options.tnt ?? 1;
+      if (tnt !== 1) {
+        this.tnt.cfg = {
+          ...CONFIG.tnt,
+          intervalFrom: CONFIG.tnt.intervalFrom * tnt,
+          intervalTo: CONFIG.tnt.intervalTo * tnt,
+          countFrom: Math.round(CONFIG.tnt.countFrom * tnt),
+          countTo: Math.round(CONFIG.tnt.countTo * tnt),
+        };
+      }
+      const wind = options.wind ?? 1;
+      if (wind !== 1) {
+        this.wind.cfg = {
+          ...CONFIG.wind,
+          strengthFrom: CONFIG.wind.strengthFrom * wind,
+          strengthTo: CONFIG.wind.strengthTo * wind,
+        };
+      }
       this.director = new EventDirector(this.rng, CONFIG);
       this.pickups = new PickupField(this.rng, CONFIG);
       this.laser = new LaserSystem(this.rng, CONFIG);
@@ -71,6 +98,13 @@ export function createMatch(ctx) {
       this.lastSnapshot = 0;
       // Slow Motion global autoritaire (un seul à la fois, anti-cumul).
       this.slowmo = { untilWall: 0, byId: null, byName: null };
+      // Mode équipes : deux équipes, score par équipe (éliminations).
+      if (mode === 'teams') {
+        this.teams = [
+          { score: 0, color: '#e8590c' },
+          { score: 0, color: '#1971c2' },
+        ];
+      }
 
       /** @type {Map<string, object>} id → entité serveur */
       this.players = new Map();
@@ -89,6 +123,7 @@ export function createMatch(ctx) {
         trail: profile.trail || 'fade',
         form: profile.form || 'arrow',
         blast: profile.blast || 'classic',
+        team: this.mode === 'teams' ? this.players.size % 2 : null,
         bot: false,
         isBot: false,
         isRemote: false,
@@ -139,6 +174,7 @@ export function createMatch(ctx) {
           trail: bot.trailStyle,
           form: bot.form,
           blast: bot.blast,
+          team: this.mode === 'teams' ? this.players.size % 2 : null,
           bot: true,
           isBot: true,
           isRemote: false,
@@ -566,7 +602,12 @@ export function createMatch(ctx) {
         this.time - (p._pushedByAt ?? -Infinity) <= CONFIG.dash.creditWindow
       ) {
         const killer = this.players.get(p._pushedById);
-        if (killer) killer.kills = (killer.kills || 0) + 1;
+        if (killer) {
+          killer.kills = (killer.kills || 0) + 1;
+          if (this.teams && killer.team != null) {
+            this.teams[killer.team].score = (this.teams[killer.team].score || 0) + 1;
+          }
+        }
       }
       p._chargeStartWall = 0;
       p._vortexUntilWall = 0;
@@ -1094,13 +1135,14 @@ export function createMatch(ctx) {
     }
 
     ranking() {
-      const rows = [...this.players.values()].map((p) => ({
-        id: p.id,
-        name: p.name,
-        color: p.color,
-        alive: p.alive,
-        cause: p.cause,
-        rank: p.alive ? 0 : p.rank,
+    const rows = [...this.players.values()].map((p) => ({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      team: p.team ?? null,
+      alive: p.alive,
+      cause: p.cause,
+      rank: p.alive ? 0 : p.rank,
         kills: p.kills || 0,
         grazes: p.grazes || 0,
         survived: Math.round((p.alive ? this.time : p.deathTime) * 10) / 10,
@@ -1125,12 +1167,13 @@ export function createMatch(ctx) {
         const p = this.players.get(row.id);
         if (p) p.rank = row.rank;
       }
-      sendToMatch(this.id, 'match:end', {
-        ranking,
-        duration: Math.round(this.time * 10) / 10,
-        mode: this.mode,
-        code: this.code,
-      });
+    sendToMatch(this.id, 'match:end', {
+      ranking,
+      duration: Math.round(this.time * 10) / 10,
+      mode: this.mode,
+      code: this.code,
+      teams: this.teams ? this.teams.map((t) => t.score) : null,
+    });
       // Libère les sockets pour permettre de relancer immédiatement
       for (const p of this.players.values()) {
         if (p.bot) continue;

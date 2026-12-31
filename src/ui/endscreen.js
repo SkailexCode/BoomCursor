@@ -28,6 +28,7 @@ export class EndScreen {
       near: root.getElementById('end-near'),
       kills: root.getElementById('end-kills'),
       ranks: root.getElementById('end-ranks'),
+      teams: root.getElementById('end-teams'),
       me: root.getElementById('end-me'),
       replay: root.getElementById('btn-replay'),
       copy: root.getElementById('btn-copy'),
@@ -175,6 +176,24 @@ export class EndScreen {
     if (me && !top.includes(me) && el.me) {
       el.me.appendChild(row(me));
       el.me.hidden = false;
+    }
+
+    /* --- scores d'équipe (mode équipes) --- */
+    if (el.teams) {
+      el.teams.innerHTML = '';
+      if (Array.isArray(result.teams) && result.teams.length >= 2) {
+        const labels = ['Équipe 1', 'Équipe 2'];
+        el.teams.innerHTML = result.teams
+          .map(
+            (score, i) =>
+              '<span class="team-score"><b>' + labels[i] + '</b><span>' + score +
+              ' éliminations</span></span>',
+          )
+          .join('');
+        el.teams.hidden = false;
+      } else {
+        el.teams.hidden = true;
+      }
     }
 
     /* --- boutons --- */

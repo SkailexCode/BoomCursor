@@ -148,3 +148,24 @@ test('game-core : health() reflète file/salons/matchs', () => {
   assert.equal(h.max, 15);
   assert.equal(h.transport, 'native-ws');
 });
+
+test('game-core : salon équipes assigne les équipes dans match:start', () => {
+  const core = createGameCore({ queueMaxWait: 18000 });
+  const host = fakeSession('h1');
+  const friend = fakeSession('h2');
+  core.connect(host);
+  core.connect(friend);
+  core.message(host, 'room:create', { name: 'H', options: { mode: 'teams', maxPlayers: 8 } });
+  const code = host.find('room:state').code;
+  core.message(friend, 'room:join', { code, profile: { name: 'F' } });
+  core.message(host, 'room:start', {});
+
+  const players = host.find('match:start')?.players || [];
+  assert.ok(players.length >= 2, 'au moins 2 joueurs');
+  const teams = new Set(players.map((p) => p.team));
+  assert.equal(teams.size, 2, 'deux équipes présentes');
+  assert.ok(teams.has(0) && teams.has(1), 'équipes 0 et 1');
+
+  core.disconnect(host);
+  core.disconnect(friend);
+});
