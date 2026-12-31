@@ -427,6 +427,30 @@ export class Renderer {
     /* ---------- 5. Particules & explosions ---------- */
     this.particles.draw(ctx, project, this.scale);
 
+    /* ---------- 5b. Brouillard (événement) : masque autour du joueur ---------- */
+    if (game.director?.active?.id === 'fog') {
+      const hum = game.human;
+      if (hum) {
+        const [hx, hy] = project(hum.pos.x, hum.pos.y);
+        const density = CONFIG.events.fog.density;
+        const grad = ctx.createRadialGradient(
+          hx,
+          hy,
+          60 * this.scale,
+          hx,
+          hy,
+          Math.max(this.w, this.h) * 0.7,
+        );
+        grad.addColorStop(0, 'rgba(8,12,20,0)');
+        grad.addColorStop(0.45, `rgba(8,12,20,${(density * 0.55).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(8,12,20,${density.toFixed(3)})`);
+        ctx.save();
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, this.w, this.h);
+        ctx.restore();
+      }
+    }
+
     // La vignette de bord est gérée en CSS (#danger-vignette, cf. hud.js) :
     // un dégradé plein écran en canvas coûtait très cher pour rien.
   }

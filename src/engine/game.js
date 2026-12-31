@@ -1538,6 +1538,13 @@ export class Game {
             duration: raw.d,
             wave: raw.w,
             mega: !!raw.mega,
+            meteor: !!raw.meteor,
+            fall: raw.fall || 0,
+            sx: raw.sx || raw.x,
+            sy: raw.sy || raw.y,
+            tx: raw.tx || raw.x,
+            ty: raw.ty || raw.y,
+            fallTotal: raw.fallTotal || 1,
             heldBy: raw.hb || null,
             vx: raw.vx || 0,
             vy: raw.vy || 0,
@@ -1554,6 +1561,10 @@ export class Game {
           tnt.heldBy = raw.hb || null;
           tnt.vx = raw.vx || 0;
           tnt.vy = raw.vy || 0;
+          if (raw.meteor) {
+            tnt.meteor = true;
+            tnt.fall = raw.fall || tnt.fall;
+          }
         }
         // Confirmation serveur de notre saisie prédite (ou déni).
         if (tnt.heldBy === this.myId) this.holdTntId = tnt.id;

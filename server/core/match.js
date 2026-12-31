@@ -1063,6 +1063,13 @@ export function createMatch(ctx) {
           d: Math.round(t.duration * 100) / 100,
           w: t.wave,
           mega: !!t.mega,
+          meteor: !!t.meteor,
+          fall: Math.round((t.fall || 0) * 100) / 100,
+          sx: Math.round(t.sx || t.x),
+          sy: Math.round(t.sy || t.y),
+          tx: Math.round(t.tx || t.x),
+          ty: Math.round(t.ty || t.y),
+          fallTotal: Math.round((t.fallTotal || 1) * 100) / 100,
           hb: t.heldBy || '',
           vx: Math.round(t.vx || 0),
           vy: Math.round(t.vy || 0),
@@ -1135,14 +1142,14 @@ export function createMatch(ctx) {
     }
 
     ranking() {
-    const rows = [...this.players.values()].map((p) => ({
-      id: p.id,
-      name: p.name,
-      color: p.color,
-      team: p.team ?? null,
-      alive: p.alive,
-      cause: p.cause,
-      rank: p.alive ? 0 : p.rank,
+      const rows = [...this.players.values()].map((p) => ({
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        team: p.team ?? null,
+        alive: p.alive,
+        cause: p.cause,
+        rank: p.alive ? 0 : p.rank,
         kills: p.kills || 0,
         grazes: p.grazes || 0,
         survived: Math.round((p.alive ? this.time : p.deathTime) * 10) / 10,
@@ -1167,13 +1174,13 @@ export function createMatch(ctx) {
         const p = this.players.get(row.id);
         if (p) p.rank = row.rank;
       }
-    sendToMatch(this.id, 'match:end', {
-      ranking,
-      duration: Math.round(this.time * 10) / 10,
-      mode: this.mode,
-      code: this.code,
-      teams: this.teams ? this.teams.map((t) => t.score) : null,
-    });
+      sendToMatch(this.id, 'match:end', {
+        ranking,
+        duration: Math.round(this.time * 10) / 10,
+        mode: this.mode,
+        code: this.code,
+        teams: this.teams ? this.teams.map((t) => t.score) : null,
+      });
       // Libère les sockets pour permettre de relancer immédiatement
       for (const p of this.players.values()) {
         if (p.bot) continue;

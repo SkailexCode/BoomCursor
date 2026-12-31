@@ -67,6 +67,23 @@ export class TntField {
     // --- 1. mèches ---
     for (let i = this.list.length - 1; i >= 0; i--) {
       const t = this.list[i];
+
+      // --- chute d'un météore : il descend vers sa cible avant
+      // de devenir une dynamite classique (mèche en attente) ---
+      if (t.meteor && t.fall > 0) {
+        t.fall -= dt;
+        const kp = 1 - Math.max(0, t.fall) / t.fallTotal;
+        t.x = lerp(t.sx, t.tx, kp);
+        t.y = lerp(t.sy, t.ty, kp);
+        if (t.fall <= 0) {
+          t.meteor = false;
+          t.fall = 0;
+          t.vx = 0;
+          t.vy = 0;
+        }
+        continue;
+      }
+
       t.fuse += dt;
 
       // --- vol d'une dynamite lancée : friction + rebond aux limites ---
@@ -309,6 +326,71 @@ export class TntField {
     });
     ctx.events.push({ type: 'wave', wave: this.wave, pattern: 'mega', count: this.list.length });
     return 'mega';
+  }
+
+  /**
+   * Tempête de météores : plusieurs météores tombent en même temps
+   * depuis le bord de la carte vers des cibles dans la zone active.
+   * Pendant la chute ils sont inertes (pas de mèche), puis explosent
+   * comme des dynamites classiques.
+   */
+  spawnMeteor(ctx, { count, fallTime, blastRadius }) {
+    const { zone, players, human } = ctx;
+    this.wave++;
+    const alive = players.filter((p) => p.alive);
+    const anchor = zone.spawnAnchor
+      ? zone.spawnAnchor(this.rng())
+      : { x: zone.x || 0, y: zone.y || 0, r: zone.radius };
+    const aR = Math.max(40, anchor.r);
+
+    // Météores répartis sur le bord de la carte, cibles dans la zone.
+    for (let i = 0; i < count; i++) {
+      const angle = this.rng() * TAU;
+      const edge = CONFIG.arena.worldRadius;
+      const sx = Math.cos(angle) * edge;
+      const sy = Math.sin(angle) * edge;
+
+      const aim =
+        human && human.alive && this.rng() < 0.4
+          ? { x: human.pos.x, y: human.pos.y }
+          : alive.length
+            ? { x: this.rng.pick(alive).pos.x, y: this.rng.pick(alive).pos.y }
+            : { x: anchor.x, y: anchor.y };
+
+      // Cible recentrée dans la zone active.
+      const d = Math.hypot(aim.x - anchor.x, aim.y - anchor.y);
+      const maxD = Math.max(20, aR - blastRadius * 0.4);
+      const tx = d > maxD && d > 0 ? anchor.x + ((aim.x - anchor.x) / d) * maxD : aim.x;
+      const ty = d > maxD && d > 0 ? anchor.y + ((aim.y - anchor.y) / d) * maxD : aim.y;
+
+      this.list.push({
+        id: `meteor_${this.wave}_${i}`,
+        x: sx,
+        y: sy,
+        sx,
+        sy,
+        tx,
+        ty,
+        radius: blastRadius,
+        fuse: 0,
+        duration: lerp(this.cfg.fuseFrom, this.cfg.fuseTo, this.#k(zone.time)),
+        wave: this.wave,
+        lastBeep: 99,
+        crackle: 0,
+        mega: false,
+        meteor: true,
+        fall: fallTime * this.rng.range(0.8, 1.2),
+        fallTotal: fallTime,
+      });
+    }
+
+    ctx.events.push({
+      type: 'wave',
+      wave: this.wave,
+      pattern: 'meteor',
+      count: this.list.length,
+    });
+    return 'meteor';
   }
 
   dangerAt(x, y, margin = 0) {

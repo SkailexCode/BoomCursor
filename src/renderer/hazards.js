@@ -37,6 +37,7 @@ export function drawTnt(ctx, t, project, scale, time) {
   const tRatio = clamp(t.fuse / t.duration, 0, 1);
   const imminent = remain < CONFIG.tnt.blinkUnder;
   const mega = !!t.mega;
+  const falling = !!t.meteor && t.fall > 0;
 
   // Tremblement d'anticipation : l'amplitude monte avec l'imminence.
   const stress = imminent ? 1 - remain / CONFIG.tnt.blinkUnder : 0;
@@ -47,6 +48,49 @@ export function drawTnt(ctx, t, project, scale, time) {
   const pulse = 0.5 + 0.5 * Math.sin(time * (imminent ? 26 : 9));
 
   ctx.save();
+
+  /* ---------- Météore en chute : traînée incandescente ---------- */
+  if (falling) {
+    const speed = Math.hypot(t.tx - t.sx, t.ty - t.sy) / Math.max(0.1, t.fallTotal);
+    const trailLen = clamp(speed * 0.9, 40, 140) * scale;
+    const a = Math.atan2(t.ty - t.sy, t.tx - t.sx);
+    const ex = sx - Math.cos(a) * trailLen;
+    const ey = sy - Math.sin(a) * trailLen;
+    const grad = ctx.createLinearGradient(ex, ey, sx, sy);
+    grad.addColorStop(0, 'rgba(255,140,40,0)');
+    grad.addColorStop(0.5, 'rgba(255,150,50,0.55)');
+    grad.addColorStop(1, 'rgba(255,220,140,0.95)');
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = clamp(r * 0.5, 6, 22);
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+    // halo de tête
+    ctx.globalAlpha = 0.4 + 0.2 * Math.sin(time * 30);
+    ctx.fillStyle = 'rgba(255,210,120,0.9)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, clamp(r * 0.7, 5, 24), 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- En chute : tête incandescente, pas d'AoE encore ---------- */
+  if (falling) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#2b2118';
+    ctx.beginPath();
+    ctx.arc(sx, sy, clamp(r * 0.34, 4, 14), 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffb84d';
+    ctx.beginPath();
+    ctx.arc(sx, sy, clamp(r * 0.2, 3, 10), 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
 
   /* ---------- Zone d'avertissement (Style 03) ---------- */
   // fond léger + secteur qui se remplit progressivement avec la mèche

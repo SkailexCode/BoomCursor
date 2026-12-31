@@ -186,7 +186,10 @@ export class EndScreen {
         el.teams.innerHTML = result.teams
           .map(
             (score, i) =>
-              '<span class="team-score"><b>' + labels[i] + '</b><span>' + score +
+              '<span class="team-score"><b>' +
+              labels[i] +
+              '</b><span>' +
+              score +
               ' éliminations</span></span>',
           )
           .join('');

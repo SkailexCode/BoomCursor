@@ -130,6 +130,21 @@ export class EventDirector {
         duration = CONFIG.tnt.mega.duration * 0.8;
         break;
       }
+      case 'meteor': {
+        ctx.tnt.spawnMeteor(ctx, {
+          count: this.cfg.meteor.count,
+          fallTime: this.cfg.meteor.fallTime,
+          blastRadius: this.cfg.meteor.blastRadius,
+        });
+        duration = this.cfg.meteor.fallTime + 0.8;
+        break;
+      }
+      case 'fog': {
+        // Effet visuel côté client (masque autour du joueur) :
+        // le serveur n'a rien à simuler, juste à annoncer la durée.
+        duration = this.cfg.fog.duration;
+        break;
+      }
       default:
         break;
     }

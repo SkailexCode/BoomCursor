@@ -296,11 +296,18 @@ export const CONFIG = {
       { id: 'gust', label: 'Bourrasque', icon: 'wind', weight: [0.8, 1.0] },
       { id: 'rush', label: 'Zone accélérée', icon: 'zone', weight: [0.5, 0.9] },
       { id: 'mega', label: 'Méga-bombe', icon: 'bomb', weight: [0.2, 1.0] },
+      { id: 'meteor', label: 'Tempête de météores', icon: 'meteor', weight: [0.0, 0.7] },
+      { id: 'fog', label: 'Brouillard', icon: 'fog', weight: [0.0, 0.6] },
     ],
     // Réglages par événement
     rain: { waves: 3, spacing: 0.85 },
     rush: { rate: 2.5, duration: 5 },
     gust: { strength: 1.6, duration: 1.6 },
+    // Tempête de météores : combien de météores + durée de chute.
+    meteor: { count: 6, fallTime: 1.6, blastRadius: 220, blastDelay: 0.15 },
+    // Brouillard : couverture visuelle client (rendu) — le serveur
+    // annonce l'événement, le client réduit la visibilité.
+    fog: { duration: 6.5, density: 0.86 },
   },
 
   /* ---------------------------------------------------------- */

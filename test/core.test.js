@@ -179,6 +179,69 @@ test('EventDirector : un premier événement est annoncé', () => {
   assert.ok(['rain', 'gust', 'rush', 'mega'].includes(announced[0].id));
 });
 
+test('EventDirector : météores et brouillard sont déclenchables en fin de partie', () => {
+  const zone = new Zone(CONFIG);
+  // On fait avancer la zone pour que la progression soit haute (fin de partie).
+  for (let i = 0; i < 500; i++) zone.update(0.25);
+  assert.ok(zone.progress > 0.5, `progression=${zone.progress}`);
+  const ctx = fakeCtx({ zone });
+  ctx.wind = { forceGust: () => ({ dirX: 1, dirY: 0, strength: 300, duration: 1.5 }) };
+  let meteors = 0;
+  ctx.tnt = {
+    spawnPattern: () => 'single',
+    spawnMega: () => 'mega',
+    spawnMeteor: () => {
+      meteors++;
+      return 'meteor';
+    },
+  };
+  const director = new EventDirector(makeRng(7), CONFIG);
+  let fogs = 0;
+  for (let i = 0; i < 600 && !(meteors > 0 && fogs > 0); i++) {
+    ctx.time += 0.25;
+    zone.update(0.25);
+    director.update(0.25, ctx);
+    fogs = ctx.events.filter((e) => e.type === 'arena-event' && e.id === 'fog').length;
+  }
+  assert.ok(meteors > 0, 'le directeur peut déclencher une tempête de météores');
+  assert.ok(fogs > 0, 'le directeur peut déclencher un brouillard');
+});
+
+test('TntField.spawnMeteor : météores tombent puis deviennent dynamites', () => {
+  const zone = new Zone(CONFIG);
+  const ctx = fakeCtx({ zone });
+  const field = new TntField(makeRng(11), CONFIG);
+  // Empêche les vagues normales de s'ajouter pendant la boucle.
+  field.timer = Infinity;
+  field.spawnMeteor(ctx, { count: 3, fallTime: 1, blastRadius: 200 });
+  assert.equal(field.list.length, 3);
+  for (const t of field.list) {
+    assert.equal(t.meteor, true);
+    assert.equal(t.fall > 0, true);
+    // Pendant la chute : pas de mèche, pas d'AoE visible.
+    assert.equal(t.fuse, 0);
+  }
+  // La chute achève la dynamite, la mèche démarre (chute 0.8–1.2 s).
+  const before = field.list.map((t) => ({ x: t.x, y: t.y }));
+  for (let i = 0; i < 120; i++) {
+    field.update(1 / 60, { ...ctx, time: 1 + i / 60 });
+  }
+  assert.equal(field.list.length, 3, 'les météores ne disparaissent pas à l’arrivée');
+  assert.equal(
+    field.list.every((t) => !t.meteor),
+    true,
+    'chute terminée : dynamite classique',
+  );
+  assert.equal(
+    field.list.every((t) => t.fuse > 0),
+    true,
+    'la mèche démarre après l’impact',
+  );
+  // La position a avancé vers la cible.
+  const moved = field.list.some((t, i) => Math.hypot(t.x - before[i].x, t.y - before[i].y) > 1);
+  assert.ok(moved, 'les météores descendent vers leur cible');
+});
+
 /* ---------------- Joueur : bouclier ---------------- */
 
 test('Player.kill : le bouclier encaisse un coup, puis invulnérabilité', () => {
