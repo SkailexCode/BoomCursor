@@ -801,7 +801,7 @@ export function createGameCore(options = {}) {
       lines.push(`${name} ${value}`);
     };
 
-    gauge('boomcursor_uptime_seconds', uptimeSec, "Serveur uptime en secondes");
+    gauge('boomcursor_uptime_seconds', uptimeSec, 'Serveur uptime en secondes');
     gauge('boomcursor_queue_players', queue.length, "Joueurs en file d'attente");
     gauge('boomcursor_rooms_active', rooms.size, 'Salons actifs');
     gauge('boomcursor_matches_active', matches.size, 'Matchs en cours');
@@ -810,8 +810,16 @@ export function createGameCore(options = {}) {
     counter('boomcursor_connections_total', metrics.connections, 'Connexions WebSocket totales');
     counter('boomcursor_disconnects_total', metrics.disconnects, 'Déconnexions WebSocket totales');
     counter('boomcursor_messages_total', metrics.messages, 'Messages WebSocket reçus');
-    counter('boomcursor_rate_limited_total', metrics.rateLimited, 'Messages refusés (rate-limit par socket)');
-    counter('boomcursor_ip_rate_limited_total', metrics.ipRateLimited, 'Actions refusées (rate-limit par IP)');
+    counter(
+      'boomcursor_rate_limited_total',
+      metrics.rateLimited,
+      'Messages refusés (rate-limit par socket)',
+    );
+    counter(
+      'boomcursor_ip_rate_limited_total',
+      metrics.ipRateLimited,
+      'Actions refusées (rate-limit par IP)',
+    );
     counter('boomcursor_rooms_created_total', metrics.roomsCreated, 'Salons créés');
     counter('boomcursor_matches_started_total', metrics.matchesStarted, 'Matchs démarrés');
 

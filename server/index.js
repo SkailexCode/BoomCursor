@@ -135,7 +135,10 @@ const server = http.createServer((req, res) => {
       return;
     }
     const text = core.metricsText?.() || '';
-    res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8', ...corsHeaders });
+    res.writeHead(200, {
+      'content-type': 'text/plain; version=0.0.4; charset=utf-8',
+      ...corsHeaders,
+    });
     res.end(text);
     return;
   }
