@@ -338,6 +338,23 @@ try {
   /* noop */
 }
 
+// Partage de replay via ?replay=<token> (compresé) : on ouvre le lecteur.
+(async function loadSharedReplay() {
+  try {
+    const token = new URL(window.location.href).searchParams.get('replay');
+    if (!token) return;
+    const { decodeReplay } = await import('./replay/share.js');
+    const data = await decodeReplay(token);
+    if (data && replayPlayer.open(data)) {
+      replayPlayer._setStatus?.('Replay partagé chargé.');
+    } else {
+      ui.toast('Lien de replay invalide ou trop volumineux', 'warn');
+    }
+  } catch {
+    ui.toast('Replay inchargeable : lien invalide', 'warn');
+  }
+})();
+
 ui.init();
 ui.attachExtras({ shop });
 

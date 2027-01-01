@@ -13,6 +13,7 @@
 
 import { CONFIG } from '../config.js';
 import { downloadBlob, pickMimeType, mimeExtension } from './mediarec.js';
+import { encodeReplay } from './share.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -373,6 +374,7 @@ export class ReplayPlayer {
         </div>
         <div class="replay-file">
           <button type="button" id="rp-export-json" class="btn-secondary btn-compact">Exporter .json</button>
+          <button type="button" id="rp-share" class="btn-secondary btn-compact">Partager le lien</button>
           <label class="btn-secondary btn-compact replay-import">Importer .json
             <input type="file" id="rp-import-json" accept=".json,application/json" hidden />
           </label>
@@ -409,6 +411,7 @@ export class ReplayPlayer {
     wrap.querySelector('#rp-next').addEventListener('click', () => this._cycleFollow(1));
     wrap.querySelector('#rp-export-clip').addEventListener('click', () => this.exportClip());
     wrap.querySelector('#rp-export-json').addEventListener('click', () => this.exportJSON());
+    wrap.querySelector('#rp-share')?.addEventListener('click', () => this.share());
     wrap
       .querySelector('#rp-import-json')
       .addEventListener('change', (e) => this.importJSON(e.target.files?.[0]));
@@ -515,6 +518,36 @@ export class ReplayPlayer {
       'boomcursor-replay.json',
     );
     this._setStatus('Replay .json téléchargé.');
+  }
+
+  /**
+   * Partage le replay via un lien `?replay=<token>` compressé.
+   * Copie le lien dans le presse-papiers (repli : on affiche le lien).
+   */
+  async share() {
+    if (!this.data) return;
+    this._setStatus('Compresse le replay…');
+    try {
+      const token = await encodeReplay(this.data);
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.hash = '';
+      url.searchParams.set('replay', token);
+      const link = url.toString();
+      this._setStatus('Lien de partage généré.');
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(link);
+          this._setStatus('Lien copié dans le presse-papiers.');
+          return;
+        } catch {
+          /* repli : on affiche le lien */
+        }
+      }
+      window.prompt('Copie ce lien de replay :', link);
+    } catch (err) {
+      this._setStatus('Partage impossible : ' + (err?.message || 'erreur'));
+    }
   }
 
   /** Import d'un replay .json (validation minimale). */
