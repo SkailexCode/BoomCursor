@@ -72,6 +72,13 @@ export function makeRng(seed = 1) {
   rng.pick = (arr) => arr[Math.floor(rng() * arr.length)];
   rng.chance = (p) => rng() < p;
   rng.signed = () => rng() * 2 - 1;
+  // État interne exposé pour la persistance des parties (snapshot/restore
+  // déterministes). L'état est un entier uint32 ; setState restaure exactement
+  // la position du générateur, ce qui permet de rejouer les suites aléatoires.
+  rng.state = () => a >>> 0;
+  rng.setState = (s) => {
+    a = s >>> 0;
+  };
   return rng;
 }
 

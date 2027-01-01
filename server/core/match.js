@@ -22,7 +22,8 @@ import {
   clampThrowVelocity,
   nearestGrabbableTnt,
 } from '../../src/engine/mechanics.js';
-import { createBots } from '../../src/bots/bots.js';
+import { createBots, BotBrain } from '../../src/bots/bots.js';
+import { Player } from '../../src/engine/player.js';
 import { makeRng, TAU } from '../../src/utils/math.js';
 import {
   SNAPSHOT_MS,
@@ -1148,6 +1149,441 @@ export function createMatch(ctx) {
 
     broadcastSnapshot() {
       sendToMatch(this.id, 'match:snap', this.snapshot());
+    }
+
+    /**
+     * Sauvegarde complète et déterministe de l'état serveur de la partie
+     * (P3 item 11 — persistance des parties en cours). L'objet retourné est
+     * JSON-sérialisable : il capture le RNG (état interne), la zone, tous
+     * les champs de danger, les joueurs (humains + bots) et le score.
+     * `restore()` peut reconstituer un Match identique à partir de cet
+     * objet, ce qui permet de reprendre une partie interrompue.
+     */
+    persist() {
+      const zone = this.zone;
+      const wind = this.wind;
+      const dir = this.director;
+      return {
+        v: 1,
+        id: this.id,
+        mode: this.mode,
+        code: this.code,
+        options: this.options,
+        seed: this.seed,
+        rngState: this.rng.state(),
+        time: this.time,
+        over: this.over,
+        lastSnapshot: this.lastSnapshot,
+        slowmo: { ...this.slowmo },
+        teams: this.teams ? this.teams.map((t) => t.score) : null,
+        zone: {
+          time: zone.time,
+          rate: zone.rate,
+          rateTimer: zone.rateTimer,
+          x: zone.x,
+          y: zone.y,
+          radius: zone.radius,
+          targetX: zone.targetX,
+          targetY: zone.targetY,
+          targetRadius: zone.targetRadius,
+          prevRadius: zone.prevRadius,
+          prevX: zone.prevX,
+          prevY: zone.prevY,
+          shrinking: zone.shrinking,
+          shrinkSpeed: zone.shrinkSpeed,
+          nextShrinkIn: zone.nextShrinkIn,
+          phase: zone.phase,
+          state: zone.state,
+          stateTime: zone.stateTime,
+          phaseLeft: zone.phaseLeft,
+          movesDone: zone.movesDone,
+          from: { ...zone._from },
+        },
+        tnt: {
+          timer: this.tnt.timer,
+          wave: this.tnt.wave,
+          list: this.tnt.list.map((t) => ({ ...t })),
+        },
+        wind: {
+          active: wind.active,
+          dirX: wind.dirX,
+          dirY: wind.dirY,
+          strength: wind.strength,
+          envelope: wind.envelope,
+          elapsed: wind.elapsed,
+          duration: wind.duration,
+          timer: wind.timer,
+          vx: wind.vx,
+          vy: wind.vy,
+          squall: wind.squall,
+        },
+        director: {
+          timer: dir.timer,
+          interval: dir.interval,
+          active: dir.active ? { ...dir.active } : null,
+          lastId: dir.lastId,
+          upcoming: dir.upcoming ? { ...dir.upcoming } : null,
+          rainLeft: dir.rainLeft,
+          rainTimer: dir.rainTimer,
+          count: dir.count,
+        },
+        pickups: {
+          timer: this.pickups.timer,
+          seq: this.pickups.seq,
+          list: this.pickups.list.map((p) => ({ ...p })),
+        },
+        laser: {
+          phase: this.laser.phase,
+          angle: this.laser.angle,
+          dir: this.laser.dir,
+          speed: this.laser.speed,
+          phaseLeft: this.laser.phaseLeft,
+          nextIn: this.laser.nextIn,
+        },
+        mines: {
+          list: this.mines.list.map((m) => ({ ...m })),
+          nextOkAt: [...this.mines._nextOkAt.entries()],
+        },
+        grazeCd: [...this._grazeCd.entries()],
+        players: [...this.players.values()].map((p) => this.persistPlayer(p)),
+      };
+    }
+
+    /** Sérialise un joueur (humain ou bot) avec son état runtime. */
+    persistPlayer(p) {
+      const out = {
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        skin: p.skin,
+        trail: p.trail,
+        form: p.form,
+        blast: p.blast,
+        team: p.team ?? null,
+        bot: p.bot,
+        isBot: p.isBot,
+        isRemote: p.isRemote,
+        x: p.x,
+        y: p.y,
+        alive: p.alive,
+        cause: p.cause,
+        deathTime: p.deathTime,
+        rank: p.rank,
+        dashCdUntil: p.dashCdUntil,
+        shield: p.shield,
+        overcharge: p.overcharge,
+        invuln: p.invuln,
+        kills: p.kills,
+        mineCdUntilWall: p.mineCdUntilWall,
+        grazes: p.grazes,
+        slowmoStock: p.slowmoStock,
+        _heldTntId: p._heldTntId,
+        _pushedById: p._pushedById,
+        _pushedByAt: p._pushedByAt,
+        _lastPosWall: p._lastPosWall,
+        _jumpUntil: p._jumpUntil,
+        _jumpAllowance: p._jumpAllowance,
+        _graceAt: p._graceAt,
+        _chargeStartWall: p._chargeStartWall,
+        _dashUntilWall: p._dashUntilWall,
+        _vortexUntilWall: p._vortexUntilWall,
+        _vortexStartedWall: p._vortexStartedWall,
+        _vortexCdUntilWall: p._vortexCdUntilWall,
+        _vortexPull: p._vortexPull,
+        _reactionAt: p._reactionAt,
+      };
+      if (p.bot) {
+        const body = p.body;
+        out.body = {
+          base: { ...body.base },
+          offset: { ...body.offset },
+          pos: { ...body.pos },
+          aim: { ...body.aim },
+          vel: { ...body.vel },
+          spawn: { ...body.spawn },
+          lastDir: { ...body.lastDir },
+          alive: body.alive,
+          deathCause: body.deathCause,
+          deathTime: body.deathTime,
+          rank: body.rank,
+          killer: body.killer,
+          trailTimer: body.trailTimer,
+          hurtFlash: body.hurtFlash,
+          dashCd: body.dashCd,
+          dashFlash: body.dashFlash,
+          dashVector: { ...body.dashVector },
+          overcharge: body.overcharge,
+          shield: body.shield,
+          pushCd: body.pushCd,
+          invuln: body.invuln,
+          pushedBy: body.pushedBy,
+          lastNearMiss: body.lastNearMiss,
+          nearMisses: body.nearMisses,
+          charging: body.charging,
+          chargeMs: body.chargeMs,
+          chargeRatio: body.chargeRatio,
+          vortexing: body.vortexing,
+          mineCd: body.mineCd,
+          vortexCd: body.vortexCd,
+          _vortexT: body._vortexT,
+          grazes: body.grazes,
+          slowmoStock: body.slowmoStock,
+          kills: body.kills,
+          dodges: body.dodges,
+        };
+        const ai = p.ai;
+        out.ai = {
+          skill: ai.skill,
+          personaId: ai.persona ? ai.persona.id : null,
+          thinkInterval: ai.thinkInterval,
+          timer: ai.timer,
+          speed: ai.speed,
+          windReaction: ai.windReaction,
+          margin: ai.margin,
+          noise: ai.noise,
+          lookahead: ai.lookahead,
+          wanderPhase: ai.wanderPhase,
+          wanderDir: ai.wanderDir,
+          wanderSpeed: ai.wanderSpeed,
+          target: { ...ai.target },
+          panic: ai.panic,
+          dashCooldown: ai.dashCooldown,
+        };
+      }
+      return out;
+    }
+
+    /**
+     * Restaure un Match à partir d'un objet produit par `persist()`.
+     * Reconstruit le RNG (état interne), tous les systèmes de danger et
+     * les joueurs (humains + bots). Doit être appelé sur un Match fraîchement
+     * construit avec le même mode/code/options (le RNG est ensuite écrasé).
+     */
+    restore(state) {
+      if (!state || state.v !== 1) throw new Error('snapshot de match invalide');
+      this.id = state.id;
+      this.mode = state.mode;
+      this.code = state.code;
+      this.options = state.options;
+      this.seed = state.seed;
+      this.rng.setState(state.rngState);
+      // Pose des références RNG sur tous les systèmes (comme start(), mais
+      // SANS reset : l'état restauré doit être préservé).
+      this.zone.rng = this.rng;
+      this.tnt.rng = this.rng;
+      this.wind.rng = this.rng;
+      this.director.rng = this.rng;
+      this.pickups.rng = this.rng;
+      this.laser.rng = this.rng;
+      this.time = state.time;
+      this.over = state.over;
+      this.lastSnapshot = state.lastSnapshot;
+      if (state.slowmo) this.slowmo = { ...state.slowmo };
+      if (state.teams) {
+        this.teams = state.teams.map((s, i) => ({
+          score: s,
+          color: i === 0 ? '#e8590c' : '#1971c2',
+        }));
+      }
+
+      const z = state.zone;
+      this.zone.time = z.time;
+      this.zone.rate = z.rate;
+      this.zone.rateTimer = z.rateTimer;
+      this.zone.x = z.x;
+      this.zone.y = z.y;
+      this.zone.radius = z.radius;
+      this.zone.targetX = z.targetX;
+      this.zone.targetY = z.targetY;
+      this.zone.targetRadius = z.targetRadius;
+      this.zone.prevRadius = z.prevRadius;
+      this.zone.prevX = z.prevX;
+      this.zone.prevY = z.prevY;
+      this.zone.shrinking = z.shrinking;
+      this.zone.shrinkSpeed = z.shrinkSpeed;
+      this.zone.nextShrinkIn = z.nextShrinkIn;
+      this.zone.phase = z.phase;
+      this.zone.state = z.state;
+      this.zone.stateTime = z.stateTime;
+      this.zone.phaseLeft = z.phaseLeft;
+      this.zone.movesDone = z.movesDone;
+      this.zone._from = { ...z.from };
+
+      this.tnt.timer = state.tnt.timer;
+      this.tnt.wave = state.tnt.wave;
+      this.tnt.list = state.tnt.list.map((t) => ({ ...t }));
+
+      const w = state.wind;
+      this.wind.active = w.active;
+      this.wind.dirX = w.dirX;
+      this.wind.dirY = w.dirY;
+      this.wind.strength = w.strength;
+      this.wind.envelope = w.envelope;
+      this.wind.elapsed = w.elapsed;
+      this.wind.duration = w.duration;
+      this.wind.timer = w.timer;
+      this.wind.vx = w.vx;
+      this.wind.vy = w.vy;
+      this.wind.squall = w.squall;
+
+      const d = state.director;
+      this.director.timer = d.timer;
+      this.director.interval = d.interval;
+      this.director.active = d.active ? { ...d.active } : null;
+      this.director.lastId = d.lastId;
+      this.director.upcoming = d.upcoming ? { ...d.upcoming } : null;
+      this.director.rainLeft = d.rainLeft;
+      this.director.rainTimer = d.rainTimer;
+      this.director.count = d.count;
+
+      this.pickups.timer = state.pickups.timer;
+      this.pickups.seq = state.pickups.seq;
+      this.pickups.list = state.pickups.list.map((p) => ({ ...p }));
+
+      const l = state.laser;
+      this.laser.phase = l.phase;
+      this.laser.angle = l.angle;
+      this.laser.dir = l.dir;
+      this.laser.speed = l.speed;
+      this.laser.phaseLeft = l.phaseLeft;
+      this.laser.nextIn = l.nextIn;
+
+      this.mines.list = state.mines.list.map((m) => ({ ...m }));
+      this.mines._nextOkAt = new Map(state.mines.nextOkAt);
+      this._grazeCd = new Map(state.grazeCd);
+
+      // Reconstruction des joueurs. La création des BotBrain consomme du
+      // RNG : on capture l'état avant et on le restaure après pour que le
+      // générateur soit exactement dans l'état du snapshot après restore().
+      const rngBeforeRestore = this.rng.state();
+      this.players.clear();
+      this.bodies.length = 0;
+      for (const pd of state.players) {
+        this.players.set(pd.id, this.restorePlayer(pd));
+      }
+      this.rng.setState(rngBeforeRestore);
+    }
+
+    /** Reconstruit un joueur (humain ou bot) à partir de sa sauvegarde. */
+    restorePlayer(pd) {
+      const p = {
+        id: pd.id,
+        name: pd.name,
+        color: pd.color,
+        skin: pd.skin,
+        trail: pd.trail,
+        form: pd.form,
+        blast: pd.blast,
+        team: pd.team,
+        bot: pd.bot,
+        isBot: pd.isBot,
+        isRemote: pd.isRemote,
+        x: pd.x,
+        y: pd.y,
+        alive: pd.alive,
+        cause: pd.cause,
+        deathTime: pd.deathTime,
+        rank: pd.rank,
+        dashCdUntil: pd.dashCdUntil,
+        shield: pd.shield,
+        overcharge: pd.overcharge,
+        invuln: pd.invuln,
+        kills: pd.kills,
+        _pushedById: pd._pushedById,
+        _pushedByAt: pd._pushedByAt,
+        _lastPosWall: pd._lastPosWall,
+        _jumpUntil: pd._jumpUntil,
+        _jumpAllowance: pd._jumpAllowance,
+        _graceAt: pd._graceAt,
+        _chargeStartWall: pd._chargeStartWall,
+        _dashUntilWall: pd._dashUntilWall,
+        _vortexUntilWall: pd._vortexUntilWall,
+        _vortexStartedWall: pd._vortexStartedWall,
+        _vortexCdUntilWall: pd._vortexCdUntilWall,
+        _vortexPull: pd._vortexPull,
+        mineCdUntilWall: pd.mineCdUntilWall,
+        grazes: pd.grazes,
+        slowmoStock: pd.slowmoStock,
+        _heldTntId: pd._heldTntId,
+        _reactionAt: pd._reactionAt,
+        body: null,
+      };
+      if (pd.bot && pd.body) {
+        const body = new Player({
+          name: pd.name,
+          isBot: true,
+          skin: pd.skin,
+          color: pd.color,
+          trail: pd.trail,
+          form: pd.form,
+          blast: pd.blast,
+          x: pd.x,
+          y: pd.y,
+        });
+        const b = pd.body;
+        body.base = { ...b.base };
+        body.offset = { ...b.offset };
+        body.pos = { ...b.pos };
+        body.aim = { ...b.aim };
+        body.vel = { ...b.vel };
+        body.spawn = { ...b.spawn };
+        body.lastDir = { ...b.lastDir };
+        body.alive = b.alive;
+        body.deathCause = b.deathCause;
+        body.deathTime = b.deathTime;
+        body.rank = b.rank;
+        body.killer = b.killer;
+        body.trailTimer = b.trailTimer;
+        body.hurtFlash = b.hurtFlash;
+        body.dashCd = b.dashCd;
+        body.dashFlash = b.dashFlash;
+        body.dashVector = { ...b.dashVector };
+        body.overcharge = b.overcharge;
+        body.shield = b.shield;
+        body.pushCd = b.pushCd;
+        body.invuln = b.invuln;
+        body.pushedBy = b.pushedBy;
+        body.lastNearMiss = b.lastNearMiss;
+        body.nearMisses = b.nearMisses;
+        body.charging = b.charging;
+        body.chargeMs = b.chargeMs;
+        body.chargeRatio = b.chargeRatio;
+        body.vortexing = b.vortexing;
+        body.mineCd = b.mineCd;
+        body.vortexCd = b.vortexCd;
+        body._vortexT = b._vortexT;
+        body.grazes = b.grazes;
+        body.slowmoStock = b.slowmoStock;
+        body.kills = b.kills;
+        body.dodges = b.dodges;
+        p.body = body;
+        this.bodies.push(body);
+
+        if (pd.ai) {
+          const persona =
+            CONFIG.bots.personas.find((x) => x.id === pd.ai.personaId) || CONFIG.bots.personas[0];
+          const ai = new BotBrain(body, this.rng, {
+            skill: pd.ai.skill,
+            persona,
+          });
+          ai.thinkInterval = pd.ai.thinkInterval;
+          ai.timer = pd.ai.timer;
+          ai.speed = pd.ai.speed;
+          ai.windReaction = pd.ai.windReaction;
+          ai.margin = pd.ai.margin;
+          ai.noise = pd.ai.noise;
+          ai.lookahead = pd.ai.lookahead;
+          ai.wanderPhase = pd.ai.wanderPhase;
+          ai.wanderDir = pd.ai.wanderDir;
+          ai.wanderSpeed = pd.ai.wanderSpeed;
+          ai.target = { ...pd.ai.target };
+          ai.panic = pd.ai.panic;
+          ai.dashCooldown = pd.ai.dashCooldown;
+          ai.onDash = null; // branché par start()
+          p.ai = ai;
+        }
+      }
+      return p;
     }
 
     ranking() {

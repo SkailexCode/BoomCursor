@@ -52,8 +52,16 @@ export function createGameCore(options = {}) {
   /** Parties en cours : Map<matchId, Match> */
   const matches = new Map();
   const runningMatches = new Set();
+  /**
+   * Store de persistance des parties (P3 item 11). Map<matchId, state>
+   * où `state` est l'objet produit par `Match.persist()`. En mémoire :
+   * permet de reprendre une partie interrompue (redémarrage du serveur
+   * ou perte de la connexion). La sauvegarde est périodique (tick).
+   */
+  const snapshots = new Map();
   let nextMatchId = 1;
   let lastTickMs = null;
+  let persistAccumMs = 0;
   let clockMs = Date.now();
   const nowDate = () => clockMs;
 
@@ -67,6 +75,7 @@ export function createGameCore(options = {}) {
     ipRateLimited: 0,
     roomsCreated: 0,
     matchesStarted: 0,
+    matchesPersisted: 0,
     securityEvents: {},
   };
   function securityEvent(kind) {
@@ -180,6 +189,7 @@ export function createGameCore(options = {}) {
     }
     matches.delete(match.id);
     runningMatches.delete(match);
+    snapshots.delete(match.id);
     if (match.code) {
       const room = rooms.get(match.code);
       if (room) {
@@ -262,6 +272,54 @@ export function createGameCore(options = {}) {
     log(
       `[match ${match.id}] ${match.mode} · ${socketIds.length} joueur(s) réel(s) · ${match.players.size} curseurs`,
     );
+  }
+
+  /**
+   * Sauvegarde la state d'un match en cours dans le store (P3 item 11).
+   * Appelé périodiquement par tick() ; le snapshot est réécrasé à chaque
+   * sauvegarde pour refléter l'état le plus récent.
+   */
+  function saveMatch(match) {
+    try {
+      snapshots.set(match.id, match.persist());
+      metrics.matchesPersisted++;
+    } catch (err) {
+      log(`[persist] échec sauvegarde match ${match.id} : ${err?.message || err}`);
+    }
+  }
+
+  /**
+   * Reprend un match interrompu à partir de son dernier snapshot.
+   * Recrée un Match, restaure son état et le relance dans runningMatches.
+   * Les sessions humaines ne sont pas reconstituées (le joueur doit se
+   * reconnecter) : seuls les bots et l'état de simulation sont restaurés.
+   * @returns {object|null} le Match restauré, ou null si introuvable.
+   */
+  function restoreMatch(matchId) {
+    const state = snapshots.get(matchId);
+    if (!state) return null;
+    const match = new Match(state.mode, state.code, state.options);
+    match.restore(state);
+    // Pas de start() : l'état restauré est complet (start() ferait un
+    // reset et écraserait la simulation en cours). Les bots sont déjà
+    // reconstitués avec leurs bodies et leurs brains par restore().
+    runningMatches.add(match);
+    matches.set(match.id, match);
+    log(
+      `[match ${match.id}] reprise depuis snapshot · ${match.players.size} curseur(s) · t=${match.time.toFixed(1)}s`,
+    );
+    return match;
+  }
+
+  /** Snapshots disponibles (id + métadonnées), pour inspection/admin. */
+  function listSnapshots() {
+    return [...snapshots.entries()].map(([id, s]) => ({
+      id,
+      mode: s.mode,
+      code: s.code,
+      time: Math.round(s.time * 10) / 10,
+      players: s.players.length,
+    }));
   }
 
   /** Démarre une partie publique avec les joueurs présents (+ bots si incomplet). */
@@ -761,6 +819,15 @@ export function createGameCore(options = {}) {
     expireGrace(nowMs);
     pruneIpHits(nowMs);
 
+    // Sauvegarde périodique des matches en cours (P3 item 11 — persistance).
+    if (runningMatches.size) {
+      persistAccumMs += dt;
+      if (persistAccumMs >= 2) {
+        persistAccumMs = 0;
+        for (const match of runningMatches) saveMatch(match);
+      }
+    }
+
     // File publique : pleine, ou attente dépassée → compléter par des bots.
     if (queue.length) {
       const oldest = queue[0];
@@ -805,6 +872,7 @@ export function createGameCore(options = {}) {
     gauge('boomcursor_queue_players', queue.length, "Joueurs en file d'attente");
     gauge('boomcursor_rooms_active', rooms.size, 'Salons actifs');
     gauge('boomcursor_matches_active', matches.size, 'Matchs en cours');
+    gauge('boomcursor_matches_persisted', snapshots.size, 'Matchs persistés (en cours)');
     gauge('boomcursor_sessions_connected', sessions.size, 'Sessions WebSocket connectées');
 
     counter('boomcursor_connections_total', metrics.connections, 'Connexions WebSocket totales');
@@ -838,5 +906,17 @@ export function createGameCore(options = {}) {
     return String(key || 'unknown').replace(/[^a-zA-Z0-9_]/g, '_');
   }
 
-  return { connect, message, disconnect, tick, health, metricsText, sessions, TICK_MS };
+  return {
+    connect,
+    message,
+    disconnect,
+    tick,
+    health,
+    metricsText,
+    sessions,
+    TICK_MS,
+    saveMatch,
+    restoreMatch,
+    listSnapshots,
+  };
 }
