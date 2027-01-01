@@ -131,15 +131,15 @@
 
           <button class="rail-btn rail-play" id="btn-play" type="button">
             <span class="rail-ico" data-icon="play"></span>
-            <span class="rail-label">Jouer</span>
+            <span class="rail-label" data-i18n="nav.play">Jouer</span>
           </button>
           <button class="rail-btn" data-modal="skins" type="button">
             <span class="rail-ico" data-icon="palette"></span>
-            <span class="rail-label">Skins</span>
+            <span class="rail-label" data-i18n="nav.shop">Skins</span>
           </button>
           <button class="rail-btn" data-modal="help" type="button">
             <span class="rail-ico" data-icon="info"></span>
-            <span class="rail-label">Règles</span>
+            <span class="rail-label" data-i18n="nav.help">Règles</span>
           </button>
 
           <span class="rail-grow" aria-hidden="true"></span>
@@ -147,7 +147,7 @@
 
           <button class="rail-btn" data-modal="settings" type="button">
             <span class="rail-ico" data-icon="gear"></span>
-            <span class="rail-label">Réglages</span>
+            <span class="rail-label" data-i18n="nav.settings">Réglages</span>
           </button>
         </nav>
 
@@ -211,7 +211,7 @@
             <span class="arena-card-body">
               <span class="ac-kicker" id="queue-kicker">ARÈNE PUBLIQUE</span>
               <span class="ac-count" id="queue-count">0<span class="ac-sep">/</span>15</span>
-              <span class="ac-cta" id="queue-cta">CLIQUE POUR JOUER</span>
+              <span class="ac-cta" id="queue-cta" data-i18n="home.queueCta">CLIQUE POUR JOUER</span>
             </span>
             <span class="arena-card-dots" aria-hidden="true">
               <i style="--i: 0"></i><i style="--i: 1"></i><i style="--i: 2"></i
@@ -356,8 +356,8 @@
         <!-- Barre spectateur -->
         <div class="spectator-bar" id="spectator-bar" hidden>
           <span class="spec-dot" aria-hidden="true"></span>
-          <span class="spec-label">Spectateur</span>
-          <span class="spec-followed" id="spec-followed">Spectateur</span>
+          <span class="spec-label" data-i18n="spec.label">Spectateur</span>
+          <span class="spec-followed" id="spec-followed" data-i18n="spec.followed">Spectateur</span>
           <button
             class="spec-btn spec-score-btn"
             id="btn-spec-score"
@@ -366,7 +366,7 @@
             aria-pressed="false"
           >
             <span class="btn-ico" data-icon="users"></span>
-            <span>Score</span>
+            <span data-i18n="spec.score">Score</span>
           </button>
           <button
             class="spec-btn"
@@ -397,9 +397,11 @@
           </span>
           <button class="spec-btn" id="btn-spec-replay" type="button">
             <span class="btn-ico" data-icon="replay"></span>
-            <span>Rejouer</span>
+            <span data-i18n="spec.replay">Rejouer</span>
           </button>
-          <button class="spec-btn" id="btn-spec-menu" type="button">Quitter</button>
+          <button class="spec-btn" id="btn-spec-menu" type="button" data-i18n="spec.menu">
+            Quitter
+          </button>
         </div>
 
         <!-- Panneau classement en direct (spectateur) -->
@@ -765,7 +767,7 @@
 
           <div class="toggle-row">
             <div>
-              <b>Plein écran</b>
+              <b data-i18n="settings.fullscreen">Plein écran</b>
               <p>Arène en plein écran (Échap pour sortir).</p>
             </div>
             <button
@@ -782,7 +784,7 @@
 
           <div class="toggle-row">
             <div>
-              <b>Contraste élevé</b>
+              <b data-i18n="settings.contrast">Contraste élevé</b>
               <p>Palette bleu/orange et contours renforcés (daltoniens).</p>
             </div>
             <button
@@ -799,7 +801,7 @@
 
           <div class="toggle-row">
             <div>
-              <b>Réduction des effets</b>
+              <b data-i18n="settings.reducefx">Réduction des effets</b>
               <p>Atténue les tremblements d'écran et les flashs lumineux.</p>
             </div>
             <button
@@ -816,7 +818,7 @@
 
           <div class="toggle-row">
             <div>
-              <b>Couleurs distinctes</b>
+              <b data-i18n="settings.distinct">Couleurs distinctes</b>
               <p>Teinte par équipe pour distinguer facilement les curseurs.</p>
             </div>
             <button
@@ -833,7 +835,7 @@
 
           <div class="toggle-row">
             <div>
-              <b>Optimisation mobile</b>
+              <b data-i18n="settings.mobile">Optimisation mobile</b>
               <p>Zoom adapté, boutons plus larges et interface tactile.</p>
             </div>
             <button
@@ -848,13 +850,24 @@
             </button>
           </div>
 
+          <div class="toggle-row">
+            <div>
+              <b data-i18n="settings.lang">Langue</b>
+              <p>Interface en français ou anglais.</p>
+            </div>
+            <select class="lang-select" id="set-lang" aria-label="Langue de l'interface">
+              <option value="fr">Français</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+
           <div class="modal-actions">
             <button class="btn-secondary btn-compact" id="set-reset" type="button">
               <span class="btn-ico" data-icon="replay"></span>
-              <span class="btn-label">Réinitialiser</span>
+              <span class="btn-label" data-i18n="settings.reset">Réinitialiser</span>
             </button>
             <button class="btn-primary btn-compact" data-close-modal type="button">
-              <span class="btn-label">Fermer</span>
+              <span class="btn-label" data-i18n="common.close">Fermer</span>
             </button>
           </div>
         </div>
@@ -1026,7 +1039,12 @@
                   autocomplete="off"
                   spellcheck="false"
                 />
-                <button class="btn-secondary btn-code" id="btn-join" type="button">
+                <button
+                  class="btn-secondary btn-code"
+                  id="btn-join"
+                  type="button"
+                  data-i18n="room.join"
+                >
                   Rejoindre
                 </button>
               </div>
@@ -1034,7 +1052,9 @@
             <div class="private-divider"><span>ou</span></div>
             <button class="btn-primary btn-compact btn-full" id="btn-create" type="button">
               <span class="btn-ico" data-icon="plus"></span>
-              <span class="btn-label" id="btn-create-label">Créer un salon</span>
+              <span class="btn-label" id="btn-create-label" data-i18n="room.create"
+                >Créer un salon</span
+              >
             </button>
           </div>
 
@@ -1060,11 +1080,13 @@
 
             <button class="btn-primary btn-compact btn-full" id="btn-start-room" type="button">
               <span class="btn-ico" data-icon="play"></span>
-              <span class="btn-label" id="btn-start-room-label">Lancer la partie</span>
+              <span class="btn-label" id="btn-start-room-label" data-i18n="room.start"
+                >Lancer la partie</span
+              >
             </button>
             <button class="link-copy" id="btn-leave-room" type="button">
               <span data-icon="close"></span>
-              <span>Quitter le salon</span>
+              <span data-i18n="room.quit">Quitter le salon</span>
             </button>
           </div>
 

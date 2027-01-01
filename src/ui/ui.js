@@ -13,6 +13,7 @@ import { clamp } from '../utils/math.js';
 import { DEFAULT_SETTINGS, saveSettings, setUrlParam } from '../utils/storage.js';
 import { hydrateIcons, iconMarkup } from './icons.js';
 import { setHighContrast } from '../renderer/theme.js';
+import { setLang, getLang } from '../i18n.js';
 
 export class UI {
   /**
@@ -417,6 +418,7 @@ export class UI {
       reducefx: document.getElementById('set-reducefx'),
       distinct: document.getElementById('set-distinct'),
       mobile: document.getElementById('set-mobile'),
+      lang: document.getElementById('set-lang'),
       reset: document.getElementById('set-reset'),
       outSens: document.getElementById('out-sens'),
       outSpeed: document.getElementById('out-speed'),
@@ -518,6 +520,17 @@ export class UI {
       this.#commitSettings();
       this.audio.click();
     });
+
+    // Sélecteur de langue : applique immédiatement et retraduit l'UI.
+    if (el.lang) {
+      el.lang.value = getLang();
+      el.lang.addEventListener('change', () => {
+        const lang = el.lang.value;
+        setLang(lang);
+        paint();
+        this.audio.click();
+      });
+    }
 
     el.reset.addEventListener('click', () => {
       Object.assign(s, DEFAULT_SETTINGS);

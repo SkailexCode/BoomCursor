@@ -14,6 +14,7 @@
 
 import { CONFIG } from './config.js';
 import { loadSettings, saveSettings } from './utils/storage.js';
+import { initLang, applyTranslations, t as tr } from './i18n.js';
 import { Profile } from './profile/profile.js';
 import { Game, STATE } from './engine/game.js';
 import { Input } from './engine/input.js';
@@ -349,15 +350,19 @@ try {
     if (data && replayPlayer.open(data)) {
       replayPlayer._setStatus?.('Replay partagé chargé.');
     } else {
-      ui.toast('Lien de replay invalide ou trop volumineux', 'warn');
+      ui.toast(tr('toast.replayInvalid'), 'warn');
     }
   } catch {
-    ui.toast('Replay inchargeable : lien invalide', 'warn');
+    ui.toast(tr('toast.replayInvalid'), 'warn');
   }
 })();
 
+// Internationalisation : langue persistée, traductions appliquées.
+initLang();
+
 ui.init();
 ui.attachExtras({ shop });
+applyTranslations(document);
 
 // Comptes optionnels : le Worker Cloudflare répond à /api/auth/me. Sur un
 // hébergeur statique ou le serveur Node, le client reste simplement en invité.

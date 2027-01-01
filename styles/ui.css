@@ -2176,3 +2176,16 @@ body.drawer-open .keys-pill {
   font-size: 1.1rem;
   font-weight: 800;
 }
+
+/* ---------------- sélecteur de langue ---------------- */
+.lang-select {
+  appearance: none;
+  padding: 6px 10px;
+  border: 2px solid var(--ink, #1b1712);
+  border-radius: var(--r-pill, 999px);
+  background: var(--cream, #f6f1e5);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
