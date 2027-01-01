@@ -359,6 +359,16 @@
           <span class="spec-label">Spectateur</span>
           <span class="spec-followed" id="spec-followed">Spectateur</span>
           <button
+            class="spec-btn spec-score-btn"
+            id="btn-spec-score"
+            type="button"
+            aria-label="Afficher le classement en direct"
+            aria-pressed="false"
+          >
+            <span class="btn-ico" data-icon="users"></span>
+            <span>Score</span>
+          </button>
+          <button
             class="spec-btn"
             id="btn-spec-prev"
             type="button"
@@ -390,6 +400,22 @@
             <span>Rejouer</span>
           </button>
           <button class="spec-btn" id="btn-spec-menu" type="button">Quitter</button>
+        </div>
+
+        <!-- Panneau classement en direct (spectateur) -->
+        <div class="spectator-scores" id="spectator-scores" hidden>
+          <div class="spec-scores-head">
+            <span>Classement en direct</span>
+            <button
+              class="spec-scores-close"
+              id="btn-spec-scores-close"
+              type="button"
+              aria-label="Fermer"
+            >
+              ×
+            </button>
+          </div>
+          <ol class="spec-scores-list" id="spec-scores-list"></ol>
         </div>
 
         <!-- Pause -->

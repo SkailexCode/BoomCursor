@@ -17,6 +17,7 @@ import { PickupField } from '../src/engine/pickups.js';
 import { EventDirector } from '../src/engine/events.js';
 import { Player } from '../src/engine/player.js';
 import { Profile } from '../src/profile/profile.js';
+import { Game, STATE } from '../src/engine/game.js';
 
 /* ---------------- RNG ---------------- */
 
@@ -264,6 +265,38 @@ test('Player : cooldownmax divisé par deux sous surcharge', () => {
   assert.equal(p.cooldownMax, CONFIG.dash.cooldown);
   p.overcharge = 5;
   assert.equal(p.cooldownMax, CONFIG.dash.cooldown * CONFIG.dash.overchargeFactor);
+});
+
+/* ---------------- Spectateur enrichi ---------------- */
+
+test('Spectateur : selectSpectateAt suit le joueur le plus proche du clic', () => {
+  const game = new Game({});
+  game.state = STATE.SPECTATE;
+  game.human = new Player({ name: 'Moi', x: 0, y: 0 });
+  game.human.id = 'moi';
+  const a = new Player({ name: 'A', x: 100, y: 0 });
+  a.id = 'a';
+  a.pos = { x: 100, y: 0 };
+  const b = new Player({ name: 'B', x: 0, y: 100 });
+  b.id = 'b';
+  b.pos = { x: 0, y: 100 };
+  game.players = [game.human, a, b];
+
+  // Clic près de A → on suit A.
+  const picked = game.selectSpectateAt(105, 0);
+  assert.ok(picked, 'un joueur est sélectionné');
+  assert.equal(picked.id, 'a');
+  assert.equal(game.spectateTarget().id, 'a');
+
+  // Clic près de B → on suit B.
+  const picked2 = game.selectSpectateAt(0, 105);
+  assert.equal(picked2.id, 'b');
+  assert.equal(game.spectateTarget().id, 'b');
+
+  // Clic dans le vide (hors rayon) → null, target inchangé.
+  const none = game.selectSpectateAt(500, 500);
+  assert.equal(none, null);
+  assert.equal(game.spectateTarget().id, 'b');
 });
 
 /* ---------------- Profil & config ---------------- */

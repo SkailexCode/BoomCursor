@@ -1111,6 +1111,15 @@ export function createMatch(ctx) {
           interval: Math.round((this.director.interval || 1) * 100) / 100,
         },
         laser: { ...this.laser.snapshot(), w: CONFIG.laser.halfWidth || 5 },
+        // Score en direct pour le spectateur : { id, name, kills, alive }.
+        scores: [...this.players.values()].map((p) => ({
+          id: p.id,
+          name: p.name,
+          kills: p.kills || 0,
+          alive: p.alive ? 1 : 0,
+          team: p.team ?? null,
+          color: p.color,
+        })),
         // [id, x, y, vivant, bouclier, surcharge, charge%, vortex]
         p: [...this.players.values()].map((p) => {
           const nowW = Date.now();

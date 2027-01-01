@@ -641,6 +641,14 @@ function frame(now) {
     renderer.render(game, game.state === STATE.PAUSED ? 0 : dt);
     hud.update(game, settings);
     updateTensionAudio();
+    // Classement en direct : rafraîchir périodiquement en spectateur.
+    if (game.state === STATE.SPECTATE && specScoresOpen) {
+      _specScoreAcc = (_specScoreAcc || 0) + dt;
+      if (_specScoreAcc >= 0.4) {
+        _specScoreAcc = 0;
+        updateSpectatorScores();
+      }
+    }
   }
 
   requestAnimationFrame(frame);
@@ -962,12 +970,58 @@ function updateSpectatorInfo() {
   hud.setSpectatorInfo?.(target ? target.name : null, aliveText);
 }
 
+/* --- Panneau classement en direct (spectateur) --- */
+let specScoresOpen = false;
+let _specScoreAcc = 0;
+function updateSpectatorScores() {
+  const list = document.getElementById('spec-scores-list');
+  if (!list) return;
+  const scores = game.netScores || [];
+  // Tri : survivants d'abord, puis kills décroissants.
+  const sorted = [...scores].sort((a, b) => {
+    if (a.alive !== b.alive) return a.alive ? -1 : 1;
+    return (b.kills || 0) - (a.kills || 0);
+  });
+  const myId = game.myId;
+  list.innerHTML = sorted
+    .map((s, i) => {
+      const dead = !s.alive;
+      const teamTag =
+        s.team != null
+          ? `<span class="team-tag" style="background:${s.team === 0 ? '#e8590c' : '#1971c2'}">T${s.team + 1}</span>`
+          : '';
+      const meCls = s.id === myId ? ' is-me' : '';
+      return `<li class="${dead ? 'is-dead' : ''}${meCls}">
+        <span class="pos">${i + 1}</span>
+        <span class="nm"><span class="dot" style="background:${s.color || '#e8590c'}"></span>${s.name}${teamTag}</span>
+        <span class="kills">${s.kills || 0}</span>
+        <span class="pos">${s.alive ? '★' : '✕'}</span>
+      </li>`;
+    })
+    .join('');
+}
+function toggleSpecScores(force) {
+  specScoresOpen = force ?? !specScoresOpen;
+  const panel = document.getElementById('spectator-scores');
+  const btn = document.getElementById('btn-spec-score');
+  if (!panel) return;
+  panel.hidden = !specScoresOpen;
+  if (btn) btn.setAttribute('aria-pressed', String(specScoresOpen));
+  if (specScoresOpen) updateSpectatorScores();
+}
+
 /* --- Bouton HUD Slow Motion (cliquable / tactile) --- */
 hud.onSlowmo = () => {
   if (game.state === STATE.PLAYING) game.activateSlowmo();
 };
 
 /* --- Barre spectateur : suivi ←/→, réactions, aide clavier --- */
+document.getElementById('btn-spec-score')?.addEventListener('click', () => {
+  toggleSpecScores();
+});
+document.getElementById('btn-spec-scores-close')?.addEventListener('click', () => {
+  toggleSpecScores(false);
+});
 document.getElementById('btn-spec-prev')?.addEventListener('click', () => {
   game.cycleSpectate(-1);
   updateSpectatorInfo();
@@ -976,6 +1030,36 @@ document.getElementById('btn-spec-next')?.addEventListener('click', () => {
   game.cycleSpectate(1);
   updateSpectatorInfo();
 });
+
+/* --- Caméra libre : clic sur l'arène = suivre le joueur le plus proche --- */
+canvas.addEventListener('mousedown', (e) => {
+  if (game.state !== STATE.SPECTATE) return;
+  if (e.button !== 0) return;
+  const t = e.target;
+  if (t && t.closest && t.closest('button, a, input, label, .modal-root, .overlay')) return;
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+  const world = renderer.screenToWorld(px, py);
+  const picked = game.selectSpectateAt?.(world.x, world.y);
+  if (picked) {
+    updateSpectatorInfo();
+    renderer.flash?.(0.12);
+  }
+});
+canvas.addEventListener(
+  'touchstart',
+  (e) => {
+    if (game.state !== STATE.SPECTATE) return;
+    const t0 = e.changedTouches?.[0];
+    if (!t0) return;
+    const rect = canvas.getBoundingClientRect();
+    const world = renderer.screenToWorld(t0.clientX - rect.left, t0.clientY - rect.top);
+    const picked = game.selectSpectateAt?.(world.x, world.y);
+    if (picked) updateSpectatorInfo();
+  },
+  { passive: true },
+);
 document.querySelectorAll('.spec-react').forEach((btn) => {
   btn.addEventListener('click', () => tryReact(btn.dataset.emoji));
 });
@@ -998,6 +1082,7 @@ document.getElementById('btn-spec-replay')?.addEventListener('click', () => {
 });
 document.getElementById('btn-spec-menu')?.addEventListener('click', () => {
   hud.setSpectator(false);
+  toggleSpecScores(false);
   quitToMenu();
 });
 

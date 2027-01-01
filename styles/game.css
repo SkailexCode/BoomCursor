@@ -1203,3 +1203,105 @@ canvas {
     background: #7048e8;
   }
 }
+
+/* ---------------- classement en direct (spectateur) ---------------- */
+.spectator-scores {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  width: min(300px, calc(100vw - 24px));
+  padding: 10px 12px 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-pill);
+  background: var(--cream);
+  box-shadow: var(--shadow-sm);
+  z-index: 7;
+  animation: kfIn 0.22s ease-out both;
+}
+.spectator-scores[hidden] {
+  display: none;
+}
+.spec-scores-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.spec-scores-head span {
+  font-size: 10.5px;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+  opacity: 0.8;
+}
+.spec-scores-close {
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink);
+  cursor: pointer;
+  padding: 0 4px;
+}
+.spec-scores-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.spec-scores-list li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(27, 23, 18, 0.06);
+  font-size: 12px;
+}
+.spec-scores-list li .pos {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  opacity: 0.7;
+}
+.spec-scores-list li .nm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spec-scores-list li .nm .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.spec-scores-list li.is-dead {
+  opacity: 0.5;
+}
+.spec-scores-list li .kills {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.spec-scores-list li .team-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 6px;
+  color: #fff;
+}
+.spec-scores-list li.is-me {
+  background: rgba(232, 89, 12, 0.16);
+  outline: 1px solid rgba(232, 89, 12, 0.4);
+}

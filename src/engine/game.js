@@ -89,6 +89,7 @@ export class Game {
     this.matchId = null;
     this.serverRank = null;
     this.netRanking = null;
+    this.netScores = null; // score en direct (diffusé serveur, spectateur)
     this._netTnt = new Map();
     this._explodedIds = new Set();
 
@@ -244,6 +245,7 @@ export class Game {
     this._netTnt.clear();
     this._explodedIds.clear();
     this.netRanking = null;
+    this.netScores = null;
 
     this.lastAliveCount = this.players.length;
     this.state = STATE.PLAYING;
@@ -331,6 +333,30 @@ export class Game {
     this._specTarget = alive[i];
     this.emit({ type: 'spectator-target', id: alive[i].id, name: alive[i].name });
     return alive[i];
+  }
+
+  /**
+   * Selection du joueur suivi par un clic : on prend le survivant
+   * le plus proche du point monde (clic sur l'arène). Caméra libre.
+   * @returns {object|null} le joueur choisi (ou null si rien de proche).
+   */
+  selectSpectateAt(x, y, radius = 110) {
+    if (this.state !== STATE.SPECTATE) return null;
+    const alive = this.players.filter((p) => p.alive && p !== this.human);
+    if (!alive.length) return null;
+    let best = null;
+    let bestD = radius * radius;
+    for (const p of alive) {
+      const d = (p.pos.x - x) ** 2 + (p.pos.y - y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    if (!best) return null;
+    this._specTarget = best;
+    this.emit({ type: 'spectator-target', id: best.id, name: best.name });
+    return best;
   }
 
   /** Bascule spectateur après élimination (la partie continue). */
@@ -1471,6 +1497,9 @@ export class Game {
    */
   netApply(snap) {
     if (!snap || !this.online) return;
+
+    /* --- score en direct pour le spectateur (diffusé serveur) --- */
+    if (Array.isArray(snap.scores)) this.netScores = snap.scores;
 
     /* --- horloge : on recale sans à-coup --- */
     const t = Number(snap.t) || 0;
