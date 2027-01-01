@@ -169,3 +169,20 @@ test('game-core : salon équipes assigne les équipes dans match:start', () => {
   core.disconnect(host);
   core.disconnect(friend);
 });
+
+test('game-core : metricsText produit un texte Prometheus valide', () => {
+  const core = createGameCore({});
+  const text = core.metricsText();
+  assert.equal(typeof text, 'string');
+  assert.ok(text.length > 0);
+  // Chaque ligne de métrique a un nom valide ou un commentaire.
+  for (const line of text.split('\n')) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    assert.match(line, /^[a-zA-Z_:][a-zA-Z0-9_:]*\s+[0-9.]+$/, `ligne invalide : ${line}`);
+  }
+  // Les compteurs clés sont présents.
+  assert.match(text, /boomcursor_connections_total/);
+  assert.match(text, /boomcursor_messages_total/);
+  assert.match(text, /boomcursor_uptime_seconds/);
+  assert.match(text, /boomcursor_matches_active/);
+});

@@ -120,6 +120,26 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (url.pathname === '/metrics') {
+    // Format texte Prometheus (scraping / observabilité).
+    const corsHeaders = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET, OPTIONS',
+      'access-control-allow-headers': 'content-type',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      ...SECURITY_HEADERS,
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, corsHeaders).end();
+      return;
+    }
+    const text = core.metricsText?.() || '';
+    res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8', ...corsHeaders });
+    res.end(text);
+    return;
+  }
+
   const staticCors = {
     'access-control-allow-origin': '*',
     'access-control-allow-methods': 'GET, HEAD, OPTIONS',

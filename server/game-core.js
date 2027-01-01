@@ -783,5 +783,52 @@ export function createGameCore(options = {}) {
     };
   }
 
-  return { connect, message, disconnect, tick, health, sessions, TICK_MS };
+  /**
+   * Métriques en format texte Prometheus (pour scraping / observabilité).
+   * Toutes les valeurs sont des compteurs ou des gauges simples.
+   */
+  function metricsText() {
+    const uptimeSec = Math.floor((Date.now() - startedAt) / 1000);
+    const lines = [];
+    const gauge = (name, value, help) => {
+      if (help) lines.push(`# HELP ${name} ${help}`);
+      lines.push(`# TYPE ${name} gauge`);
+      lines.push(`${name} ${value}`);
+    };
+    const counter = (name, value, help) => {
+      if (help) lines.push(`# HELP ${name} ${help}`);
+      lines.push(`# TYPE ${name} counter`);
+      lines.push(`${name} ${value}`);
+    };
+
+    gauge('boomcursor_uptime_seconds', uptimeSec, "Serveur uptime en secondes");
+    gauge('boomcursor_queue_players', queue.length, "Joueurs en file d'attente");
+    gauge('boomcursor_rooms_active', rooms.size, 'Salons actifs');
+    gauge('boomcursor_matches_active', matches.size, 'Matchs en cours');
+    gauge('boomcursor_sessions_connected', sessions.size, 'Sessions WebSocket connectées');
+
+    counter('boomcursor_connections_total', metrics.connections, 'Connexions WebSocket totales');
+    counter('boomcursor_disconnects_total', metrics.disconnects, 'Déconnexions WebSocket totales');
+    counter('boomcursor_messages_total', metrics.messages, 'Messages WebSocket reçus');
+    counter('boomcursor_rate_limited_total', metrics.rateLimited, 'Messages refusés (rate-limit par socket)');
+    counter('boomcursor_ip_rate_limited_total', metrics.ipRateLimited, 'Actions refusées (rate-limit par IP)');
+    counter('boomcursor_rooms_created_total', metrics.roomsCreated, 'Salons créés');
+    counter('boomcursor_matches_started_total', metrics.matchesStarted, 'Matchs démarrés');
+
+    for (const [kind, count] of Object.entries(metrics.securityEvents)) {
+      counter(
+        `boomcursor_security_${sanitizeMetricKey(kind)}_total`,
+        count,
+        `Événements sécurité : ${kind}`,
+      );
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  /** Normalise une clé métrique (sécurité) en identifiant Prometheus valide. */
+  function sanitizeMetricKey(key) {
+    return String(key || 'unknown').replace(/[^a-zA-Z0-9_]/g, '_');
+  }
+
+  return { connect, message, disconnect, tick, health, metricsText, sessions, TICK_MS };
 }
