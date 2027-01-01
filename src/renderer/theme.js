@@ -68,9 +68,9 @@ export function setHighContrast(value) {
 }
 
 export const FONTS = {
-  display: '"Bricolage Grotesque", "Arial Black", ui-sans-serif, system-ui, sans-serif',
-  ui: 'Manrope, Inter, "Segoe UI", system-ui, sans-serif',
-  mono: '"JetBrains Mono", ui-monospace, Menlo, monospace',
+  display: '"Press Start 2P", "Courier New", ui-monospace, monospace',
+  ui: '"Pixelify Sans", "Courier New", ui-monospace, monospace',
+  mono: '"Press Start 2P", "Courier New", ui-monospace, monospace',
 };
 
 export const FONT_UI = FONTS.ui;
