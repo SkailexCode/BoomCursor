@@ -165,6 +165,7 @@ const ui = new UI({
       input.setSensitivity(s.sensitivity);
       audio.setVolume(s.volume);
       audio.setMuted(s.muted);
+      renderer.setMobile?.(s.mobile);
     },
   },
 });
@@ -380,6 +381,7 @@ ui.setQueue({
   connecting: true,
 });
 game.settings = settings;
+renderer.setMobile?.(settings.mobile);
 
 const homeLive = new HomeLive('home-live');
 homeLive.start();

@@ -40,6 +40,7 @@ export class Renderer {
 
     /* --- zoom carte (molette/clavier, CONFIG.camera) --- */
     this.baseScale = 1; // échelle de cadrage "vue complète" (resize)
+    this.mobileScale = 1; // multiplicateur de baseScale (optimisation mobile)
     this.zoom = 1; // facteur utilisateur courant (lissé)
     this.zoomTarget = 1; // facteur visé
     this.camX = 0; // décentrage caméra en unités monde (suivi du joueur)
@@ -83,7 +84,7 @@ export class Renderer {
     this.canvas.height = Math.round(h * this.dpr);
 
     // On cadre le disque complet de l'arène (puis zoom utilisateur)
-    this.baseScale = Math.min(w, h) / (2 * CONFIG.arena.worldRadius * 1.03);
+    this.baseScale = (Math.min(w, h) / (2 * CONFIG.arena.worldRadius * 1.03)) * this.mobileScale;
     this.scale = this.baseScale * this.zoom;
     this.cx = w / 2;
     this.cy = h / 2;
@@ -133,6 +134,17 @@ export class Renderer {
   /** Pourcentage de zoom visé (100 = neutre), pour affichage éventuel. */
   get zoomPercent() {
     return Math.round(this.zoomTarget * 100);
+  }
+
+  /**
+   * Optimisation mobile : zoom de base plus grand (l'arène est plus
+   * lisible sur petit écran) et classe CSS `is-mobile` sur le corps
+   * (boutons plus larges, tactile optimisé).
+   */
+  setMobile(on) {
+    this.mobileScale = on ? 1.35 : 1;
+    this.resize();
+    document.body?.classList.toggle('is-mobile', !!on);
   }
 
   /* ------------------------------------------------------------ */
@@ -308,7 +320,10 @@ export class Renderer {
 
     // --- shake ---
     this.shakeAmp = Math.max(0, this.shakeAmp - dt * 34);
-    const amp = this.shakeAmp;
+    // Réduction des effets : on atténue fortement le tremblement.
+    const reduceFx = !!game.settings?.reduceFx;
+    const fxScale = reduceFx ? 0.2 : 1;
+    const amp = this.shakeAmp * fxScale;
     this.shakeX = Math.sin(this.time * 61.7) * amp * 0.9 + Math.sin(this.time * 23.1) * amp * 0.4;
     this.shakeY = Math.cos(this.time * 53.3) * amp * 0.9 + Math.cos(this.time * 31.7) * amp * 0.4;
 
@@ -340,7 +355,7 @@ export class Renderer {
     // --- flash DOM (gratuit, au-dessus du canvas) ---
     if (this.flashEl) {
       this.flashAmount = Math.max(0, this.flashAmount - dt * 6);
-      this.flashEl.style.opacity = String(this.flashAmount * 0.85);
+      this.flashEl.style.opacity = String(this.flashAmount * 0.85 * fxScale);
     }
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -413,6 +428,8 @@ export class Renderer {
     // Sur un écran étroit, afficher les 11 pseudos rend l'arène illisible :
     // on garde le joueur et ses voisins immédiats.
     const narrow = this.w < 560;
+    const distinct = !!game.settings?.distinct;
+    let cursorIdx = 0;
     for (const p of game.players) {
       if (!p.alive) continue;
       const isSelf = p === game.human;
@@ -421,7 +438,11 @@ export class Renderer {
         time: this.time,
         // Écran étroit : seul le pseudo du joueur reste affiché.
         showName: !narrow || isSelf,
+        distinct,
+        // En équipes : la couleur d'équipe. En solo : l'index du curseur.
+        colorIndex: p.team ?? cursorIdx,
       });
+      cursorIdx++;
     }
 
     /* ---------- 5. Particules & explosions ---------- */

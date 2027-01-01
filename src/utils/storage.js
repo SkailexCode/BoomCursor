@@ -36,6 +36,9 @@ export const DEFAULT_SETTINGS = {
   muted: false,
   contrast: false, // mode contraste élevé / daltonien
   shareStats: true, // placeholder pour de futurs stats/leaderboard
+  reduceFx: false, // atténue shake / flash
+  distinct: false, // couleurs de curseur distinctes (daltonien)
+  mobile: false, // optimisation mobile (zoom, boutons, tactile)
 };
 
 export function loadSettings() {

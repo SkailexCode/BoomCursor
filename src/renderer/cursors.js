@@ -364,15 +364,35 @@ function drawStatusRings(ctx, sx, sy, radius, player, isSelf, time) {
 /**
  * Dessine un curseur complet (traînée + flèche + pseudo + jauge).
  */
+// Palette hautement distincte pour le mode daltonien (couleurs
+// éloignées, détectables en protanopie/deutéranopie/tritanopie).
+const DISTINCT_PALETTE = [
+  '#c92a2a',
+  '#1971c2',
+  '#2b8a3e',
+  '#9c36b5',
+  '#e8590c',
+  '#0c7373',
+  '#a61e4d',
+  '#495057',
+];
+
 export function drawPlayer(
   ctx,
   player,
   project,
   scale,
-  { isSelf = false, time = 0, showName = true } = {},
+  { isSelf = false, time = 0, showName = true, distinct = false, colorIndex = 0 } = {},
 ) {
   if (!player.alive) return;
   const [sx, sy] = project(player.pos.x, player.pos.y);
+
+  // Mode couleurs distinctes : on remplace temporairement la couleur
+  // du curseur par une palette daltonienne (équipe ou index).
+  const savedColor = player.color;
+  if (distinct) {
+    player.color = DISTINCT_PALETTE[colorIndex % DISTINCT_PALETTE.length];
+  }
 
   drawTrail(ctx, player, project, scale);
 
@@ -444,6 +464,9 @@ export function drawPlayer(
   );
 
   if (showName) drawNamePill(ctx, sx, sy + clampedSize * 0.72, player.name, { isSelf });
+
+  // On restaure la couleur d'origine (le remplacement n'est que visuel).
+  if (distinct) player.color = savedColor;
 }
 
 /** #rrggbb + alpha → rgba(). */

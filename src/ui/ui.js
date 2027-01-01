@@ -414,6 +414,9 @@ export class UI {
       mute: document.getElementById('set-mute'),
       fullscreen: document.getElementById('set-fullscreen'),
       contrast: document.getElementById('set-contrast'),
+      reducefx: document.getElementById('set-reducefx'),
+      distinct: document.getElementById('set-distinct'),
+      mobile: document.getElementById('set-mobile'),
       reset: document.getElementById('set-reset'),
       outSens: document.getElementById('out-sens'),
       outSpeed: document.getElementById('out-speed'),
@@ -437,6 +440,12 @@ export class UI {
       el.fullscreen?.classList.toggle('is-on', fsOn);
       el.contrast?.setAttribute('aria-checked', String(!!s.contrast));
       el.contrast?.classList.toggle('is-on', !!s.contrast);
+      el.reducefx?.setAttribute('aria-checked', String(!!s.reduceFx));
+      el.reducefx?.classList.toggle('is-on', !!s.reduceFx);
+      el.distinct?.setAttribute('aria-checked', String(!!s.distinct));
+      el.distinct?.classList.toggle('is-on', !!s.distinct);
+      el.mobile?.setAttribute('aria-checked', String(!!s.mobile));
+      el.mobile?.classList.toggle('is-on', !!s.mobile);
     };
     this.paintSettings = paint;
     paint();
@@ -483,6 +492,28 @@ export class UI {
     el.contrast?.addEventListener('click', () => {
       s.contrast = !s.contrast;
       this.applyContrast(!!s.contrast);
+      paint();
+      this.#commitSettings();
+      this.audio.click();
+    });
+
+    el.reducefx?.addEventListener('click', () => {
+      s.reduceFx = !s.reduceFx;
+      paint();
+      this.#commitSettings();
+      this.audio.click();
+    });
+
+    el.distinct?.addEventListener('click', () => {
+      s.distinct = !s.distinct;
+      paint();
+      this.#commitSettings();
+      this.audio.click();
+    });
+
+    el.mobile?.addEventListener('click', () => {
+      s.mobile = !s.mobile;
+      this.actions.onSettings?.(s); // applique le zoom mobile immédiatement
       paint();
       this.#commitSettings();
       this.audio.click();
