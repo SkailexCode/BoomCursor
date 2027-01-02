@@ -1,62 +1,64 @@
 /* =============================================================
    BoomCursor — tokens.css
-   DA « Pixel Art Arcade » — fondation de la design system.
-   Pixel art détaillé : fond grille arcade sombre, bordures épaisses
-   à pixels, ombres dures sans flou, typographie pixel, angles droits.
+   Palette, typographie et primitives visuelles — style pixel art,
+   mais avec la palette d'origine de BoomCursor (crème/orange/noir).
    ============================================================= */
 
 :root {
-  /* Palette pixel art (Synthwave Arcade) */
-  --bg-void: #0a0a1f;      /* fond arcade profond */
-  --bg-deep: #11112e;      /* panneau / rail */
-  --bg-panel: #181838;     /* surface de panneau */
-  --bg-card: #20203f;      /* carte / surface légère */
-  --bg-inset: #14142b;     /* espace creusé */
+  /* Couleurs d'origine imposées par la DA */
+  --cream: #f2ede3;
+  --ink: #1b1712;
+  --orange: #e8590c;
+  --orange-deep: #d9480f;
+  --white: #ffffff;
+  --thumb: #e7dfcf;
+  --muted: #a39a89;
+  --muted-2: #6e6659;
+  --card: #f7f3ea;
+  --dot: #d8cfbd;
 
-  --ink: #f2f0ff;          /* texte principal (blanc pixel) */
-  --ink-soft: #c8c6e8;     /* texte secondaire */
-  --muted: #807db8;        /* texte terné */
-  --muted-2: #5a588a;      /* texte très terné */
+  /* Tonalités pixel (fonds et surfaces) — dérivées de la palette d'origine */
+  --bg-void: #1b1712; /* fond noir (panneaux inversés, HUD clair sur noir) */
+  --bg-deep: #2a2420; /* surface plus sombre */
+  --bg-panel: #f2ede3; /* panneau crème */
+  --bg-card: #f7f3ea; /* carte crème clair */
+  --bg-inset: #e7dfcf; /* creux / pistes */
+  --line: #1b1712; /* trait noir */
 
-  --orange: #ffb000;       /* accent primaire (ambre néon) */
-  --orange-deep: #ff8c00;  /* accent pressé */
-  --magenta: #ff2e9a;      /* néon magenta */
-  --cyan: #00f0ff;         /* néon cyan */
-  --green: #39ff14;        /* succès / en ligne */
-  --red: #ff4d6d;          /* danger / hors ligne */
-  --yellow: #ffe600;       /* avertissement */
+  /* Couleurs d'accent — mappées sur la palette d'origine */
+  /* (le pixel art n'utilise que crème/orange/noir : tous les accents
+     synthwave d'avant pointent sur orange / orange-deep / noir) */
+  --cyan: #e8590c; /* anciennement cyan → orange vif */
+  --magenta: #d9480f; /* anciennement magenta → orange profond */
+  --green: #6e6659; /* anciennement vert → neutre sombre */
+  --red: #d9480f; /* anciennement rouge → orange profond */
+  --yellow: #e8590c; /* anciennement jaune → orange vif */
 
-  --white: #2a2a4a;        /* surface « blanche » pixel sur fond sombre */
-  --line: #3a3a66;         /* ligne de séparation */
-
-  /* Rayons : pixel art = angles droits (0) sauf exceptions pillées */
-  --r-xs: 2px;
-  --r-sm: 3px;
+  /* Rayons : le pixel art est anguleux */
+  --r-xs: 0px;
+  --r-sm: 0px;
   --r: 0px;
   --r-lg: 0px;
   --r-pill: 0px;
 
-  /* Bordures & ombres pixel (offset entier, pas de flou) */
+  /* Bordures & ombres dures (pixel art) */
   --bd-w: 3px;
   --bd: var(--bd-w) solid var(--ink);
   --bd-thin: 2px solid var(--ink);
-  --bd-soft: 2px solid var(--line);
-  --shadow: 4px 4px 0 0 var(--ink);
-  --shadow-sm: 3px 3px 0 0 var(--ink);
-  --shadow-press: 2px 3px 0 0 var(--ink);
-  --shadow-lg: 6px 6px 0 0 var(--ink);
-  --shadow-orange: 4px 4px 0 0 var(--orange);
+  --shadow: 3px 3px 0 0 var(--ink);
+  --shadow-sm: 2px 2px 0 0 var(--ink);
+  --shadow-press: 2px 4px 0 0 var(--ink);
+  --shadow-lg: 5px 5px 0 0 var(--ink);
 
   /* Typo pixel */
-  --font-display: 'Press Start 2P', 'Courier New', monospace;
-  --font-ui: 'Pixelify Sans', 'Courier New', monospace;
-  --font-mono: 'Press Start 2P', 'Courier New', monospace;
-  --font: var(--font-ui);
+  --font-display: 'Press Start 2P', 'Courier New', ui-monospace, monospace;
+  --font-ui: 'Pixelify Sans', 'Courier New', ui-monospace, monospace;
+  --font-mono: 'Press Start 2P', 'Courier New', ui-monospace, monospace;
 
-  /* Mouvement : pixel art = transitions nettes (steps) */
+  /* Mouvement : pixel art → easing en steps */
   --ease: steps(6, end);
-  --fast: 80ms;
-  --med: 140ms;
+  --fast: 120ms;
+  --med: 220ms;
 }
 * {
   box-sizing: border-box;
@@ -67,183 +69,191 @@ body {
   margin: 0;
 }
 body {
-  background-color: var(--bg-void);
-  /* Fond arcade : grille de pixels + scanlines + néons flous */
+  background-color: var(--bg-paper-2);
+  /* Fond « arcade » pixel : grille de lignes noires + points oranges,
+     fixe pendant le jeu — version pixel art de l'ancien fond papier. */
   background-image:
-    linear-gradient(rgba(0, 240, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 240, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(rgba(255, 46, 154, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 46, 154, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgba(27, 23, 18, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(27, 23, 18, 0.08) 1px, transparent 1px),
+    radial-gradient(circle, rgba(232, 89, 12, 0.12) 1.6px, transparent 1.8px),
+    radial-gradient(
+      120% 120% at 50% 42%,
+      var(--bg-paper-1) 0%,
+      var(--bg-paper-2) 55%,
+      var(--bg-paper-3) 100%
+    );
   background-size:
     32px 32px,
     32px 32px,
     64px 64px,
-    64px 64px;
-  background-position: 0 0, 0 0, 0 0, 0 0;
+    100% 100%;
+  background-position:
+    0 0,
+    0 0,
+    0 0,
+    0 0;
   background-attachment: fixed;
   color: var(--ink);
-  font-family: var(--font);
-  font-size: 15px;
-  line-height: 1.5;
-  -webkit-font-smoothing: none;
-  text-rendering: geometricPrecision;
-  image-rendering: pixelated;
-  overflow: hidden;
-  overscroll-behavior: none;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
-/* Scanlines globales subtiles */
+/* Tonalités du fond papier (conservées) */
+:root {
+  --bg-paper-1: #f7f3eb;
+  --bg-paper-2: #eee7da;
+  --bg-paper-3: #ddd3c2;
+  --bg-dot: rgba(232, 89, 12, 0.52);
+}
+
+/* Scanlines pixel : traits noirs subtils sur tout le document */
 body::after {
   content: '';
   position: fixed;
   inset: 0;
-  pointer-events: none;
   z-index: 9999;
-  background: repeating-linear-gradient(
-    0deg,
-    rgba(0, 0, 0, 0.12) 0 1px,
-    transparent 1px 3px
-  );
-  mix-blend-mode: multiply;
-}
-#app {
-  position: relative;
-  width: 100%;
-  height: 100dvh;
-  min-height: 100dvh;
-  overflow: hidden;
-}
-h1,
-h2,
-h3,
-p,
-ul,
-ol,
-figure {
-  margin: 0;
-}
-ul,
-ol {
-  padding: 0;
-  list-style: none;
-}
-button {
-  font-family: inherit;
-  color: inherit;
-  cursor: pointer;
-  image-rendering: pixelated;
-}
-input,
-select {
-  font-family: inherit;
-  color: inherit;
-}
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-} /* Icônes inline injectées par ui/icons.js */
-[data-icon] {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-}
-[data-icon] > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-} /* ---- Décor : pixels flottants néon ---- */
-.decor {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
   pointer-events: none;
-  z-index: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(27, 23, 18, 0.05) 0px,
+    rgba(27, 23, 18, 0.05) 1px,
+    transparent 1px,
+    transparent 3px
+  );
 }
-.decor i {
-  position: absolute;
-  display: block;
-  image-rendering: pixelated;
-  will-change: transform;
+
+/* Vignette pixel (bordures noires) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  box-shadow: inset 0 0 64px rgba(27, 23, 18, 0.28);
 }
-/* blocs pixels magenta / cyan flottants */
-.decor i.solid {
-  width: 14px;
-  height: 14px;
-  background: var(--magenta);
-  box-shadow: 0 0 8px rgba(255, 46, 154, 0.6);
+
+/* Décorations pixel flottantes */
+.decor {
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
   opacity: 0.5;
 }
-.decor i.solid.cyan {
-  background: var(--cyan);
-  box-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
+.decor i {
+  display: block;
+  background: var(--ink);
 }
-/* carrés pointillés (grille) */
+.decor i.solid {
+  background: var(--ink);
+}
+.decor i.solid.cyan {
+  background: var(--orange);
+}
 .decor i.dashed {
-  width: 20px;
-  height: 20px;
-  border: 2px dashed var(--cyan);
-  opacity: 0.3;
+  background: repeating-linear-gradient(
+    to right,
+    var(--ink) 0 4px,
+    transparent 4px 8px
+  );
 }
 .decor i.accent {
-  width: 10px;
-  height: 10px;
   background: var(--orange);
-  box-shadow: 0 0 6px rgba(255, 176, 0, 0.6);
-  opacity: 0.4;
 }
-.decor i.drift-a {
-  animation: driftA 34s steps(20, end) infinite alternate;
+.drift-a {
+  animation: driftA 26s steps(20, end) infinite;
 }
-.decor i.drift-b {
-  animation: driftB 46s steps(24, end) infinite alternate;
+.drift-b {
+  animation: driftB 34s steps(24, end) infinite;
 }
-.decor i.drift-c {
-  animation: driftC 28s steps(18, end) infinite alternate;
+.drift-c {
+  animation: driftC 42s steps(28, end) infinite;
 }
 @keyframes driftA {
-  from {
-    transform: translate3d(0, 0, 0);
+  0% {
+    transform: translate(0, 0);
   }
-  to {
-    transform: translate3d(18px, -22px, 0);
+  50% {
+    transform: translate(12px, -10px);
+  }
+  100% {
+    transform: translate(0, 0);
   }
 }
 @keyframes driftB {
-  from {
-    transform: translate3d(0, 0, 0);
+  0% {
+    transform: translate(0, 0);
   }
-  to {
-    transform: translate3d(-26px, 16px, 0);
+  50% {
+    transform:translate(-14px, 8px);
+  }
+  100% {
+    transform: translate(0, 0);
   }
 }
 @keyframes driftC {
-  from {
-    transform: translate3d(0, 0, 0);
+  0% {
+    transform: translate(0, 0);
   }
-  to {
-    transform: translate3d(14px, 20px, 0);
+  50% {
+    transform: translate(10px, 12px);
+  }
+  100% {
+    transform: translate(0, 0);
   }
 }
+
+/* Thème sombre */
+[data-theme='dark'] {
+  --cream: #1b1712;
+  --bg-paper-1: #2a2420;
+  --bg-paper-2: #1f1c18;
+  --bg-paper-3: #14110f;
+  --card: #2a2420;
+  --bg-panel: #1f1c18;
+  --bg-card: #2a2420;
+  --bg-inset: #3a332c;
+  --ink: #f2ede3;
+  --muted: #a39a89;
+  --muted-2: #8a8074;
+  --white: #f2ede3;
+  --thumb: #3a332c;
+  --dot: #4a4238;
+  color-scheme: dark;
+}
+[data-theme='dark'] body::after {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.28) 0px,
+    rgba(0, 0, 0, 0.28) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+[data-theme='dark'] .decor i.solid {
+  background: var(--ink);
+}
+[data-theme='dark'] .decor i.solid.cyan {
+  background: var(--orange);
+}
+[data-theme='dark'] .decor i.dashed {
+  background: repeating-linear-gradient(
+    to right,
+    var(--ink) 0 4px,
+    transparent 4px 8px
+  );
+}
+[data-theme='dark'] .decor i.accent {
+  background: var(--orange);
+}
+
+/* Contrainte d'accessibilité */
 @media (prefers-reduced-motion: reduce) {
-  .decor i {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
-  body::after {
-    display: none;
-  }
-} /* Fond arcade en thème sombre : déjà sombre, on intensifie les néons. */
-:root[data-theme='dark'] {
-  --bg-void: #050510;
-  --bg-deep: #0a0a1f;
-  --bg-panel: #11112e;
-  --bg-card: #181838;
-  --bg-inset: #0d0d22;
 }

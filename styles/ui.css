@@ -41,9 +41,9 @@
   pointer-events: none;
   background: radial-gradient(
     68% 56% at 50% 48%,
-    rgba(10, 10, 31, 0) 38%,
-    rgba(10, 10, 31, 0.5) 78%,
-    rgba(10, 10, 31, 0.82) 100%
+    rgba(27, 23, 18, 0) 38%,
+    rgba(27, 23, 18, 0.5) 78%,
+    rgba(27, 23, 18, 0.82) 100%
   );
 } /* ---------------- Rail de navigation ---------------- */
 .rail {
@@ -109,7 +109,7 @@
     color var(--fast) var(--ease);
 }
 .rail-btn:hover {
-  background: rgba(0, 240, 255, 0.12);
+  background: rgba(232, 89, 12, 0.12);
   color: var(--ink);
 }
 .rail-btn:active {
@@ -255,7 +255,7 @@
   inset: 0;
   background-image: repeating-linear-gradient(
     45deg,
-    rgba(255, 46, 154, 0.25) 0 3px,
+    rgba(232, 89, 12, 0.25) 0 3px,
     transparent 3px 10px
   );
   -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 58%, #000 59%);
@@ -342,7 +342,7 @@
   box-shadow: 2px 2px 0 0 var(--ink);
 }
 .arena-card.is-queued .arena-card-ring {
-  border-color: rgba(10, 10, 31, 0.6);
+  border-color: rgba(27, 23, 18, 0.6);
   animation: queueSpin 9s steps(60, end) infinite;
 }
 .arena-card.is-queued .arena-card-hatch {
@@ -573,7 +573,7 @@ body.drawer-open .keys-pill {
   background: var(--line);
 }
 [data-theme='dark'] .rail-btn:hover {
-  background: rgba(0, 240, 255, 0.15);
+  background: rgba(232, 89, 12, 0.15);
 }
 [data-theme='dark'] .name-field,
 [data-theme='dark'] .btn-ghost,
@@ -609,8 +609,8 @@ body.drawer-open .keys-pill {
 }
 [data-theme='dark'] .modal {
   background-color: var(--bg-void);
-  background-image: linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+  background-image: linear-gradient(rgba(232, 89, 12, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(232, 89, 12, 0.03) 1px, transparent 1px);
   background-size: 16px 16px, 16px 16px;
 }
 [data-theme='dark'] .drawer-section {
@@ -884,8 +884,8 @@ body.drawer-open .keys-pill {
   padding: 16px 18px 18px;
   border: var(--bd);
   background: var(--bg-void);
-  background-image: linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+  background-image: linear-gradient(rgba(232, 89, 12, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(232, 89, 12, 0.03) 1px, transparent 1px);
   background-size: 16px 16px, 16px 16px;
   box-shadow: var(--shadow-lg);
   animation: drawerIn 240ms var(--ease);
@@ -1040,8 +1040,8 @@ body.drawer-open .keys-pill {
   overflow-y: auto;
   padding: 24px 22px 20px;
   background: var(--bg-void);
-  background-image: linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+  background-image: linear-gradient(rgba(232, 89, 12, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(232, 89, 12, 0.03) 1px, transparent 1px);
   background-size: 16px 16px, 16px 16px;
   border: var(--bd);
   box-shadow: var(--shadow-lg);
